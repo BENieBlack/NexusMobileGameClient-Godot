@@ -5,8 +5,9 @@
 ##   fetch_version: GET /auth/version?deploy_version=N（認証なし。X-Master-Hash は ApiClient が付ける）
 ##     → VersionResponse → MasterVersion。HTTP 200 以外・失敗は AppError で返す
 ##   download_table: version の url を絶対 URL にして ApiClient.download で取得する
-## url の解決（client_design.md 2-4、ADR 0001）: "/" 始まりの相対パスは配信ホスト（ApiConfig）を前置し、
-##   "http" 始まりの絶対 URL はそのまま使う（将来サーバーが基準 URL を返す案への互換）。それ以外は失敗。
+## url の解決（master-distribution の client_design.md 3-2、ADR 0008）: "/" 始まりの相対パスは、
+##   サーバーが返した検査済みの基準 URL を優先して前置し、無ければ配信ホストの設定値（ApiConfig）を前置する。
+##   "http" 始まりの絶対 URL はそのまま使う。それ以外と "//" 始まりは失敗。
 class_name MasterDataApiRepository
 extends MasterDataRemoteRepository
 
@@ -34,8 +35,10 @@ func fetch_version(deploy_id: int) -> MasterVersionResult:
 
 
 ## テーブル 1 つの SQLite ファイルを取得する。
-func download_table(table: MasterTable) -> MasterTableFileResult:
-	var url := resolve_url(table.url)
+## master_base_url は version の値を呼び出しごとに受け取る（状態に持たず、同期 1 回の中で同じ version の値を使う）。
+## 解決した URL が失敗（空）なら通信しない。サーバーの値が有効ならそのホストだけを使い、失敗しても設定値へは再試行しない。
+func download_table(table: MasterTable, master_base_url: String) -> MasterTableFileResult:
+	var url := resolve_url(table.url, master_base_url)
 	if url == "":
 		return MasterTableFileResult.new(
 			PackedByteArray(), AppError.new(AppError.Kind.PARSE, "配信 URL が不正です")
@@ -47,9 +50,16 @@ func download_table(table: MasterTable) -> MasterTableFileResult:
 
 
 ## version の url を絶対 URL にする。解決できなければ空文字。
-static func resolve_url(url: String) -> String:
+## server_base_url: 検査済みの基準 URL（空 = サーバーが返さない・不正）。
+func resolve_url(url: String, server_base_url: String) -> String:
 	if url.begins_with("http"):
 		return url
+	# "//host/..." は連結すると別ホストに見える形になるため、サーバーは返さないが防御として弾く
+	if url.begins_with("//"):
+		return ""
 	if url.begins_with("/"):
+		# 基準 URL は末尾スラッシュなし・url は "/" 始まりなので、連結だけでよい
+		if server_base_url != "":
+			return server_base_url + url
 		return ApiConfig.master_base_url() + url
 	return ""

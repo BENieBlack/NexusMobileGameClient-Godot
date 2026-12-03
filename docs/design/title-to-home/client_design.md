@@ -161,7 +161,7 @@ HTTP ステータスで分類する。401・429・503（メンテ）には `erro
 - 認証は **`AuthenticateUseCase` に一本化**する。`title` の `preload(...).new()` は削除する。
 - `ApiClient` は **`AppContext` が作る 1 インスタンスに一本化**する。画面ごとの `new()` は削除する。「同時実行」と「並行 401」は、リクエストごとの `HTTPRequest` と、refresh を 1 本にまとめる仕組み（3-5）で解く。
 - ベース URL は `ApiConfig` の 1 か所。旧 `auth_service.gd` の `BASE_URL`・`api_client.gd` の `BASE_URL`・`master_data_manager.gd` の 2 定数を削除する。
-- 配信ホスト（ADR 0001）は `ApiConfig.master_base_url()`。`master_data_api_repository` のダウンロードで、version の `url` が `/` から始まるときに前置する（現行の動作と同じ。定数だけが設定値に変わる）。`url` が `http` で始まる絶対 URL のときはそのまま使う（将来、サーバーが基準 URL を返す案に切り替えたときの互換）。
+- 配信ホスト（ADR 0001）は `ApiConfig.master_base_url()`。`master_data_api_repository` のダウンロードで、version の `url` が `/` から始まるときに前置する（現行の動作と同じ。定数だけが設定値に変わる）。`url` が `http` で始まる絶対 URL のときはそのまま使う（将来、サーバーが基準 URL を返す案に切り替えたときの互換）。**ADR 0008 で置き換え済み**: サーバーの `master.base_url` を優先し、無い・不正なときだけこの設定値を使う（[master-distribution/client_design.md](../master-distribution/client_design.md)）。
 
 ## 3. API 呼び出し
 
@@ -295,7 +295,7 @@ overview の「保存済みトークンの有無で最初に呼ぶ API を決め
 | --- | --- |
 | 確認の時機 | タイトルの最初（認証の前）。F8 の「ログイン前」を満たす。version GET は認証不要なので、新規ユーザーでも呼べる（`is_logged_in` ガードを外す） |
 | `X-Master-Update-Required` | 3-5。起動後にサーバーが更新されたとき用 |
-| 配信ホスト | `ApiConfig.master_base_url()`（2-4、ADR 0001） |
+| 配信ホスト | `ApiConfig.master_base_url()`（2-4、ADR 0001）。ADR 0008 でサーバーの `master.base_url` 優先に置き換え（[master-distribution/client_design.md](../master-distribution/client_design.md)） |
 | 更新あり | 差分（保存のハッシュと違う、またはファイルが無いテーブル）だけ取得し、全テーブル取得後にハッシュと `deploy_id` を保存し、DB を切り替える（途中で失敗したときは旧 DB のまま）。ファイルは `.tmp` に書いてから rename で確定し、切替後に現行ハッシュ以外の古いファイルを消す |
 | 起動時の DB | 保存済みの更新 DB が全部そろっていればそちらを開く。同梱 DB は初回、または更新 DB のファイルが欠けたとき（欠けたときは `deploy_id` と `master_hash` を未取得に戻し、次の version 確認で取り直す）。旧実装は起動のたびに同梱 DB から始まっていた |
 | マスターの状態 | `user://master_state.json` の 1 ファイル（`deploy_id`・`master_hash`・テーブルごとのハッシュ）。旧 `master_hashes.json` と `UserDataManager` 内の値は引き継がず、初回に 1 回再取得する |

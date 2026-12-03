@@ -4,11 +4,14 @@
 ##       本当に通じることを、第 1 段（core と master_data）の段階で 1 回確認する。製品コードではない。
 ## 使い方:
 ##   godot --headless --path . -s res://debug/verify_master_data.gd
-##   向き先を変えるとき: 環境変数 NEXUS_API_BASE_URL と NEXUS_MASTER_BASE_URL を付ける（ApiConfig の優先順）
+##   向き先を変えるとき: 環境変数 NEXUS_API_BASE_URL と NEXUS_MASTER_BASE_URL を付ける（ApiConfig の優先順）。
+##   NEXUS_MASTER_BASE_URL はサーバーが master.base_url を返さない・不正なときのフォールバック（サーバーの値が優先）
+##   更新を毎回走らせるため、実行前に user://verify_master/ を消す
 ## 流れ:
 ##   1. ApiClient を作って SceneTree に足し、master_data の Repository と UseCase を組み立てる
 ##      （保存先は user://verify_master/ にして、実際の user://master を汚さない）
-##   2. version API だけを呼び、結果（成功 / AppError の種別）を表示する
+##   2. version API だけを呼び、結果（成功 / AppError の種別）と、サーバーの基準 URL・テーブルごとの
+##      解決後のダウンロード先を表示する（resolve_url を別に呼ぶ間接的な証拠。実際の通信先そのものではない）
 ##   3. CheckMasterDataUseCase.handle() を実行し、status を表示する
 ## 終了コード: version が成功（needs_update の真偽を問わない）なら 0。失敗（通信不可・業務エラーなど）なら 1。
 ##   サーバーに有効なデプロイが無い（シード前）と業務エラー 99999 を返す。これは通信路としては正常なので、
@@ -32,7 +35,7 @@ func _initialize() -> void:
 	storage.initialize()
 	api_client.configure(null, storage)
 	var remote := MasterDataApiRepository.new(api_client)
-	print("API: ", ApiConfig.api_base_url(), "  配信: ", ApiConfig.master_base_url())
+	print("API: ", ApiConfig.api_base_url(), "  配信（設定値）: ", ApiConfig.master_base_url())
 
 	# --- 2. version API を直接呼ぶ ---
 	var version_result := await remote.fetch_version(storage.deploy_id())
@@ -45,6 +48,18 @@ func _initialize() -> void:
 				% [version.needs_update, version.sys_deploy_id, version.tables.size()]
 			)
 		)
+		# サーバーの基準 URL（検査済み）。空はフォールバック（値は設定ミス防止のためここでも検査後のものだけ出す）
+		if version.master_base_url == "":
+			print("サーバーの基準 URL: なし → 設定値を使用")
+		else:
+			print("サーバーの基準 URL: ", version.master_base_url)
+		for table in version.tables:
+			print(
+				"  ダウンロード先 ",
+				table.name,
+				" → ",
+				remote.resolve_url(table.url, version.master_base_url)
+			)
 	else:
 		exit_code = 1
 		var error := version_result.error

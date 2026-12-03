@@ -157,5 +157,34 @@ func test_missing_file_is_downloaded_even_if_hash_matches() -> void:
 	assert_array(_remote.downloaded).contains_exactly(["mst_gacha"])
 
 
+## 前提: version が基準 URL（検査済み）を持つ / 持たない。操作: handle。
+## 期待: 全テーブルの download_table に version.master_base_url がそのまま（空も含めて）渡る。
+## UseCase が URL を組み立てず、サーバーの値の優先は Repository に任せる設計（2-1）を守る。
+func test_passes_master_base_url_to_every_download() -> void:
+	_remote.version = FakeMasterRepositories.make_version(
+		true, {"mst_unit": "u", "mst_gacha": "g"}, 9, "https://cdn.example.com"
+	)
+	await _use_case.handle()
+	assert_array(_remote.base_urls).contains_exactly(
+		["https://cdn.example.com", "https://cdn.example.com"]
+	)
+
+	_remote.base_urls.clear()
+	_remote.version = FakeMasterRepositories.make_version(true, {"mst_unit": "u2"})
+	await _use_case.handle()
+	assert_array(_remote.base_urls).contains_exactly([""])
+
+
+## 前提: ハッシュも端末のファイルも同じで、基準 URL だけ違う version。操作: handle。
+## 期待: ダウンロードしない（保存・比較は (テーブル名, hash) だけ。ホストが変わっても取り直さない。5 節）。
+func test_same_hash_with_different_base_url_is_not_downloaded() -> void:
+	_storage.hashes = {"mst_unit": "u1"}
+	_remote.version = FakeMasterRepositories.make_version(
+		true, {"mst_unit": "u1"}, 9, "https://other.example.com"
+	)
+	await _use_case.handle()
+	assert_array(_remote.downloaded).is_empty()
+
+
 func _start(results: Dictionary, key: String) -> void:
 	results[key] = await _use_case.handle()

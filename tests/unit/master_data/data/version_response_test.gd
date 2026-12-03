@@ -42,3 +42,99 @@ func test_missing_and_null_use_defaults() -> void:
 	assert_str(null_master.master_hash).is_empty()
 	assert_dict(null_master.tables).is_empty()
 	assert_array(null_master.to_domain().tables).is_empty()
+
+
+func _response_with_base_url(base_url: Variant) -> VersionResponse:
+	return VersionResponse.from_dict(
+		{"needs_update": true, "master": {"hash": "h", "base_url": base_url, "tables": {}}}
+	)
+
+
+## 前提: master.base_url が有効な https / ポート付き。操作: to_domain。
+## 期待: MasterVersion.master_base_url にそのまま入る（http の可否は MasterBaseUrl のテストで見る）。
+func test_valid_base_url_is_kept() -> void:
+	(
+		assert_str(_response_with_base_url("https://cdn.example.com").to_domain().master_base_url)
+		. is_equal("https://cdn.example.com")
+	)
+	(
+		assert_str(
+			_response_with_base_url("https://cdn.example.com:8443").to_domain(false).master_base_url
+		)
+		. is_equal("https://cdn.example.com:8443")
+	)
+
+
+## 前提: キー無し / null / 空文字 / master が null / needs_update が偽。操作: to_domain。
+## 期待: すべて空文字（フォールバック）。
+func test_unset_base_url_is_empty() -> void:
+	(
+		assert_str(VersionResponse.from_dict({"master": {"hash": "h"}}).to_domain().master_base_url)
+		. is_empty()
+	)
+	assert_str(_response_with_base_url(null).to_domain().master_base_url).is_empty()
+	assert_str(_response_with_base_url("").to_domain().master_base_url).is_empty()
+	(
+		assert_str(
+			(
+				VersionResponse
+				. from_dict({"needs_update": true, "master": null})
+				. to_domain()
+				. master_base_url
+			)
+		)
+		. is_empty()
+	)
+	(
+		assert_str(VersionResponse.from_dict({"needs_update": false}).to_domain().master_base_url)
+		. is_empty()
+	)
+
+
+## 前提: 不正な値（パスあり・数値・http を許さない設定）。操作: to_domain。
+## 期待: 空文字になる（フォールバック）。
+func test_invalid_base_url_is_empty() -> void:
+	(
+		assert_str(_response_with_base_url("https://cdn.example.com/x").to_domain().master_base_url)
+		. is_empty()
+	)
+	assert_str(_response_with_base_url(123).to_domain().master_base_url).is_empty()
+	(
+		assert_str(
+			_response_with_base_url("http://localhost:8091").to_domain(false).master_base_url
+		)
+		. is_empty()
+	)
+	(
+		assert_str(_response_with_base_url("http://localhost:8091").to_domain(true).master_base_url)
+		. is_equal("http://localhost:8091")
+	)
+
+
+## 前提: 応答に asset.base_url が付いている。操作: to_domain で MasterVersion にする。
+## 期待: asset.base_url は読まない（MasterVersion に影響しない）。
+## push_warning が出ること・本文に値が載らないことは、GdUnit4 にログを捕まえる手段が無いのでテストしていない
+## （validate が理由コードを返すことは master_base_url_test.gd で見ている。本文はコードレビューで確かめる）。
+func test_asset_base_url_is_ignored() -> void:
+	var response := (
+		VersionResponse
+		. from_dict(
+			{
+				"needs_update": true,
+				"master": {"hash": "h", "tables": {}},
+				"asset": {"base_url": "https://asset.example.com"},
+			}
+		)
+	)
+	assert_str(response.to_domain().master_base_url).is_empty()
+	var both := (
+		VersionResponse
+		. from_dict(
+			{
+				"needs_update": true,
+				"master": {"hash": "h", "base_url": "https://cdn.example.com", "tables": {}},
+				"asset": {"base_url": "https://asset.example.com"},
+			}
+		)
+	)
+	assert_str(both.to_domain().master_base_url).is_equal("https://cdn.example.com")

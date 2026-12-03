@@ -45,36 +45,69 @@ func test_fetch_version_failure_is_mapped_to_app_error() -> void:
 	assert_int(network.error.kind).is_equal(AppError.Kind.NETWORK)
 
 
-## 前提: url が相対 / 絶対 / 不正。操作: resolve_url。
-## 期待: "/" 始まりは配信ホストを前置、http 始まりはそのまま、それ以外は空（失敗）。
-func test_resolve_url() -> void:
-	assert_str(MasterDataApiRepository.resolve_url("/masterdata/h/f.sqlite")).is_equal(
-		ApiConfig.master_base_url() + "/masterdata/h/f.sqlite"
+## 前提: url と server_base_url の組み合わせ（client_design.md 3-2 の表の全行）。操作: resolve_url。
+## 期待: サーバーの基準 URL が有効ならそれを優先、空なら設定値、絶対 URL はそのまま、
+## "/" で始まらない・空・"//" 始まりは空（失敗）。
+func test_resolve_url_table() -> void:
+	var path := "/masterdata/h/f.sqlite"
+	assert_str(_repository.resolve_url(path, "https://cdn.example.com")).is_equal(
+		"https://cdn.example.com" + path
 	)
-	assert_str(MasterDataApiRepository.resolve_url("https://cdn.test/f")).is_equal(
-		"https://cdn.test/f"
-	)
-	assert_str(MasterDataApiRepository.resolve_url("f.sqlite")).is_empty()
-	assert_str(MasterDataApiRepository.resolve_url("")).is_empty()
+	assert_str(_repository.resolve_url(path, "")).is_equal(ApiConfig.master_base_url() + path)
+	for server in ["", "https://cdn.example.com"]:
+		assert_str(_repository.resolve_url("https://cdn.test/f", server)).is_equal(
+			"https://cdn.test/f"
+		)
+		assert_str(_repository.resolve_url("f.sqlite", server)).is_empty()
+		assert_str(_repository.resolve_url("", server)).is_empty()
+		assert_str(_repository.resolve_url("//evil.example.com/f", server)).is_empty()
 
 
-## 前提: 配信ホストがバイト列を返す / 不正な url。操作: download_table。
-## 期待: 成功ならバイト列、不正な url は通信せずに失敗（PARSE）。
-func test_download_table() -> void:
-	_client.handler = func(_m, _u, _h, _b):
+func _bytes_handler() -> Callable:
+	return func(_m, _u, _h, _b):
 		return {
 			"result": HTTPRequest.RESULT_SUCCESS,
 			"status": 200,
 			"headers": PackedStringArray(),
 			"body": PackedByteArray([9, 8]),
 		}
+
+
+## 前提: 配信ホストがバイト列を返す / 不正な url。操作: download_table（基準 URL 空）。
+## 期待: 成功ならバイト列、不正な url は通信せずに失敗（PARSE）。
+func test_download_table() -> void:
+	_client.handler = _bytes_handler()
 	var ok := await _repository.download_table(
-		MasterTable.new("mst_unit", "h", "/masterdata/h/f.sqlite", 2)
+		MasterTable.new("mst_unit", "h", "/masterdata/h/f.sqlite", 2), ""
 	)
 	assert_bool(ok.ok).is_true()
 	assert_array(ok.bytes).contains_exactly([9, 8])
 
 	_client.calls.clear()
-	var bad := await _repository.download_table(MasterTable.new("mst_unit", "h", "nope", 2))
+	var bad := await _repository.download_table(MasterTable.new("mst_unit", "h", "nope", 2), "")
 	assert_bool(bad.ok).is_false()
+	assert_int(bad.error.kind).is_equal(AppError.Kind.PARSE)
 	assert_int(_client.calls.size()).is_equal(0)
+
+
+## 前提: サーバーの基準 URL あり / なし。操作: download_table。
+## 期待: ありならその URL で 1 回だけ取りに行く（設定値へは再試行しない）、なしなら設定値の URL。
+func test_download_table_uses_server_base_url_then_fallback() -> void:
+	_client.handler = _bytes_handler()
+	var table := MasterTable.new("mst_unit", "h", "/masterdata/h/f.sqlite", 2)
+	await _repository.download_table(table, "https://cdn.example.com")
+	assert_int(_client.calls.size()).is_equal(1)
+	assert_str(_client.calls[0]["url"]).is_equal("https://cdn.example.com/masterdata/h/f.sqlite")
+
+	_client.calls.clear()
+	await _repository.download_table(table, "")
+	assert_str(_client.calls[0]["url"]).is_equal(
+		ApiConfig.master_base_url() + "/masterdata/h/f.sqlite"
+	)
+
+	# サーバーの値でも失敗したら失敗のまま返し、設定値へは再試行しない
+	_client.calls.clear()
+	_client.handler = func(_m, _u, _h, _b): return FakeApiClient.network_error()
+	var failed := await _repository.download_table(table, "https://cdn.example.com")
+	assert_bool(failed.ok).is_false()
+	assert_int(_client.calls.size()).is_equal(1)
