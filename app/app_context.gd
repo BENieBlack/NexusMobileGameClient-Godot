@@ -74,6 +74,14 @@ var _fetch_login_bonus_calendars_use_case: FetchLoginBonusCalendarsUseCase
 var _receive_vip_login_bonus_use_case: ReceiveVipLoginBonusUseCase
 var _get_login_bonus_screen_use_case: GetLoginBonusScreenUseCase
 
+# --- mailbox ---
+var _mail_content_view_builder: MailContentViewBuilder
+var _fetch_mail_list_use_case: FetchMailListUseCase
+var _open_mail_use_case: OpenMailUseCase
+var _receive_mail_use_case: ReceiveMailUseCase
+var _receive_all_mail_use_case: ReceiveAllMailUseCase
+var _lock_mail_use_case: LockMailUseCase
+
 # --- agreement ---
 var _fetch_pending_agreements_use_case: FetchPendingAgreementsUseCase
 var _consent_agreement_use_case: ConsentAgreementUseCase
@@ -185,6 +193,26 @@ func get_login_bonus_screen_use_case() -> GetLoginBonusScreenUseCase:
 ## updated_resources をホームの所持数の保持へ取り込む（player の公開 UseCase）。
 func apply_updated_resources_use_case() -> ApplyUpdatedResourcesUseCase:
 	return _apply_updated_resources_use_case
+
+
+func fetch_mail_list_use_case() -> FetchMailListUseCase:
+	return _fetch_mail_list_use_case
+
+
+func open_mail_use_case() -> OpenMailUseCase:
+	return _open_mail_use_case
+
+
+func receive_mail_use_case() -> ReceiveMailUseCase:
+	return _receive_mail_use_case
+
+
+func receive_all_mail_use_case() -> ReceiveAllMailUseCase:
+	return _receive_all_mail_use_case
+
+
+func lock_mail_use_case() -> LockMailUseCase:
+	return _lock_mail_use_case
 
 
 func fetch_pending_agreements_use_case() -> FetchPendingAgreementsUseCase:
@@ -345,6 +373,21 @@ func _build() -> void:
 	_get_login_bonus_screen_use_case = GetLoginBonusScreenUseCase.new(
 		_login_bonus_repository, _get_login_bonus_displays_use_case
 	)
+	# mailbox（player の公開 UseCase と master_data の MstItemRepository だけを使う）
+	var mailbox_repository := MailboxApiRepository.new(_api_client)
+	_mail_content_view_builder = MailContentViewBuilder.new(_mst_item_repository)
+	_fetch_mail_list_use_case = FetchMailListUseCase.new(mailbox_repository)
+	_open_mail_use_case = OpenMailUseCase.new(mailbox_repository)
+	_receive_mail_use_case = ReceiveMailUseCase.new(
+		mailbox_repository,
+		_open_mail_use_case,
+		_apply_updated_resources_use_case,
+		_mail_content_view_builder
+	)
+	_receive_all_mail_use_case = ReceiveAllMailUseCase.new(
+		mailbox_repository, _apply_updated_resources_use_case, _mail_content_view_builder
+	)
+	_lock_mail_use_case = LockMailUseCase.new(mailbox_repository)
 	# agreement
 	var agreement_repository := AgreementApiRepository.new(_api_client)
 	_fetch_pending_agreements_use_case = FetchPendingAgreementsUseCase.new(agreement_repository)
