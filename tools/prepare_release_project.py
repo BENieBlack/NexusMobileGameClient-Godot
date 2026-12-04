@@ -23,8 +23,24 @@
   5. ガード: 複製の中に、除外したものへの参照、または複製に実在しない res:// の参照が無いか調べる
      （あれば終了コード 1）
 
+製品用の複製（--embed-secret-env。client_design.md 6 節。client-secret-protection）:
+  署名の鍵（sign_up の HMAC の鍵）を、複製の中のスタブ（SECRET_STUB）だけに埋め込む。
+  鍵は環境変数から読む（引数には環境変数の「名前」だけを渡す。鍵の値をコマンドラインに出さない）。
+  元の作業ツリーのスタブは変えない（git の版は常に空）。順序は次のとおり。
+    1. 出力先の保護 → 2. 古い出力先を消す → 3. 環境変数の検査（空・不正なら終了コード 3）
+    → 未分類の検出・複製・変換 → ガード（鍵を書く前に走らせる。失敗時の行出力に鍵が出ないため）
+    → スタブの置換（固定の文字列置換。re.sub を使わない）
+  どこかで失敗したら、製品用の出力先を消す（鍵なしの複製を製品用として残さない）。
+  鍵・その一部・長さを標準出力・標準エラー・例外メッセージに出さない。
+書き出す前の確認（--verify-embedded <複製のパス>）: 複製のスタブに鍵が入っているかだけを確かめる
+  （入っていれば 0、いなければ 4。値は出さない。複製は変えない）。他の引数と併用できない。
+
 使い方: python3 tools/prepare_release_project.py [--root .] --out build/release-project [--force]
-終了コード: 0 = 成功 / 1 = 未分類の検出、またはガードが参照を検出 / 2 = 引数・出力先の誤り（何も消さない）
+        python3 tools/prepare_release_project.py [--root .] --out build/release-product --embed-secret-env NEXUS_RELEASE_CLIENT_SECRET
+        python3 tools/prepare_release_project.py --verify-embedded build/release-product
+終了コード: 0 = 成功 / 1 = 未分類の検出、またはガードが参照を検出、またはスタブの形が想定と違う
+  / 2 = 引数・出力先の誤り（何も消さない。製品用は make が先に出力先を消す）
+  / 3 = 製品用の鍵の環境変数が空・使えない文字を含む / 4 = --verify-embedded で鍵が入っていない
 Python 3.9 互換・標準ライブラリのみ。
 """
 import argparse
@@ -97,6 +113,18 @@ IGNORE_NAMES = {".DS_Store", "__pycache__"}
 
 # ガードで読む拡張子（project.godot は名前で判定）
 GUARD_EXTENSIONS = (".gd", ".tscn", ".tres")
+
+# 署名の鍵を埋め込むスタブ（root からの相対。git の版は常に空の定数 1 個だけ）
+SECRET_STUB = "contexts/auth/data/api/embedded_client_secret.gd"
+
+# スタブの空の定数の行（この行が全体でちょうど 1 つあるときだけ鍵入りの行に置き換える）
+STUB_EMPTY_LINE = 'const VALUE := ""'
+
+# 鍵に使える文字: 表示可能な ASCII（0x21-0x7E）から、GDScript の文字列を壊す " と \ を除く
+SECRET_CHARS = frozenset(chr(c) for c in range(0x21, 0x7F)) - {'"', "\\"}
+
+# 鍵入りの定数の行の形（全体が一致するものだけ。鍵は 1 字以上）
+STUB_EMBEDDED_RE = re.compile(r'const VALUE := "[\x21\x23-\x5b\x5d-\x7e]+"')
 
 # 出力先として --force なしで消してよい場所（root からの相対）
 SAFE_OUT_DIR = "build"
@@ -298,9 +326,112 @@ def find_bad_refs(out):
     return found
 
 
-def prepare(root, out, force=False):
-    """複製を作って変換・検査する。終了コードを返す。"""
+def check_secret(secret):
+    """鍵として使えるか。使えれば None、使えなければ理由（値は含めない）を返す。"""
+    if secret == "":
+        return "空です"
+    if any(c not in SECRET_CHARS for c in secret):
+        return "使えない文字（空白・制御文字・引用符・バックスラッシュ・ASCII 以外）を含みます"
+    return None
+
+
+def _split_lines(text):
+    """改行を保ったまま行に分ける。"""
+    return text.splitlines(keepends=True)
+
+
+def _line_body(line):
+    """行末の改行（\\n / \\r\\n）を除いた本体。"""
+    return line.rstrip("\r\n")
+
+
+def embed_secret_text(text, secret):
+    """スタブの本文の空の定数の行を、鍵入りの行に置き換えた本文を返す。
+
+    空の定数の行（STUB_EMPTY_LINE。行全体が一致）がちょうど 1 つでなければ ValueError。
+    置換は行単位の固定の文字列の組み立てで行い、re.sub を使わない（鍵の中の \\ や \\1 が置換の記法として
+    解釈されないため）。鍵の検査（check_secret）は呼び出し側が先に行う。メッセージに鍵を含めない。
+    """
+    lines = _split_lines(text)
+    indexes = [i for i, line in enumerate(lines) if _line_body(line) == STUB_EMPTY_LINE]
+    if len(indexes) != 1:
+        raise ValueError("スタブに %s の行がちょうど 1 つありません（%d 個）" % (STUB_EMPTY_LINE, len(indexes)))
+    i = indexes[0]
+    newline = lines[i][len(_line_body(lines[i])) :]
+    lines[i] = 'const VALUE := "' + secret + '"' + newline
+    return "".join(lines)
+
+
+def stub_has_secret(text):
+    """スタブの本文に、鍵入りの定数の行がちょうど 1 つあり、他に VALUE を宣言する行が無いか。
+
+    コメント行・空文字に文字を足す式・static var など別の宣言での上書き・VALUE が複数・空の定数は通らない。
+    """
+    lines = [_line_body(line) for line in _split_lines(text)]
+    matches = [i for i, line in enumerate(lines) if STUB_EMBEDDED_RE.fullmatch(line)]
+    if len(matches) != 1:
+        return False
+    for i, line in enumerate(lines):
+        if i != matches[0] and not line.lstrip().startswith("#") and re.search(r"\bVALUE\b", line):
+            return False
+    return True
+
+
+def verify_embedded(project_dir):
+    """複製のスタブに鍵が入っているか確かめ、終了コード（0 = 鍵入り / 4 = 鍵なし）を返す。
+
+    複製のパス・スタブが無いときも 4（書き出さない側に倒す）。値・長さ・一部は出力しない。複製は変えない。
+    """
+    stub = os.path.join(project_dir, SECRET_STUB)
+    if not os.path.isdir(project_dir):
+        print("鍵なし（複製のディレクトリがありません）")
+        return 4
+    if not os.path.isfile(stub):
+        print("鍵なし（スタブがありません）")
+        return 4
+    with open(stub, encoding="utf-8", newline="") as f:
+        text = f.read()
+    if not stub_has_secret(text):
+        print("鍵なし（スタブに鍵入りの定数がありません）")
+        return 4
+    print("鍵入り")
+    return 0
+
+
+def _remove_out(out):
+    """製品用の出力先を消す（無ければ何もしない）。"""
+    if os.path.lexists(out):
+        shutil.rmtree(out)
+
+
+def prepare(root, out, force=False, embed_secret_env=None):
+    """複製を作って変換・検査する。終了コードを返す。
+
+    embed_secret_env が環境変数の名前なら製品用（鍵を複製のスタブに埋め込む）。製品用は、どの段階で
+    失敗しても（終了コード 0 以外）出力先を消す。出力先の保護で失敗（UsageError）したときは消さない。
+    """
     out = check_out_dir(root, out, force)
+    if embed_secret_env is None:
+        return _prepare(root, out, None)
+    # 製品用: 古い出力を先に消す（以降の失敗で前回の複製が残らない）
+    _remove_out(out)
+    code = 1
+    try:
+        code = _prepare(root, out, embed_secret_env)
+    finally:
+        if code != 0:
+            _remove_out(out)
+    return code
+
+
+def _prepare(root, out, embed_secret_env):
+    secret = None
+    if embed_secret_env is not None:
+        secret = os.environ.get(embed_secret_env, "")
+        reason = check_secret(secret)
+        if reason:
+            print("NG: 環境変数 %s の値が使えません: %s" % (embed_secret_env, reason))
+            return 3
 
     # 未分類があれば、何も消さずに失敗する（足し忘れを必ず気付かせる）
     unclassified_top, unclassified_addons = find_unclassified(os.path.realpath(root))
@@ -339,17 +470,55 @@ def prepare(root, out, force=False):
             print("  %s:%d: [%s] %s" % (rel, number, reason, line))
         return 1
     print("OK: 未分類・除外したものへの参照・複製に無い参照はありません")
+
+    if secret is not None:
+        # ガードを通した後に鍵を書く（ガードが失敗時に行を出力するので、鍵がそこに出ないように）
+        stub_path = os.path.join(out, SECRET_STUB)
+        try:
+            with open(stub_path, encoding="utf-8", newline="") as f:
+                text = f.read()
+            new_text = embed_secret_text(text, secret)
+        except (OSError, ValueError) as e:
+            print("NG: 鍵を埋め込めません: " + str(e))
+            return 1
+        with open(stub_path, "w", encoding="utf-8", newline="") as f:
+            f.write(new_text)
+        with open(stub_path, encoding="utf-8", newline="") as f:
+            if not stub_has_secret(f.read()):
+                print("NG: 鍵を埋め込んだ後の確認に失敗しました")
+                return 1
+        print("鍵を埋め込みました（値は表示しません）")
     return 0
 
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description="製品ビルド用のプロジェクトの複製を作る")
-    parser.add_argument("--root", default=".", help="元のプロジェクト（既定: .）")
-    parser.add_argument("--out", required=True, help="出力先（例: build/release-project）")
+    parser.add_argument("--root", default=None, help="元のプロジェクト（既定: .）")
+    parser.add_argument("--out", default=None, help="出力先（例: build/release-project）")
     parser.add_argument("--force", action="store_true", help="build/ 配下以外の出力先を消して作り直す")
+    parser.add_argument(
+        "--embed-secret-env",
+        default=None,
+        metavar="NAME",
+        help="製品用: 署名の鍵を読む環境変数の名前（値ではない）。複製のスタブだけに鍵を埋め込む",
+    )
+    parser.add_argument(
+        "--verify-embedded",
+        default=None,
+        metavar="DIR",
+        help="書き出す前の確認: 複製のスタブに鍵が入っているか（他の引数と併用不可）",
+    )
     args = parser.parse_args(argv)
+    if args.verify_embedded is not None:
+        if args.root is not None or args.out is not None or args.force or args.embed_secret_env is not None:
+            parser.error("--verify-embedded は他の引数と併用できません")
+        return verify_embedded(args.verify_embedded)
+    if args.out is None:
+        parser.error("--out が必要です")
+    if args.embed_secret_env is not None and args.embed_secret_env == "":
+        parser.error("--embed-secret-env に環境変数の名前を指定してください")
     try:
-        return prepare(args.root, args.out, args.force)
+        return prepare(args.root or ".", args.out, args.force, args.embed_secret_env)
     except UsageError as e:
         print("エラー: " + str(e), file=sys.stderr)
         return 2
