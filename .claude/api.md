@@ -42,6 +42,8 @@ X-Client-Nonce: {32文字以上のランダム文字列}
 X-Client-Signature: HMAC-SHA256("{timestamp}:{nonce}:{request_body}")
 ```
 
+鍵の出どころは `ClientSecretSource`（埋め込み値 → 環境変数 `NEXUS_CLIENT_SECRET` → 無し）。鍵が無いとき `AuthApiRepository.sign_up` は送らず `AppError.Kind.LOCAL` を返す。鍵の値はコード・文書に書かない（[client-secret-protection](../docs/design/client-secret-protection/client_design.md)）。
+
 **リクエストボディ**:
 ```json
 {

@@ -95,6 +95,16 @@ func test_network_error_is_returned_without_switch() -> void:
 	assert_array(_repository.calls).contains_exactly(["sign_up"])
 
 
+## 前提: sign_up が LOCAL の失敗（署名の鍵が無い）。操作: handle。
+## 期待: sign_in に切り替えず LOCAL を返す（切り替えは BUSINESS の 10002 / 10004 のときだけ）。
+func test_local_error_is_returned_without_switch() -> void:
+	var local := AuthSessionResult.new(null, AppError.new(AppError.Kind.LOCAL, "m"))
+	_repository.sign_up_results = [local]
+	var result := await _use_case.handle()
+	assert_int(result.error.kind).is_equal(AppError.Kind.LOCAL)
+	assert_array(_repository.calls).contains_exactly(["sign_up"])
+
+
 ## 前提: 保存トークンの有無（無し / あり）。操作: is_new_user。
 ## 期待: 無しなら true、あれば false（タイトルが「新規登録中...」と「ログイン中...」を出し分ける根拠で、
 ## handle が最初に呼ぶ API の選び方と同じ判定であること）。

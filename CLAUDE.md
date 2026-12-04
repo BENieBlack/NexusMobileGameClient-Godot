@@ -26,18 +26,26 @@
 | テスト（GdUnit4、ヘッドレス） | `make test`（結果だけ: `make test-quiet`）。結果の XML は `reports/` |
 | lint / 整形 | `make lint` / `make format-check` / `make format`（新構成のディレクトリだけ） |
 | アイコン（自作の SVG）の生成・検査 | `make icons`（`assets/icons/` と `core/presentation/item_icon/item_icon_table.gd` を生成。手順は [docs/ASSETS.md](docs/ASSETS.md)）/ `make check-icons`（規格と生成との一致。`make check` に含む） |
-| 製品ビルド用の複製（debug/・tests/・gdUnit4 と E2EDriver の autoload を除く） | `make release-project`（出力: `build/release-project`）。複製の起動検査は `make check-release`（結果だけ: `make check-release-quiet`。`make check` に含む） |
+| 検査用の複製（debug/・tests/・gdUnit4 と E2EDriver の autoload を除く。鍵なし。**書き出さない**） | `make release-project`（出力: `build/release-project`）。複製の起動検査は `make check-release`（結果だけ: `make check-release-quiet`。`make check` に含む） |
+| 製品の書き出し用の複製（署名の鍵入り） | `make release-product`（出力: `build/release-product`。環境変数 `NEXUS_RELEASE_CLIENT_SECRET` が必須）→ `make verify-product`（書き出す前に必須）。`make check` には含めない（CI に鍵を渡さない） |
 | 一部だけ | `GODOT_BIN=godot` を付けて `godot --headless --path . -s res://addons/gdUnit4/bin/GdUnitCmdTool.gd --add res://tests/unit/xxx_test.gd --ignoreHeadlessMode` |
 
 ## 製品ビルド（書き出し）の手順
 
-1. `make release-project` で `build/release-project` を作る（開発専用のものと E2EDriver の autoload を除いた複製。元のリポジトリは変えない）
-2. 生成された `build/release-project` を Godot で開き、そこで書き出す。`export_presets.cfg` は複製の中に置く（元のリポジトリに置いてあれば、複製に自動でコピーされる）
-3. 書き出しテンプレートと export_presets.cfg は別途用意が要る（リポジトリには無い）
+設計: [docs/design/client-secret-protection/client_design.md](docs/design/client-secret-protection/client_design.md)。署名の鍵（sign_up の HMAC の鍵）は git に入れない。`contexts/auth/data/api/embedded_client_secret.gd`（git の版は常に空）を、製品用の複製の中だけで鍵入りに書き換える。
+
+1. 環境変数 `NEXUS_RELEASE_CLIENT_SECRET` に製品用の鍵を入れる（開発・録画用の `NEXUS_CLIENT_SECRET` とは**別の名前**。開発の鍵で製品を作る事故を防ぐ）。鍵の値をコマンドラインに直書きしない。無い・使えない文字を含むと `make release-product` は失敗する（ツールの終了コードは 3。make 経由では 2。古い `build/release-product` も消える）
+2. `make release-product` で `build/release-product` を作る（開発専用のものと E2EDriver の autoload を除いた複製。鍵は複製の中のスタブだけに入り、元のリポジトリは変えない）。ツールを直接呼ばず、必ず make を使う
+3. **書き出す前に必ず** `make verify-product` を実行する（鍵入りの確認。終了コード 0 でなければ書き出さない）。`make release-product` の直後に verify、その直後に書き出す。間に別の複製の作成（`make release-project`・`make check-release` を含む）を挟まない。**鍵を更新したら必ず `make release-product` からやり直す**（verify は鍵が新しいかを判定できない）
+4. 書き出すのは `build/release-product` **だけ**。`build/release-project` は鍵なしの検査用で、書き出すと鍵なしの製品ができる（取り違えに注意。鍵なしの複製を書き出す誤りは、verify を飛ばさないことでしか防げない）。Godot で開いて書き出す。`export_presets.cfg` は複製の中に置く（元のリポジトリに置いてあれば、複製に自動でコピーされる）
+5. 製品の起動確認は、`NEXUS_CLIENT_SECRET` と `NEXUS_RELEASE_CLIENT_SECRET` を外した環境で行う（開発者のシェルの `NEXUS_CLIENT_SECRET` が実行時のフォールバックで効いて、鍵なしの製品が正常に見えるため）
+6. 書き出しテンプレートと export_presets.cfg は別途用意が要る（リポジトリには無い）
+
+開発・録画（e2e）では、環境変数 `NEXUS_CLIENT_SECRET`（サーバーの `CLIENT_SECRET` と同じ値）を設定する。無いと sign_up は送られず、AUTH 段階で「鍵が設定されていません（環境変数 NEXUS_CLIENT_SECRET）」になる（sign_in は鍵なしでも動く）。`debug/verify_auth_login.gd` の実行前にも要る。鍵・環境変数の値をコマンドラインやログに出さない。鍵の読み順は 埋め込み値 → `NEXUS_CLIENT_SECRET` → なし（`ClientSecretSource`。`ApiConfig` には置かない）。`embedded_client_secret.gd` に手で値を書いてコミットしない（単体テストが落ちる）。
 
 新しいトップレベルのディレクトリ・ファイル・アドオンを足したら、`tools/prepare_release_project.py` の `INCLUDE` / `EXCLUDE`（アドオンは `ADDONS_INCLUDE` / `ADDONS_EXCLUDE`）に分類する。忘れると `make check-release`（CI）が失敗する。製品コードが複製に無いもの（`INCLUDE` に無いディレクトリなど）を `res://` で参照している場合も同じく失敗する。
 
-未確認: 実際の書き出し（テンプレートと presets が手元に無いため）。確かめたのは、複製のヘッドレス起動（`make check-release`）まで。
+未確認: 実際の書き出し（テンプレートと presets が手元に無いため）。書き出したアプリで、埋め込んだ鍵が読めること・環境変数が空になることは未確認。確かめたのは、複製のヘッドレス起動（`make check-release`、鍵入りの複製の起動）まで。
 
 ## 規約（実装前に読む）
 

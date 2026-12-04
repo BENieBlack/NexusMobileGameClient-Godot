@@ -13,7 +13,7 @@
 #   - Godot は PATH 上の godot。別の場所なら `GODOT_BIN=/path/to/godot make ...`
 #   - lint / format-check / format は .venv-tools が無いと失敗する（setup-tools を先に）
 
-.PHONY: help setup-tools setup-gdunit4 check-deps lint format-check format import test test-quiet check check-quiet clean-reports release-project check-release check-release-quiet icons check-icons
+.PHONY: help setup-tools setup-gdunit4 check-deps lint format-check format import test test-quiet check check-quiet clean-reports release-project release-product verify-product check-release check-release-quiet icons check-icons
 
 # Godot 本体。環境変数 GODOT_BIN で上書きできる（GdUnit4 の runtest.sh と同じ変数名）。
 # 未指定なら PATH 上の godot を使う。
@@ -135,6 +135,21 @@ RELEASE_LOG := $(QUIET_LOG_DIR)/release-run.log
 
 release-project: ## 製品ビルド用の複製（build/release-project）を作る
 	$(PYTHON) tools/prepare_release_project.py --root . --out $(RELEASE_DIR)
+
+# 製品の書き出し用の複製（署名の鍵入り。client_design.md 6 節）。書き出すのはこの複製だけ（build/release-project は検査用で書き出さない）。
+# 鍵は環境変数 NEXUS_RELEASE_CLIENT_SECRET（開発・録画用の NEXUS_CLIENT_SECRET とは別の名前）。無ければ失敗する。
+# 鍵の値はコマンドラインに出さない（ツールには環境変数の「名前」だけを渡す）。
+# 先頭で固定パスの出力先を消す: ツールが引数エラー（終了コード 2）などで出力先を消す前に止まっても、古い複製が残らない。
+# 手順: make release-product → make verify-product → すぐ書き出す（間に別の複製の作成を挟まない）。
+RELEASE_PRODUCT_DIR := build/release-product
+
+release-product: ## 製品の書き出し用の複製（build/release-product）を、環境変数 NEXUS_RELEASE_CLIENT_SECRET の鍵入りで作る
+	rm -rf build/release-product
+	$(PYTHON) tools/prepare_release_project.py --root . --out $(RELEASE_PRODUCT_DIR) --embed-secret-env NEXUS_RELEASE_CLIENT_SECRET
+
+# 書き出す前に必ず実行する。複製のスタブに鍵が入っているかだけを確かめる（鍵は要らない。終了コード 0 でなければ書き出さない）
+verify-product: ## 書き出す前の確認: build/release-product に鍵が入っているか
+	$(PYTHON) tools/prepare_release_project.py --verify-embedded $(RELEASE_PRODUCT_DIR)
 
 # 製品用の複製をヘッドレスで起動し、次を確かめる（どれかが崩れたら失敗）:
 #   (a) 初回のインポートが成功する

@@ -13,6 +13,8 @@
 ## X-Platform の値も同じ順で決める（NEXUS_PLATFORM、[nexus] の platform、OS の既定。platform()）。
 ## 返す値は末尾の "/" を除く（呼び出し側が "/auth/..." を連結するため、二重スラッシュを避ける）。
 ## リリースビルドでの切り替え方は別機能（client_design.md 8 節 4。仮置き）。
+## sign_up の署名の鍵は、この設定の対象外（認証専用の秘密なので core に置かない）。
+## 出どころは contexts/auth の ClientSecretSource（環境変数 NEXUS_CLIENT_SECRET、または製品用の複製に埋め込んだ値）。
 class_name ApiConfig
 extends RefCounted
 

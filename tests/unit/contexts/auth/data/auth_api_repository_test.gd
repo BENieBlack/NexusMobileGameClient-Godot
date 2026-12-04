@@ -2,6 +2,8 @@
 extends GdUnitTestSuite
 
 const WORK_DIR := "user://test_auth_api/"
+## テスト用のダミーの鍵（本番の鍵・環境変数とは無関係）
+const TEST_SECRET := "test-secret"
 
 var _client: FakeApiClient
 var _tokens: LocalAuthTokenRepository
@@ -12,7 +14,7 @@ func before_test() -> void:
 	_remove_dir()
 	_client = auto_free(FakeApiClient.new())
 	_tokens = LocalAuthTokenRepository.new(WORK_DIR)
-	_repository = AuthApiRepository.new(_client, _tokens)
+	_repository = AuthApiRepository.new(_client, _tokens, func(): return TEST_SECRET)
 
 
 func after_test() -> void:
@@ -28,7 +30,7 @@ func _success_body() -> Dictionary:
 
 ## 前提: サーバーが 200 とトークンを返す。操作: sign_up。
 ## 期待: POST /auth/sign_up に device_id と device_info（4 項目）を送り、署名ヘッダー 3 種が付く。
-## 署名は送った本文の文字列に対するもの（本文が 1 文字でも違えばサーバーが拒む）。
+## 署名は注入した鍵と、送った本文の文字列に対するもの（本文が 1 文字でも違えばサーバーが拒む）。
 ## Authorization は付かない（認証前）。冪等キーも付かない。トークンを取り込む。
 func test_sign_up_sends_signed_request_and_parses_session() -> void:
 	_client.handler = func(_m, _u, _h, _b): return FakeApiClient.response(200, _success_body())
@@ -51,11 +53,46 @@ func test_sign_up_sends_signed_request_and_parses_session() -> void:
 	var expected := ClientSignature.compute_signature(
 		FakeApiClient.header_value(headers, "X-Client-Timestamp"),
 		FakeApiClient.header_value(headers, "X-Client-Nonce"),
-		call["body"]
+		call["body"],
+		TEST_SECRET
 	)
 	assert_str(FakeApiClient.header_value(headers, "X-Client-Signature")).is_equal(expected)
 	assert_str(FakeApiClient.header_value(headers, "Authorization")).is_empty()
 	assert_str(FakeApiClient.header_value(headers, "X-Unique-Request-Identifier")).is_empty()
+
+
+## 前提: 鍵の読み手が空を返す。操作: sign_up。
+## 期待: LOCAL の失敗（文言に環境変数名）を返し、通信は 0 回（鍵なしで送ってサーバーに拒まれない）。
+## 文言に鍵の値は含まれない。
+func test_sign_up_without_secret_is_local_error_and_sends_nothing() -> void:
+	_client.handler = func(_m, _u, _h, _b): return FakeApiClient.response(200, _success_body())
+	var repository := AuthApiRepository.new(_client, _tokens, func(): return "")
+	var result := await repository.sign_up()
+
+	assert_bool(result.ok).is_false()
+	assert_int(result.error.kind).is_equal(AppError.Kind.LOCAL)
+	assert_str(result.error.message).contains("NEXUS_CLIENT_SECRET")
+	assert_array(_client.calls).is_empty()
+
+
+## 前提: 鍵の読み手が空を返す。操作: sign_in。
+## 期待: 送る（sign_in は署名なしなので鍵を読まない。保存トークンありの起動は鍵なしでも動く）。
+func test_sign_in_works_without_secret() -> void:
+	_client.handler = func(_m, _u, _h, _b): return FakeApiClient.response(200, _success_body())
+	var repository := AuthApiRepository.new(_client, _tokens, func(): return "")
+	var result := await repository.sign_in()
+
+	assert_bool(result.ok).is_true()
+	assert_int(_client.calls.size()).is_equal(1)
+
+
+## 前提: 鍵の読み手を渡さない（既定は ClientSecretSource.read）。操作: sign_in。
+## 期待: 環境変数がなくても通る（sign_in は鍵を読まない）。
+func test_sign_in_with_default_reader_does_not_need_env() -> void:
+	_client.handler = func(_m, _u, _h, _b): return FakeApiClient.response(200, _success_body())
+	var repository := AuthApiRepository.new(_client, _tokens)
+	var result := await repository.sign_in()
+	assert_bool(result.ok).is_true()
 
 
 ## 前提: サーバーが 200 を返す。操作: sign_in。

@@ -5,6 +5,8 @@
 ##       結線できていることを第 2 段で 1 回確認する。製品コードではない（debug/ はエクスポート除外）。
 ## 使い方:
 ##   godot --headless --path . -s res://debug/verify_auth_login.gd
+##   前提: 環境変数 NEXUS_CLIENT_SECRET（サーバーの CLIENT_SECRET と同じ値。無いと sign_up が LOCAL の失敗で終わる。
+##         値はコマンドラインに直書きしない）
 ##   向き先: 環境変数 NEXUS_API_BASE_URL（ApiConfig の優先順。既定 http://localhost:8090/api）
 ## 流れ（保存先は user://verify_auth/。毎回消して新しい端末として始める）:
 ##   A. sign_up → login → POST /agreement/pending →（あれば）consent → もう一度 pending
