@@ -17,6 +17,8 @@ class FakeRemote:
 	var failing_tables: Array[String] = []
 	## 実際に取得を要求されたテーブル名（順）
 	var downloaded: Array[String] = []
+	## download_table に渡された master_base_url（downloaded と同じ並び）
+	var base_urls: Array[String] = []
 	var fetch_count: int = 0
 	## fetch_version を待たせる（同時実行の再現用）。true の間は 1 フレームずつ待つ
 	var delay_frames: int = 0
@@ -29,8 +31,9 @@ class FakeRemote:
 			return MasterVersionResult.new(null, version_error)
 		return MasterVersionResult.new(version)
 
-	func download_table(table: MasterTable) -> MasterTableFileResult:
+	func download_table(table: MasterTable, master_base_url: String) -> MasterTableFileResult:
 		downloaded.append(table.name)
+		base_urls.append(master_base_url)
 		if failing_tables.has(table.name):
 			return MasterTableFileResult.new(PackedByteArray(), AppError.new(AppError.Kind.NETWORK))
 		return MasterTableFileResult.new(PackedByteArray([1]))
@@ -78,12 +81,16 @@ class FakeStorage:
 
 ## テスト用の MasterVersion を作る。tables は {テーブル名: ハッシュ} から作る。
 static func make_version(
-	needs_update: bool, table_hashes: Dictionary = {}, deploy_id: int = 9
+	needs_update: bool,
+	table_hashes: Dictionary = {},
+	deploy_id: int = 9,
+	master_base_url: String = ""
 ) -> MasterVersion:
 	var version := MasterVersion.new()
 	version.needs_update = needs_update
 	version.sys_deploy_id = deploy_id
 	version.master_hash = "master-hash"
+	version.master_base_url = master_base_url
 	for table_name: String in table_hashes:
 		var table_hash: String = table_hashes[table_name]
 		version.tables.append(

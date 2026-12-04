@@ -105,7 +105,7 @@ func _download_changed_tables(version: MasterVersion) -> CheckMasterDataResult:
 	for table in changed:
 		current += 1
 		download_progress.emit(current, changed.size(), table.name)
-		var file_result := await _remote.download_table(table)
+		var file_result := await _remote.download_table(table, version.master_base_url)
 		if not file_result.ok:
 			return _failed("%s のダウンロードに失敗しました" % table.name, file_result.error)
 		if not _storage.save_table_file(table.name, table.hash, file_result.bytes):

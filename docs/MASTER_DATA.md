@@ -75,7 +75,7 @@ GET /api/auth/version?deploy_version=<現在持っているsys_deploy.id>
 }
 ```
 
-項目の正はサーバーの `docs/design/title-to-home/api.md`。`url` は `/` 始まりなら配信ホスト（`ApiConfig.master_base_url()`。既定 `http://localhost:8091`。ADR 0001）を前置し、`http` 始まりの絶対 URL ならそのまま使う。
+項目の正はサーバーの `docs/design/title-to-home/api.md`。`url` は `/` 始まりなら、サーバーが `master.base_url` で返した検査済みの基準 URL（`MasterBaseUrl.validate`。ADR 0008）を優先して前置し、無い・不正なら配信ホストの設定値（`ApiConfig.master_base_url()`。既定 `http://localhost:8091`）を前置する。`http` 始まりの絶対 URL ならそのまま使い、`//` 始まりは失敗にする。基準 URL は保存せず、ダウンロードのたびに version の値を使う。詳細は [master-distribution の client_design.md](design/master-distribution/client_design.md)。
 
 クライアントの処理フロー：
 ```

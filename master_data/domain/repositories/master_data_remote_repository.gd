@@ -14,6 +14,8 @@ func fetch_version(_deploy_id: int) -> MasterVersionResult:
 
 
 ## テーブル 1 つの SQLite ファイルを取得する。
-func download_table(_table: MasterTable) -> MasterTableFileResult:
+## master_base_url: version が返した検査済みの基準 URL（MasterVersion.master_base_url。空ならサーバー未指定）。
+##   url が "/" 始まりのとき、実装はこれを優先して前置し、空なら設定値に落ちる。
+func download_table(_table: MasterTable, _master_base_url: String) -> MasterTableFileResult:
 	push_error("未実装: MasterDataRemoteRepository.download_table")
 	return null

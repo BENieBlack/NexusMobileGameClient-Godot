@@ -54,7 +54,8 @@ static func api_base_url() -> String:
 	return _resolve(ENV_API_BASE_URL, SETTING_API_BASE_URL, DEFAULT_API_BASE_URL)
 
 
-## マスターデータの配信ホスト（例: http://localhost:8091）。version の url が "/" 始まりのときに前置する。
+## マスターデータの配信ホストのフォールバック（例: http://localhost:8091）。
+## サーバーの version 応答の master.base_url が無い・不正なときに、url（"/" 始まり）へ前置する（ADR 0008）。
 static func master_base_url() -> String:
 	return _resolve(ENV_MASTER_BASE_URL, SETTING_MASTER_BASE_URL, DEFAULT_MASTER_BASE_URL)
 
