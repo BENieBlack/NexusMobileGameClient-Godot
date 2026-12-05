@@ -63,14 +63,14 @@ func _title_font(is_unread: bool) -> Font:
 	return REGULAR_FONT
 
 
-## 緑のパネル。未読は不透明度 0.95、既読は 0.8（見た目の違いは背景だけ）。
+## 暗い紺のパネル。未読は不透明度 0.95、既読は 0.8（見た目の違いは背景だけ）。
 func _apply_panel_style(is_unread: bool) -> void:
-	var bg := Color(MailboxText.GREEN_BG, 0.95 if is_unread else 0.8)
-	var style := MailboxText.green_style(bg, 20)
+	var bg := Color(MailboxText.PANEL_BG, 0.95 if is_unread else 0.8)
+	var style := MailboxText.panel_style(bg, 20)
 	add_theme_stylebox_override("normal", style)
 	add_theme_stylebox_override("hover", style)
 	add_theme_stylebox_override(
-		"pressed", MailboxText.green_style(MailboxText.GREEN_SELECTED_BG, 20)
+		"pressed", MailboxText.panel_style(MailboxText.PANEL_SELECTED_BG, 20)
 	)
 	add_theme_stylebox_override("disabled", style)
 	add_theme_stylebox_override("focus", StyleBoxEmpty.new())
