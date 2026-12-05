@@ -56,25 +56,28 @@ Mailbox (Control, mailbox_presenter.gd)
 ├─ BackgroundMoon                                … 既存の月（UI の下）
 ├─ Margin (MarginContainer)                      … 安全領域＋基本余白（1-7）
 │  └─ Root (VBoxContainer, 間隔 12)
-│     ├─ Header (HBoxContainer, 高さ 112)
-│     │  ├─ BackButton  「戻る」
-│     │  ├─ TitleLabel  「メール」
-│     │  └─ UnreadLabel 「未読 4」
-│     ├─ CategoryScroll (ScrollContainer, 横のみ, 高さ 96)
-│     │  └─ CategoryTabs (HBoxContainer)  … 「すべて」＋ 7 カテゴリのタブ（トグルボタン）
-│     ├─ FilterRow (HBoxContainer, 高さ 88)
-│     │  ├─ PriorityButton (OptionButton)  「優先度：すべて」
+│     ├─ Header (PanelContainer 緑, 最小高さ 112)
+│     │  └─ HeaderRow (HBoxContainer)
+│     │     ├─ BackButton  「戻る」（最小 200x80）
+│     │     ├─ TitleLabel  「メール」
+│     │     └─ UnreadLabel 「未読 4」／「更新中…」
+│     ├─ CategoryScroll (ScrollContainer, 横のみ, 最小高さ 96)
+│     │  └─ CategoryTabs (HBoxContainer)  … 「すべて」＋ 7 カテゴリのタブ（トグルボタン。コードで作る）
+│     ├─ FilterRow (HBoxContainer, 最小高さ 88)
+│     │  ├─ PriorityButton (OptionButton, 最小幅 330)  「優先度：すべて」
 │     │  ├─ UnreadOnlyButton (Button, toggle)  「未読のみ」
 │     │  └─ LockedOnlyButton (Button, toggle)  「ロック中のみ」
 │     ├─ ListArea (Control, 縦に伸びる)
-│     │  ├─ ListScroll (ScrollContainer) └ RowList (VBoxContainer, 間隔 12) … mail_row.tscn の並び
-│     │  ├─ StatusLabel / RetryButton      … 読み込み中・一覧の取得失敗（1-4）
-│     │  └─ EmptyBox (VBoxContainer) └ EmptyLabel / ClearFilterButton … 空（1-4）
-│     └─ BottomBar (高さ 136) └ ReceiveAllButton 「一括受け取り」
-├─ Overlay (Control, 全画面, 通常は非表示)       … 重ねる部品の置き場（暗幕＋中央のパネル）
-│  ├─ MailDetail (mail_detail.tscn)
-│  ├─ ReceiveResult (receive_result.tscn)        … 単体・一括で共用
-│  └─ ConfirmReceiveAll (confirm_dialog.tscn)
+│     │  ├─ ListScroll (ScrollContainer) └ RowList (VBoxContainer, 間隔 12) … mail_row.tscn（最小高さ 216）の並び
+│     │  ├─ StatusBox (VBoxContainer, 中央寄せ) └ StatusLabel / RetryButton  … 読み込み中・一覧の取得失敗（1-4）
+│     │  └─ EmptyBox (VBoxContainer, 中央寄せ) └ EmptyLabel / ClearFilterButton … 空（1-4）
+│     └─ BottomBar (Control, 最小高さ 136) └ ReceiveAllButton 「一括受け取り」
+├─ Overlay (Control, 全画面, 通常は非表示)       … 重ねる部品の置き場
+│  ├─ Dim (ColorRect 黒 0.6, 全画面)             … 暗幕（タップで閉じる。通信中は閉じない）
+│  └─ Center (CenterContainer, 全画面, mouse_filter = IGNORE)
+│     ├─ MailDetail (mail_detail.tscn)
+│     ├─ ReceiveResult (receive_result.tscn)     … 単体・一括で共用
+│     └─ ConfirmDialog (confirm_dialog.tscn)
 ```
 
 | 部品 | 責務 |
@@ -136,9 +139,10 @@ Mailbox (Control, mailbox_presenter.gd)
 | 位置 | 内容 |
 | --- | --- |
 | 左端の帯 | 幅 12 の縦の帯。色は応答の `priority_color`（例 `#F44336`）。読めない・null は灰 `#6C757D` |
-| 1 行目 | 未読のとき先頭に「●」（赤系）。続けてタイトル（フォント 40・1 行・はみ出しは省略記号）。右端に、ロック中（`is_protected`）なら「ロック」の小さなラベル（フォント 30・縁取り） |
+| 1 行目 | 未読のとき先頭に「●」（水色。フォント 26。優先度の帯の赤・橙と紛らわしくないため）。続けてタイトル（フォント 40・1 行・はみ出しは省略記号）。右端に、ロック中（`is_protected`）なら「ロック」の小さなラベル（フォント 30・縁取り） |
 | 2 行目 | フォント 30・半透明の白。`category_label｜priority_label｜送信者｜作成日時` を「｜」でつなぐ。送信者は `sender_name`、無ければ `sender_type_label`、どちらも無ければ省く。null・空の項目は区切りごと省く。作成日時は「MM/DD HH:mm」（サーバーの文字列をそのまま切り出す。時差の変換はしない。未確認） |
 | 3 行目（左） | 添付。最大 2 件を「`ItemIcon`（56）＋名前＋「×数量」」で横に並べる。3 件以上は「ほか N 件」。添付なし（0 数量を除いた添付が空）は「添付なし」 |
+| 3 行目の並び | 左の添付と右の状態の間隔 24。右（期限・受け取り済み）は最小幅 300 を確保し、左の添付の領域ははみ出した分を切る（「ほか N 件」と期限が接しないため） |
 | 3 行目（右） | 受け取り済み（`is_received`）なら「受け取り済み」。そうでなければ期限（`expires_at`）が「期限 MM/DD HH:mm」、null なら「期限なし」。**残り時間のカウントダウンはしない・期限が近い印は付けない**（要件に無い。9 節） |
 
 状態ごとの見た目:
@@ -203,7 +207,7 @@ Mailbox (Control, mailbox_presenter.gd)
 
 #### 一括受け取りの確認（重ねる部品）
 
-黄色いパネル。本文: 「<対象>の未受け取りのメールを、まとめて受け取ります。」。対象は、カテゴリのタブが「すべて」なら「すべてのカテゴリ」、選択中なら「カテゴリ「報酬」」。優先度・未読のみ・ロック中のみのどれかが有効なら、2 行目に「優先度・未読・ロックの絞り込みは一括受け取りには反映されません。」。ボタンは「受け取る」「やめる」。
+黄色いパネル。本文: 「<対象>の未受け取りのメールを、」の後ろで改行して「まとめて受け取ります。」（幅 936 で「まとめ／て」と中途半端に折り返さないため、2 行に分けた文字列）。対象は、カテゴリのタブが「すべて」なら「すべてのカテゴリ」、選択中なら「カテゴリ「報酬」」。優先度・未読のみ・ロック中のみのどれかが有効なら、2 行目に「優先度・未読・ロックの絞り込みは一括受け取りには反映されません。」。ボタンは「受け取る」「やめる」。
 
 - 却下した案: ID 指定で、いま見えている一覧だけを受け取る。サーバーの ID 指定は重複 ID・削除済み・飛ばす件数の挙動をクライアントが引き受ける（N5・C4）ので使わない
 - 確認を挟む理由: 絞り込み（優先度など）と一括受け取りの対象（カテゴリだけ）が食い違うので、押す前に対象を見せる。確認ダイアログ自体は要件に無い（仮置き。人の確認待ち）。却下: 絞り込みが有効なときは一括受け取りのボタンを無効にする（要件の「カテゴリで絞って一括」はそのまま満たせるが、操作の理由が利用者に伝わらない）
@@ -235,12 +239,12 @@ Mailbox (Control, mailbox_presenter.gd)
 | 一覧 | 「読み込み中…」「メールがありません」「条件に合うメールがありません」「ロック」「添付なし」「受け取り済み」「期限 MM/DD HH:mm」「期限なし」「ほか N 件」 |
 | 詳細 | 「添付」「受け取る」「受け取り中…」「受け取り済みです」「添付はありません」「このメールの添付はアプリでは受け取れません」「ロックする」「ロックを解除」「処理中…」「閉じる」 |
 | 結果 | 「受け取りました」「N 件のメールを受け取りました」「添付はありません」 |
-| 一括 | 「一括受け取り」「（対象）の未受け取りのメールを、まとめて受け取ります。」「すべてのカテゴリ」「カテゴリ「○○」」「優先度・未読・ロックの絞り込みは一括受け取りには反映されません。」「受け取る」「やめる」 |
+| 一括 | 「一括受け取り」「（対象）の未受け取りのメールを、（改行）まとめて受け取ります。」「すべてのカテゴリ」「カテゴリ「○○」」「優先度・未読・ロックの絞り込みは一括受け取りには反映されません。」「受け取る」「やめる」 |
 | 既読の失敗（詳細を開いた直後の `open` が失敗したとき。5-2） | 「既読を記録できませんでした」 |
 | エラー（メール固有。**20001〜20005 は HTTP 299 の BUSINESS**） | 20001 MAILBOX_NOT_FOUND → 「メールが見つかりません」（`receive_all` の 20001 だけ「受け取るものがありません」）。20002 MAILBOX_ALREADY_RECEIVED → 「すでに受け取り済みです」。20004 MAILBOX_ALREADY_DELETED（`lock` だけが返す）→ 「このメールは削除されています」。20005 MAILBOX_EXPIRED → 「期限が切れています」（Q8 の既定案）。99999 INTERNAL_ERROR → 「受け取れませんでした。しばらくしてからお試しください」（5-7。**HTTP が 299〔BUSINESS〕か 500 系〔SERVER_ERROR〕かは未確認**なので、`Kind` を問わず `error_code` で分類する）。20003 は返らない（使わない） |
 | エラー（共通） | 上の 5 つ以外は `ErrorMessages.text(error)`（通信断・503・409・429・422・500・セッション切れ・それ以外の BUSINESS の汎用文） |
 
-文言はサーバーの `message` に頼らない（本番では固定文にマスクされる。サーバー api.md 2 節）。分類は `error_code`（`AppError.error_code`）で行う（N2）。
+文言はサーバーの `message` に頼らない（本番では固定文にマスクされる。サーバー api.md 2 節）。分類は `error_code`（`AppError.error_code`）で行う（N2。分類は `MailboxError`、文言は `MailboxText`）。
 
 ### 1-6. 絞り込みをどこまで UI に出すか（仮置き）
 
@@ -329,6 +333,7 @@ contexts/mailbox/
 │  │  ├─ mail_content.gd               MailContent（一覧の添付 1 件）
 │  │  ├─ mail_list.gd                  MailList（mails・unread_counts・total_unread）
 │  │  ├─ mail_filter.gd                MailFilter（category・priority・only_unread・only_locked。送る本文の組み立てと「有効か」）
+│  │  ├─ mailbox_error.gd              MailboxError（error_code の分類〔20001・20002・20004・20005・99999〕と、再試行を出さない 4 つの判定 is_final。文言は持たない）。S5-1 で追加
 │  │  ├─ mail_content_view.gd          MailContentView（表示用 1 件: 名前・絵の type/id/item_type・数量）
 │  │  ├─ fetch_mail_list_result.gd     一覧の結果（MailList、失敗は error）
 │  │  ├─ receive_mail_result.gd        単体の結果（views・失敗した段階〔OPEN / RECEIVE〕・error）
@@ -346,6 +351,7 @@ contexts/mailbox/
 ├─ data/
 │  ├─ api/
 │  │  ├─ mailbox_list_response.gd      一覧の応答（腐敗防止層）
+│  │  ├─ mailbox_value_reader.gd       MailboxValueReader（3 つの Response が共有する、null・欠落・型違い・真偽値・空配列 `[]` の読み方。S5-1 で追加）
 │  │  ├─ receive_mail_response.gd
 │  │  └─ receive_all_mail_response.gd
 │  └─ repositories/
@@ -356,8 +362,11 @@ contexts/mailbox/
    ├─ mail_detail.tscn / mail_detail.gd
    ├─ receive_result.tscn / receive_result.gd
    ├─ confirm_dialog.tscn / confirm_dialog.gd
+   ├─ content_row.tscn / content_row.gd     添付 1 件の行（詳細・受け取り結果で共用）。S5-2 で追加
    └─ mailbox_text.gd
 ```
+
+S5-2 で足したもの（設計の表にあった「`MailboxText` は純粋関数」の範囲を、エラー表示の共通処理まで広げた）: `MailboxText.show_error(label, retry_button, error, op)`（メール固有の 5 つは専用の文・4 つは再試行なし、それ以外は `ErrorView` に任せる）と、緑の見た目の `green_style`・`style_toggle`。`AppContext.mail_content_view_builder()`（行・詳細の添付の名前の引き）。録画ドライバーは `debug/e2e_mailbox_plan.gd`（引数の解釈）・`debug/e2e_mailbox_driver.gd`（操作の流れ）。
 
 `open`・`lock` の応答は中身を使わない（成功か失敗か）ので、専用の Response 型は作らず、UseCase は `Result` をそのまま返す。
 
@@ -459,7 +468,7 @@ contexts/mailbox/
 | `updated_resources` | `Dictionary` | 上と同じ（D7） |
 | `received_trx_mailbox_id_list`・`skipped_count`・`delivery_summary` | 使わない | ID 指定なしでは、受け取れないメールを外した数が入りうる（MB-U1）。クライアントは使わない（N5） |
 
-**エラー**: HTTP 299 の `error_code`（20001〜20005・99999 など）は `AppError.error_code` に入る。分類は `MailboxText` が `error_code` で行う（Kind は BUSINESS）。
+**エラー**: HTTP 299 の `error_code`（20001〜20005・99999 など）は `AppError.error_code` に入る。分類は domain の `MailboxError`（`error_code` で分類し、再試行を出さない 4 つを `is_final` で判定する。Kind は問わない）、文言は presentation の `MailboxText`。
 
 ## 5. 受け取りの動き
 
@@ -611,7 +620,7 @@ presenter は成功したら（a）所持データは反映済み、（b）項�
 | C | 開く・既読（体験 3）: `--e2e-open-mailbox --e2e-mailbox-open=unread` → 詳細を閉じる | 詳細に本文・添付（ゴールド ×1,000）・「受け取る」「ロックする」。閉じると一覧が取り直され、`unread` の「●」が消え、「未読 3」・system のタブの数が消える（system の未読は 0） |
 | D | 受け取る（体験 4）: `--e2e-open-mailbox --e2e-mailbox-receive=opened` → ホームへ戻る | 詳細で「受け取る」→ 受け取り結果「受け取りました」に「無償ダイヤ（またはアイテム (ID:free_diamond)）×100」。閉じると `opened` が「受け取り済み」。**ホームに戻るとダイヤが 100 増えている**（`trx_item_list` の `free_diamond`。`E2E_RESULT` のダイヤで照合） |
 | D2 | 受け取る・未読のメール（体験 4。Q5 の確認）: `--e2e-open-mailbox --e2e-mailbox-receive=multi_quantity` → ホームへ | 「受け取る」で（`open` → `receive`）、結果に「ゴールド ×30」「スタミナ ×10」。閉じると**既読（●なし）かつ受け取り済み**（受け取り前に `open` を呼んだ効果）。タブの数が reward 2 → 1。ホームのスタミナが 10 増える（上限を超える扱いはホームの既存の表示規則のまま）。**ホームのコインは変わらない**（`gold` は別の行。5-5） |
-| E | 一括受け取り（体験 5）: `--e2e-open-mailbox --e2e-mailbox-receive-all` | 確認ダイアログ「すべてのカテゴリの未受け取りのメールを、まとめて受け取ります。」→「受け取る」→ 結果「N 件のメールを受け取りました」（流し直した直後なら、未受け取り・期限内の 6 通: `locked`・`opened`・`expiring`・`multi_quantity`・`unread`・`no_expiry`。`received` は含まない）に、ゴールドなどが**合算**されて並ぶ。閉じると一覧は全部「受け取り済み」（未読は残る＝「●」と「受け取り済み」が同居。5-2）。再度「一括受け取り」→ 確認 → 「受け取るものがありません」（20001）。カテゴリ指定（`--e2e-mailbox-receive-all=reward`）では、確認が「カテゴリ「報酬」…」になる |
+| E | 一括受け取り（体験 5）: `--e2e-open-mailbox --e2e-mailbox-receive-all` | 確認ダイアログ「すべてのカテゴリの未受け取りのメールを、（改行）まとめて受け取ります。」→「受け取る」→ 結果「N 件のメールを受け取りました」（流し直した直後なら、未受け取り・期限内の 6 通: `locked`・`opened`・`expiring`・`multi_quantity`・`unread`・`no_expiry`。`received` は含まない）に、ゴールドなどが**合算**されて並ぶ。閉じると一覧は全部「受け取り済み」（未読は残る＝「●」と「受け取り済み」が同居。5-2）。再度「一括受け取り」→ 確認 → 「受け取るものがありません」（20001）。カテゴリ指定（`--e2e-mailbox-receive-all=reward`）では、確認が「カテゴリ「報酬」…」になる |
 | F | ロック（体験 6）: `--e2e-open-mailbox --e2e-mailbox-lock=unread`（再実行で解除） | 詳細のボタンが「ロックする」→「ロックを解除」に変わり、閉じると一覧の `unread` に「ロック」。絞り込み `locked` で 2 通（`locked`・`unread`）。もう一度押すと外れる |
 | G | 受け取り済みのエラー（体験 7）: `--e2e-open-mailbox --e2e-mailbox-stale --e2e-mailbox-receive=unread` | 古い一覧で「受け取る」→ 20002 →「すでに受け取り済みです」、再試行なし。閉じると一覧で `unread` が受け取り済み。二重付与なし（ホームの値で確認） |
 | H | 期限が切れる瞬間（体験 7）: **`expiring`（流した時刻から 5 分後に切れる）を流して 1 分以内に画面を開く** `--e2e-open-mailbox --e2e-mailbox-wait=330 --e2e-timeout=900 --e2e-mailbox-receive=expiring` | 一覧に `expiring` が出ている状態で 330 秒待ち（一覧は自動で取り直さない）、「受け取る」→ `open` は成功 → `receive` が 20005 →「期限が切れています」、再試行なし。閉じると一覧から `expiring` が消え、未読数が 1 減る。**撮り方（仮置き）**: 待ちを含めて録画し、待ちの区間を `ffmpeg` で切って前後をつなぐ（待ち区間は映さない。切ったことを PR に書く）。**ドライバーで確かめる項目**: ① 待ちの間 `ApiClient` が通信しない（自動再取得をしない約束。1-7）② `--e2e-timeout`（既定 120 秒）を待ちより長くする③ 停滞検出（`--e2e-stall-sec`、既定 30 秒）は、**秒数とクリック回数（`--e2e-stall-clicks`）の両方を満たしたときだけ働く**。待ちの間はクリックが無いので誤検出しない見込み（未確認）。S5 で確かめ、FAIL になるなら `--e2e-stall-sec=0` にする（または待ちの間は検出を止める）。**「待つ間 `ApiClient` が通信しない」ことの確かめ方は S5 で決める**（仮置き）。サーバーの時計に頼るので、端末の時計ずれは関係しない |
@@ -638,10 +647,12 @@ presenter は成功したら（a）所持データは反映済み、（b）項�
 
 **data**
 - `MailboxListResponse`（サーバー api.md 4.3 の例の JSON を固定の入力にする）: 正常 / `mailbox_list` が空・null・キー無し・配列でない / **`unread_counts` が `[]`（D6）と辞書の両方**（警告を出さずに空の辞書）/ `category`・`priority_*`・`sender_*`・`expires_at` などの null / `content_list` が無い・null / 真偽値が 0・1・null・文字列 / `trx_mailbox_id` が無い行は捨てて他は読む / 未知の `content_type` でも落ちない / `amount` が付与量（`content_quantity` ≠ 1 の例）/ **`amount` が 0 の添付が除かれる**（0 数量だけのメールは `contents` が空）/ `rarity` null
+- `MailboxValueReader`（3 つの Response が共有する読み取り）: 専用のテストは置かず、上の Response のテストが、null・欠落・型違い・真偽値・`[]`（D6・D7。警告なしで空の辞書）の読み方を通して確かめる
 - `ReceiveMailResponse`・`ReceiveAllMailResponse`: **`updated_resources` が `[]`（D7）と辞書の両方**、`received_content_list`・`delivery_content_list` が無い（キーごと欠ける）・`id` が数値で来ても文字列に直る
 - `MailboxApiRepository`（`login_bonus_calendar_api_repository_test` の方式。偽の `ApiClient`）: **`list` は冪等キー無し**・本文は有効な条件だけ（無効な条件はキーごと無い）・条件なしは `{}` / `open`・`receive`・`receive_all`・`lock` は冪等キーつきで本文が仕様どおり / **`receive_all` は `trx_mailbox_ids` を送らない**・`category` は指定時だけ / `ApiResult` の失敗が `AppError` になる（299 で `error_code` が入る）
 **domain**
 - `MailFilter`: 有効な条件の判定・本文の組み立て
+- `MailboxError`: `error_code` の分類（20001・20002・20004・20005・99999・それ以外・コード無し・null）と `is_final`（4 つだけ真。99999 は偽）。Kind を問わない
 - `MailItem.is_receivable()`: 添付あり・未受け取り → 真 / 添付なし・受け取り済み・`is_expired` → 偽 / **`custom` を含む → 偽**
 - `MailContentViewBuilder`（表の全行）: `item` で名前が引ける・引けない（null）・空 / 通貨系（`gold` など）の読み替えと fallback のラベル / ラベルを一覧から引く・引けない（`type` の文字）/ 未知の種別で落ちない
 - `FetchMailListUseCase`: 条件の受け渡し・失敗でそのまま error
@@ -650,12 +661,13 @@ presenter は成功したら（a）所持データは反映済み、（b）項�
 - `OpenMailUseCase`・`LockMailUseCase`: 成否
 - `IdempotencyKey.can_reuse` の使い方: BUSINESS は偽（presenter のテストで見る）
 **presentation**
-- `MailboxText`: 日時の整形（正常・空・形式違い）、色（`#RRGGBB`・空・不正）、**エラー文の分類（20001〜20005・99999・`receive_all` の 20001 の別文・それ以外は `ErrorMessages`）**、再試行の可否（20001・20002・20004・20005 は不可、他は可）
+- `MailboxText`: 日時の整形（正常・空・形式違い）、色（`#RRGGBB`・空・不正）、**エラー文（`MailboxError` の分類ごとの文。20001〜20005・99999・`receive_all` の 20001 の別文・それ以外は `ErrorMessages`）**、再試行の可否（20001・20002・20004・20005 は不可、他は可）、`show_error` の再試行ボタンの出し分け
 - `MailRow`: 未読・既読・受け取り済み・ロック・添付なし・期限なし・添付 3 件以上（「ほか N 件」）・null のラベルを省く・**ラベルが幅 0 に潰れていない**（`size.x > 0`。review-checklists のログインボーナスの振り返りの検査）・`ItemIcon` が入る
 - `MailboxPresenter`（偽の UseCase。シーンを作る）: 初回「読み込み中…」→ 一覧 / 0 件で空（絞り込みなし・あり）/ 取得失敗で `ErrorView`（再試行で同じ条件）/ タブ・優先度・トグルで条件つきの `list` / `_busy` の間は二重に送らない / 行のタップで詳細 → 未読なら `open` が裏で呼ばれる・失敗しても詳細は開いたまま / 「受け取る」の可否（`is_receivable`）/ **受け取りの成功 → 結果 → 閉じると一覧を取り直す** / **メール固有の 4 つのエラーでは再試行ボタンを出さない・他では出す** / **再試行のキー: 通信断は同じ・BUSINESS の後は新しい**（`_receive_key` などの変化）/ 一括: 確認の対象の文（すべて・カテゴリ・絞り込みの注意）→ 受け取る → 結果 / 一括の 20001 が「受け取るものがありません」/ セッション切れでタイトルへ（ルーターの偽物）/ 画面を離れたあとの応答で落ちない（`is_inside_tree()` の確認）
 - 重ねる部品: 暗幕のタップは通信中は閉じない・閉じると背面が操作できる
 - シーンの検査: 行・装飾の `mouse_filter`（ラベル・アイコン・帯は `IGNORE`）、1080x1920 と 720x1280 で全体が画面に収まる（ホームのレイアウトテストの方式）
 - `SceneRouter`: `MAILBOX_SCENE` の定数が実在する
+- e2e ドライバーの引数（`E2eMailboxPlan`。S5-2）: 引数の解釈（不正は理由つきのエラー）・偽の失敗の数え方（対象だけ数える・`--e2e-fail-skip`・`--e2e-fail-count`）・`E2E_RESULT` の書式
 - **ホーム**: 2-3 の変更（メールの接続・`goto_mailbox` が 1 回・ログインボーナスと `_is_leaving` を共有・ルーターなしで落ちない）
 - **依存方向**: `make check-deps`（本物のファイルで P1・P2・X1・M1・Da1・N1 に違反しないこと）
 

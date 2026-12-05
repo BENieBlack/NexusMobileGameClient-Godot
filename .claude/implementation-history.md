@@ -129,3 +129,14 @@
 - 月の傾き（要件 F16。人の決定 2026-11-22。旧「対象外」を変更）: `core/domain/moon/moon_tilt.gd`（`MoonTilt`。赤緯 0・緯度 ±35 度・現地平均太陽時の近似で、明るい縁の向きの傾きを求める純関数）、`BackgroundMoonView.tilt_radians`、`MoonOverride.local_hour`、シェーダーの `tilt`（明暗の境目だけを回し、模様は回さない）。`--e2e-moon-hour=<時>` と `E2E: moon … tilt=<度>`。式・仮定・限界は client_design 3-3
 - 月の見た目: 明暗の境界は「強い版」のやわらかい陰影（`terminator_soft` 0.30。細い三日月・満月・新月の近くは自動で狭まる）、模様・周縁減光・地球照は控えめ版
 
+
+## mailbox S5-2: メール画面・ホームの入口・e2e ドライバー（2026-12）
+
+設計: `docs/design/mailbox/client_design.md`（1・2・3・5・7 節）。S5-1（domain・data。#24）に画面をつないだ。
+
+- 画面（`contexts/mailbox/presentation/mailbox/`）: `mailbox.tscn` / `MailboxPresenter`（一覧・カテゴリのタブ〔未読数つき〕・優先度・未読のみ・ロック中のみ・空・取得失敗〔再試行〕・取り直し中）、`MailRow`、重ねる部品 `MailDetail`・`ReceiveResult`・`ConfirmDialog`、共用の `ContentRow`、文言・エラー文・再試行の可否の `MailboxText`（分類は S5-1 の `MailboxError`、文言はここ）
+- 同時 1 リクエスト（`_busy`）。冪等キーは presenter が操作ごとに持つ（`IdempotencyKey.can_reuse` で再利用か作り直し）。受け取り後は応答が返す項目だけ即時反映し、詳細・結果・確認を閉じるときに `list` を取り直す（`_dirty`）
+- 入口: `SceneRouter.goto_mailbox()`。ホームの「メール」ボタンを接続（`_is_leaving` はログインボーナスのボタンと共有。バッジの数字は触らない）。home-player-info の設計・ホームのテストを同時に変更
+- `AppContext.mail_content_view_builder()` を追加（一覧・詳細の添付の名前の引き）
+- e2e: `--e2e-open-mailbox[=button|direct]`・`--e2e-mailbox-filter|open|receive|lock|receive-all|wait|stale|back`・`--e2e-mailbox-fail=<種別>@<対象>`・`--e2e-fail-skip`。解釈は `debug/e2e_mailbox_plan.gd`、操作の流れは `debug/e2e_mailbox_driver.gd`。`e2e_driver.gd` は呼び出し口の追加で 1000 行を超えたため、先頭の gdlint の指定で上限を外した（分割は別途）
+

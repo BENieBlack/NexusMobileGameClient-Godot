@@ -1,0 +1,68 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="Script" path="res://contexts/mailbox/presentation/mailbox/receive_result.gd" id="1_result"]
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_panel"]
+bg_color = Color(0.9, 0.65, 0.1, 0.92)
+corner_radius_top_left = 32
+corner_radius_top_right = 32
+corner_radius_bottom_right = 32
+corner_radius_bottom_left = 32
+border_width_left = 4
+border_width_top = 4
+border_width_right = 4
+border_width_bottom = 4
+border_color = Color(1, 0.85, 0.3, 1)
+shadow_color = Color(0.4, 0.2, 0, 0.5)
+shadow_size = 12
+shadow_offset = Vector2(0, 6)
+content_margin_left = 28.0
+content_margin_top = 28.0
+content_margin_right = 28.0
+content_margin_bottom = 28.0
+
+[sub_resource type="Theme" id="Theme_gold"]
+Label/colors/font_color = Color(1, 0.95, 0.7, 1)
+Label/colors/font_outline_color = Color(0.3, 0.1, 0, 1)
+Label/constants/outline_size = 2
+
+[node name="ReceiveResult" type="PanelContainer"]
+custom_minimum_size = Vector2(936, 0)
+theme = SubResource("Theme_gold")
+theme_override_styles/panel = SubResource("StyleBoxFlat_panel")
+script = ExtResource("1_result")
+
+[node name="VBox" type="VBoxContainer" parent="."]
+layout_mode = 2
+theme_override_constants/separation = 16
+
+[node name="HeadingLabel" type="Label" parent="VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.95, 0.4, 1)
+theme_override_colors/font_outline_color = Color(0.5, 0.2, 0, 1)
+theme_override_constants/outline_size = 5
+theme_override_font_sizes/font_size = 48
+text = "受け取りました"
+horizontal_alignment = 1
+
+[node name="SubLabel" type="Label" parent="VBox"]
+visible = false
+layout_mode = 2
+theme_override_font_sizes/font_size = 36
+horizontal_alignment = 1
+autowrap_mode = 3
+
+[node name="RowsScroll" type="ScrollContainer" parent="VBox"]
+layout_mode = 2
+horizontal_scroll_mode = 0
+
+[node name="RowList" type="VBoxContainer" parent="VBox/RowsScroll"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 12
+
+[node name="CloseButton" type="Button" parent="VBox"]
+custom_minimum_size = Vector2(0, 104)
+layout_mode = 2
+theme_override_font_sizes/font_size = 36
+text = "閉じる"

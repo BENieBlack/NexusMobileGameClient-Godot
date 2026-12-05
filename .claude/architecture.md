@@ -32,6 +32,7 @@ res://
 │   │   └── data/                 #   api/（呼び出しと応答の型）, local/（保存）, repositories/（契約の実装）
 │   ├── agreement/                # 規約の取得・同意・本文の閲覧、規約画面と閲覧画面
 │   ├── login/                    # POST /auth/login、ログインボーナス（カレンダー画面・状態取得・VIP の再受け取り）
+│   ├── mailbox/                  # メールボックス（一覧・既読・受け取り・一括受け取り・ロック、メール画面。player の公開 UseCase と master_data の mst_item だけを使う）
 │   ├── player/                   # プレイヤーと所持データの読み取りモデル、ホーム画面（domain/services/ に表示専用の計算）
 │   └── （今後: gacha / unit / equipment …）
 ├── tests/                        # contexts/・master_data/・core/ をミラー（unit / integration / e2e）
@@ -272,9 +273,10 @@ func sign_in(_device_id: String) -> Result:
 | 規約の閲覧 | `contexts/agreement/presentation/terms_viewer/terms_viewer.tscn` | 規約画面の上に重ねる全画面。規約の URL から HTML を取得し（`FetchAgreementDocumentUseCase`）、`HtmlToBbcode` で BBCode にして `RichTextLabel` に描く。状態は読み込み中 / 表示 / エラー（再試行・ブラウザで開く）。遷移ではなく、閉じると規約画面に戻る |
 | ログインボーナス | `contexts/login/presentation/login_bonus/login_bonus.tscn`（login 直後の入口）・`login_bonus_from_home.tscn`（ホームのボタンから。継承シーンで `entry` だけ変える） | カレンダー（通常の段・VIP の段）と今日の報酬を表示する。login 直後は通信しない。ホームから開くときは `POST /login_bonus/list` で状態を取り、VIP の再受け取りボタン（`POST /login_bonus/receive`）を持つ |
 | ホーム | `contexts/player/presentation/home/home.tscn` | メインメニュー |
+| メール | `contexts/mailbox/presentation/mailbox/mailbox.tscn` | ホームの「メール」ボタンから開く（`SceneRouter.goto_mailbox()`）。一覧・カテゴリのタブ・絞り込み・一括受け取り。詳細・受け取り結果・一括の確認は同じシーンの上に重ねる部品（別シーンへ遷移しない）。開くたびに `POST /mailbox/list` |
 | API テスト | `debug/api_test/api_test.tscn` | デバッグ用（タイトル・ホームからは開けない。直接開く） |
 
-遷移: タイトル → 規約 → ログインボーナス → ホーム。login が成功するまで先へ進まない（詳細は `docs/design/title-to-home/client_design.md`）。
+遷移: タイトル → 規約 → ログインボーナス → ホーム ⇄ メール（ホームの「メール」ボタン → メール画面 →「戻る」でホーム）。login が成功するまで先へ進まない（詳細は `docs/design/title-to-home/client_design.md`）。
 
 ## 11. API 通信と認証（要点）
 
@@ -283,6 +285,6 @@ func sign_in(_device_id: String) -> Result:
 - 通信は `core/data/http/ApiClient` に一本化する。HTTP ステータスで失敗を分類し（NETWORK / MAINTENANCE / RATE_LIMITED / CONFLICT / BUSINESS 〔HTTP 299〕/ SESSION_EXPIRED など）、`AppError` として上位に渡す
 - 認証は device_id ベース（sign_up は HMAC-SHA256 署名つき、sign_in）。保存トークンの有無で最初に呼ぶ API を決める。振り分けは `auth` の UseCase が持つ
 - 401 は `ApiClient` が refresh して 1 回だけ再送する。refresh 失敗は `ApiClient` のシグナル `session_expired`（`AppContext` が `EventBus` へ中継）で知らせる
-- 変更を伴う認証付き POST（login・consent・`/login_bonus/receive`）には `X-Unique-Request-Identifier`（冪等キー）を付ける。キーの寿命は「ひとつの操作」で、持つのは presenter（操作の呼び出し元）
+- 変更を伴う認証付き POST（login・consent・`/login_bonus/receive`・メールの `open`・`receive`・`receive_all`・`lock`）には `X-Unique-Request-Identifier`（冪等キー）を付ける。キーの寿命は「ひとつの操作」で、持つのは presenter（操作の呼び出し元）
 - API のベース URL と配信ホストは `ApiConfig` の 1 か所
 - Reverb（WebSocket の通知）の接続先も `ApiConfig`（環境変数 `NEXUS_REVERB_HOST` / `_PORT` / `_SCHEME` / `_APP_KEY`、`[nexus]` の `reverb_host` / `reverb_port` / `reverb_scheme` / `reverb_app_key`、既定 `localhost` / `8080` / `ws` / `nexus-local-key`）。チャンネル認証の URL は API のベース URL の origin + `/broadcasting/auth`（設定は無い。Reverb のポートではなく API サーバーにある）。`Toast`（core/presentation）は `ApiConfig`（core/data）を参照できない（P1）ので、`AppContext.reverb_endpoint()` が作る `ReverbEndpoint`（`core/domain`）を presenter が `Toast.connect_to_reverb()` へ渡す

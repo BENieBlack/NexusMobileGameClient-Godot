@@ -66,6 +66,10 @@
 ##   タイトル: 再試行ボタンが見えて押せるなら押す / 規約: 再試行 → 同意ボタンの順に押す
 ##   ログインボーナス（login 直後・ホームから）: ボタンの無い位置をクリック（--e2e-receive の指定があれば受け取りボタン）/
 ##   ホーム: 2 秒（+ dwell + home-hold）後にホームの値を出して終了（--e2e-open-login-bonus ならボタンを押して FROM_HOME へ）
+##   メール画面（--e2e-open-mailbox ほか --e2e-mailbox-*・--e2e-fail-skip）の引数は
+##   debug/e2e_mailbox_plan.gd の冒頭、操作の流れは debug/e2e_mailbox_driver.gd。
+##   引数が不正なら起動直後に `E2E_RESULT: FAIL bad-mailbox-arg <理由>`（コード 1）で止まる。
+##   `--e2e-fail-count` は login・ログインボーナス・メールで共有される（併用すると回数が混ざる。メールの失敗は単独で使う）
 ## 出力: `E2E: ...` の行に経過、最後に `E2E_RESULT: OK ...`（コード 0）、
 ##       `E2E_RESULT: FAIL stalled scene=… last_api_error=…`
 ##       （画面が進まない。コード 1。last_api_error は直近の API 失敗。無ければ none）か `E2E_RESULT: TIMEOUT ...`（コード 1）。
@@ -177,6 +181,8 @@ var _receive_outcome: String = "none"
 var _bonus_states: Dictionary = {}
 ## FROM_HOME の画面が読み込み完了（描画済み or 失敗表示）になったか。完了時に画面の時間を 0 に戻す
 var _bonus_home_loaded: bool = false
+## メール画面の操作・偽の失敗（--e2e-open-mailbox ほか。引数が無くても作る。debug/e2e_mailbox_driver.gd）
+var _mailbox: E2eMailboxDriver = null
 ## 「画面が進まない」の検出（_ready で引数から作る）。同じ画面で押し続けても遷移しないと FAIL にする
 var _stall: RefCounted = StallDetector.new()
 
@@ -198,9 +204,25 @@ func _ready() -> void:
 	if _args.has("e2e-clock-skew"):
 		AppContext.debug_clock().skew_seconds = clock_skew_seconds(_args)
 		print("E2E: 端末時計のずれ ", AppContext.debug_clock().skew_seconds, " 秒")
-	if not _apply_moon_args():
+	var moon_error := E2eMoonArgs.apply(_args)
+	if moon_error != "":
 		# 月の引数が不正: 録画で黙って別の月が出ないよう、画面を出す前に止める
+		print("E2E_RESULT: FAIL bad-moon-arg ", moon_error)
+		_quit(1)
 		return
+	_mailbox = E2eMailboxDriver.new(
+		E2eMailboxPlan.parse(_args),
+		_dwell,
+		func(p: Vector2) -> void: _click_at(p, false),
+		func() -> bool: return _is_clicking
+	)
+	if _mailbox.plan_error() != "":
+		# メールの引数が不正: 録画で黙って別の操作にならないよう、画面を出す前に止める
+		print("E2E_RESULT: FAIL bad-mailbox-arg ", _mailbox.plan_error())
+		_quit(1)
+		return
+	if _mailbox.has_fault():
+		AppContext.api_client().debug_override = _override_request
 	if _args.has("e2e-omit-platform"):
 		AppContext.api_client().set_platform("")
 		print("E2E: X-Platform を付けません")
@@ -277,6 +299,8 @@ func _process(delta: float) -> void:
 			_drive_login_bonus(scene, "home")
 		SceneRouter.HOME_SCENE:
 			_drive_home(scene)
+		SceneRouter.MAILBOX_SCENE:
+			_drive_mailbox(scene)
 
 
 # --- ホーム・ログインボーナス画面の操作 ---
@@ -287,6 +311,10 @@ func _process(delta: float) -> void:
 func _drive_home(scene: Node) -> void:
 	_record_home_open()
 	_maybe_shot("home_after_bonus" if _bonus_opened else "home", SHOT_DELAY, "home")
+	if _mailbox.open_pending():
+		if _mailbox.open_from_home(scene, _scene_time):
+			_scene_time = 0.0
+		return
 	if _args.has("e2e-open-login-bonus") and not _bonus_opened:
 		var button := scene.get_node_or_null(HOME_LOGIN_BONUS_BUTTON_PATH) as Button
 		if button == null:
@@ -301,7 +329,24 @@ func _drive_home(scene: Node) -> void:
 		_click_at(button.get_global_rect().get_center())
 		return
 	if _scene_time > HOME_QUIT_DELAY + _dwell + _home_hold:
-		print(_home_result_line() + bonus_result_suffix(_bonus_states, _receive_outcome))
+		print(
+			(
+				_home_result_line()
+				+ bonus_result_suffix(_bonus_states, _receive_outcome)
+				+ _mailbox.result_suffix()
+			)
+		)
+		_quit(0)
+
+
+## メール画面: 静止画（状態ごと）を撮り、操作の流れ（E2eMailboxDriver）を進める。全部済んだら結果を出して終了する。
+## 戻る（--e2e-mailbox-back）があれば、ホームへ戻ったあとの終了は _drive_home。
+func _drive_mailbox(scene: Node) -> void:
+	var shot := _mailbox.shot_info(scene)
+	if not shot.is_empty():
+		_maybe_shot(shot[1], SHOT_DELAY, shot[0])
+	if _mailbox.drive(scene, _error_delta):
+		print(_home_result_line() + _mailbox.result_suffix())
 		_quit(0)
 
 
@@ -576,39 +621,11 @@ static func home_hold_seconds(args: Dictionary) -> float:
 	return 0.0
 
 
-## 背景の月の引数（--e2e-moon-*）を MoonOverride へ設定する。
-## 戻り値: 続けてよければ true。引数が不正なら FAIL の行を出して終了を始め、false。
-func _apply_moon_args() -> bool:
-	var parsed := E2eMoonArgs.parse(_args)
-	if parsed["error"] != "":
-		print("E2E_RESULT: FAIL bad-moon-arg ", parsed["error"])
-		_quit(1)
-		return false
-	var moon_override := AppContext.debug_moon_override()
-	if parsed.has("unix"):
-		moon_override.set_unix(parsed["unix"])
-	if parsed.has("age_days"):
-		moon_override.set_age_days(parsed["age_days"])
-	if parsed.has("hemisphere"):
-		moon_override.set_hemisphere(parsed["hemisphere"])
-	if parsed.has("local_hour"):
-		moon_override.set_local_hour(parsed["local_hour"])
-	if parsed.size() > 1:
-		print("E2E: 月の上書き ", parsed)
-	return true
-
-
 ## 背景の月がある画面が出たとき、UseCase が計算した直近の月の値を 1 行出す（録画の期待値の照合用）。
 ## 画面のノードは探さず、MoonOverride.last_view（デバッグ観測用）を読む。月の無い画面（規約）では出さない。
 func _print_moon_line() -> void:
-	var has_moon := (
-		_scene_path == SceneRouter.TITLE_SCENE
-		or _scene_path == SceneRouter.LOGIN_BONUS_SCENE
-		or _scene_path == SceneRouter.LOGIN_BONUS_FROM_HOME_SCENE
-		or _scene_path == SceneRouter.HOME_SCENE
-	)
 	var view := AppContext.debug_moon_override().last_view
-	if has_moon and view != null:
+	if view != null and E2eMoonArgs.MOON_SCENES.has(_scene_path):
 		print(E2eMoonArgs.format_line(view))
 
 
@@ -902,38 +919,21 @@ static func make_button(window_position: Vector2, pressed: bool) -> InputEventMo
 ## ApiClient.debug_override から呼ばれる。login（--e2e-fail-login）と /login_bonus/*（--e2e-fail-bonus）だけ、
 ## 指定の回数まで偽の失敗を返す（他は null = 本物を送る）。
 func _override_request(_method: String, endpoint: String) -> Variant:
+	var mailbox_kind := _mailbox.fault_kind(endpoint)
+	if mailbox_kind != "":
+		print("E2E: ", endpoint, " を偽の失敗にします kind=", mailbox_kind)
+		return E2eFakeFailure.make(mailbox_kind)
 	if endpoint == "/auth/login" and _fail_remaining > 0:
 		_fail_remaining -= 1
 		print("E2E: login を偽の失敗にします kind=", _fail_kind, " 残り=", _fail_remaining)
-		return _fake_failure(_fail_kind)
+		return E2eFakeFailure.make(_fail_kind)
 	if endpoint.begins_with("/login_bonus/") and _bonus_fail_remaining > 0:
 		_bonus_fail_remaining -= 1
 		print(
 			"E2E: ", endpoint, " を偽の失敗にします kind=", _bonus_fail_kind, " 残り=", _bonus_fail_remaining
 		)
-		return _fake_failure(_bonus_fail_kind)
+		return E2eFakeFailure.make(_bonus_fail_kind)
 	return null
-
-
-## 種別から偽の失敗の ApiResult を作る（503 / 409 / 429 / それ以外は network）。
-func _fake_failure(kind: String) -> ApiResult:
-	match kind:
-		"503":
-			var maintenance := ApiResult.make_error(AppError.Kind.MAINTENANCE, 503)
-			maintenance.maintenance = {
-				"title": "メンテナンス中",
-				"message": "ただいまメンテナンス中です",
-				"end_at": "2099-01-01 00:00:00",
-			}
-			return maintenance
-		"409":
-			return ApiResult.make_error(AppError.Kind.CONFLICT, 409)
-		"429":
-			var limited := ApiResult.make_error(AppError.Kind.RATE_LIMITED, 429)
-			limited.retry_after = 5
-			return limited
-		_:
-			return ApiResult.make_error(AppError.Kind.NETWORK)
 
 
 ## 規約画面がツリーに入った直後（_ready の前）に、トークンを不正値へ差し替える。

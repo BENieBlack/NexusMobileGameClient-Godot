@@ -1,0 +1,172 @@
+## MailboxText（メール画面の文言・日時・色・エラー文・再試行の可否。client_design.md 1-5・8-1）の単体テスト。
+extends GdUnitTestSuite
+
+
+func _business(code: int) -> AppError:
+	var error := AppError.new(AppError.Kind.BUSINESS)
+	error.error_code = code
+	return error
+
+
+## 前提: カテゴリ・優先度のキー。期待: サーバーの Category::label・Priority::label と同じ固定のラベル。未知・空は空文字。
+func test_labels() -> void:
+	assert_str(MailboxText.category_label("system")).is_equal("システム")
+	assert_str(MailboxText.category_label("battle")).is_equal("戦闘レポート")
+	assert_str(MailboxText.category_label("alliance")).is_equal("アライアンス")
+	assert_str(MailboxText.category_label("friend")).is_equal("フレンド")
+	assert_str(MailboxText.category_label("trade")).is_equal("取引")
+	assert_str(MailboxText.category_label("reward")).is_equal("報酬")
+	assert_str(MailboxText.category_label("personal")).is_equal("個人")
+	assert_str(MailboxText.category_label("")).is_empty()
+	assert_str(MailboxText.priority_option_text("")).is_equal("優先度：すべて")
+	assert_str(MailboxText.priority_option_text("urgent")).is_equal("優先度：緊急")
+	assert_str(MailboxText.priority_option_text("important")).is_equal("優先度：重要")
+	assert_str(MailboxText.priority_option_text("normal")).is_equal("優先度：通常")
+	assert_str(MailboxText.category_label("unknown")).is_empty()
+
+
+## 前提: タブの未読数。期待: 1 以上だけ「（n）」を付ける。「未読 N」は 0 で空（非表示の判定）。
+func test_tab_and_unread_text() -> void:
+	assert_str(MailboxText.tab_text("報酬", 2)).is_equal("報酬（2）")
+	assert_str(MailboxText.tab_text("報酬", 0)).is_equal("報酬")
+	assert_str(MailboxText.unread_text(4)).is_equal("未読 4")
+	assert_str(MailboxText.unread_text(0)).is_empty()
+
+
+## 前提: サーバーの日時（空白区切り・T 区切り・Z 付き）・空・形式違い。期待: 切り出して「MM/DD HH:mm」。読めないは空。
+func test_format_datetime() -> void:
+	assert_str(MailboxText.format_datetime("2026-12-04 18:30:00")).is_equal("12/04 18:30")
+	assert_str(MailboxText.format_datetime("2026-01-03T09:05:00.000000Z")).is_equal("01/03 09:05")
+	assert_str(MailboxText.format_datetime("")).is_empty()
+	assert_str(MailboxText.format_datetime("12/04 18:30")).is_empty()
+	assert_str(MailboxText.format_datetime("abc")).is_empty()
+
+
+## 前提: 期限の文字列。期待: 空は「期限なし」、読めれば「期限 MM/DD HH:mm」、読めないは文字列をそのまま添える。
+func test_expires_text() -> void:
+	assert_str(MailboxText.expires_text("")).is_equal("期限なし")
+	assert_str(MailboxText.expires_text("2027-01-03 18:30:00")).is_equal("期限 01/03 18:30")
+	assert_str(MailboxText.expires_text("そのうち")).is_equal("期限 そのうち")
+
+
+## 前提: ラベルが一部空のメール。期待: 空の項目は区切りごと省く。送信者は sender_name、無ければ sender_type_label。
+func test_meta_line_skips_empty_parts() -> void:
+	var mail := MailItem.new()
+	mail.category_label = "システム"
+	mail.priority_label = "緊急"
+	mail.sender_name = "システム運営"
+	mail.created_at = "2026-12-04 18:30:00"
+	assert_str(MailboxText.meta_line(mail)).is_equal("システム｜緊急｜システム運営｜12/04 18:30")
+	mail.sender_name = ""
+	mail.sender_type_label = "運営"
+	assert_str(MailboxText.meta_line(mail)).is_equal("システム｜緊急｜運営｜12/04 18:30")
+	mail.category_label = ""
+	mail.priority_label = ""
+	mail.sender_type_label = ""
+	assert_str(MailboxText.meta_line(mail)).is_equal("12/04 18:30")
+	mail.created_at = ""
+	assert_str(MailboxText.meta_line(mail)).is_empty()
+
+
+## 前提: 優先度の色の文字列。期待: #RRGGBB は読める。空・不正は灰（#6C757D）。
+func test_priority_color() -> void:
+	assert_bool(MailboxText.priority_color("#F44336").is_equal_approx(Color("#F44336"))).is_true()
+	assert_bool(MailboxText.priority_color("").is_equal_approx(Color("#6C757D"))).is_true()
+	assert_bool(MailboxText.priority_color("red?").is_equal_approx(Color("#6C757D"))).is_true()
+	assert_bool(MailboxText.priority_color("#GGGGGG").is_equal_approx(Color("#6C757D"))).is_true()
+
+
+## 前提: 添付の件数。期待: 最大件数を超えた分だけ「ほか N 件」。数量は桁区切り。
+func test_more_and_amount_text() -> void:
+	assert_str(MailboxText.more_text(2, 2)).is_empty()
+	assert_str(MailboxText.more_text(5, 2)).is_equal("ほか 3 件")
+	assert_str(MailboxText.amount_text(5000)).is_equal("×5,000")
+	assert_str(MailboxText.receive_all_count_text(6)).is_equal("6 件のメールを受け取りました")
+
+
+## 前提: 一括受け取りの確認の対象と絞り込み。期待: すべて・カテゴリ名の文。注意文は優先度・未読・ロックのどれかが有効なときだけ。
+func test_bulk_confirm_text() -> void:
+	assert_str(MailboxText.bulk_confirm_text("")).is_equal("すべてのカテゴリの未受け取りのメールを、\nまとめて受け取ります。")
+	assert_str(MailboxText.bulk_confirm_text("reward")).is_equal(
+		"カテゴリ「報酬」の未受け取りのメールを、\nまとめて受け取ります。"
+	)
+	assert_str(MailboxText.bulk_confirm_note(MailFilter.new("reward"))).is_empty()
+	assert_str(MailboxText.bulk_confirm_note(MailFilter.new("", "urgent"))).is_equal(
+		"優先度・未読・ロックの絞り込みは一括受け取りには反映されません。"
+	)
+	assert_str(MailboxText.bulk_confirm_note(MailFilter.new("", "", true))).is_not_empty()
+	assert_str(MailboxText.bulk_confirm_note(MailFilter.new("", "", false, true))).is_not_empty()
+
+
+## 前提: 同じ種別・ID が並ぶ添付（一括の結果）。期待: 数量を合算して最初に出た順に並ぶ。元の値は書き換えない。
+func test_merge_views_sums_by_type_and_id() -> void:
+	var a := MailContentView.new("ゴールド", "item", "gold", "", 5000, "gold", "gold")
+	var b := MailContentView.new("ダイヤ", "item", "free_diamond", "", 100, "item", "free_diamond")
+	var c := MailContentView.new("ゴールド", "item", "gold", "", 300, "gold", "gold")
+	var views: Array[MailContentView] = [a, b, c]
+	var merged := MailboxText.merge_views(views)
+	assert_int(merged.size()).is_equal(2)
+	assert_str(merged[0].name).is_equal("ゴールド")
+	assert_int(merged[0].amount).is_equal(5300)
+	assert_int(merged[1].amount).is_equal(100)
+	assert_int(a.amount).is_equal(5000)
+
+
+## 前提: メール固有のエラーコード。期待: 5 つは専用の文。receive_all の 20001 だけ別文。20003 など他は ErrorMessages。
+func test_error_text_by_code() -> void:
+	var op := MailboxText.Op.RECEIVE
+	assert_str(MailboxText.error_text(_business(20001), op)).is_equal("メールが見つかりません")
+	assert_str(MailboxText.error_text(_business(20001), MailboxText.Op.RECEIVE_ALL)).is_equal(
+		"受け取るものがありません"
+	)
+	assert_str(MailboxText.error_text(_business(20002), op)).is_equal("すでに受け取り済みです")
+	assert_str(MailboxText.error_text(_business(20004), MailboxText.Op.LOCK)).is_equal(
+		"このメールは削除されています"
+	)
+	assert_str(MailboxText.error_text(_business(20005), op)).is_equal("期限が切れています")
+	assert_str(MailboxText.error_text(_business(99999), op)).is_equal("受け取れませんでした。しばらくしてからお試しください")
+	# それ以外は ErrorMessages に任せる
+	assert_str(MailboxText.error_text(_business(20003), op)).is_equal(
+		ErrorMessages.text(_business(20003))
+	)
+	var network := AppError.new(AppError.Kind.NETWORK)
+	assert_str(MailboxText.error_text(network, op)).is_equal(ErrorMessages.text(network))
+	# 99999 は HTTP が 500 系（SERVER_ERROR）でも同じ文（Kind を問わず error_code で分類する）
+	var server := AppError.new(AppError.Kind.SERVER_ERROR)
+	server.error_code = 99999
+	assert_str(MailboxText.error_text(server, op)).is_equal("受け取れませんでした。しばらくしてからお試しください")
+
+
+## 前提: エラー。期待: メール固有の 4 つ（20001・20002・20004・20005）は再試行なし。99999・通信断・それ以外の BUSINESS は再試行あり。
+func test_can_retry() -> void:
+	for code in [20001, 20002, 20004, 20005]:
+		assert_bool(MailboxText.can_retry(_business(code))).is_false()
+	assert_bool(MailboxText.can_retry(_business(99999))).is_true()
+	assert_bool(MailboxText.can_retry(_business(20003))).is_true()
+	for kind in [
+		AppError.Kind.NETWORK,
+		AppError.Kind.CONFLICT,
+		AppError.Kind.MAINTENANCE,
+		AppError.Kind.SERVER_BUSY,
+		AppError.Kind.RATE_LIMITED,
+		AppError.Kind.SERVER_ERROR,
+	]:
+		assert_bool(MailboxText.can_retry(AppError.new(kind))).is_true()
+
+
+## 前提: ラベルとボタン。期待: show_error が文を出し、メール固有の 4 つは再試行を隠し、通信断は出す。セッション切れは隠す。
+func test_show_error_controls_retry_button() -> void:
+	var label: Label = auto_free(Label.new())
+	var retry: Button = auto_free(Button.new())
+	MailboxText.show_error(label, retry, _business(20002), MailboxText.Op.RECEIVE)
+	assert_str(label.text).is_equal("すでに受け取り済みです")
+	assert_bool(retry.visible).is_false()
+	MailboxText.show_error(label, retry, AppError.new(AppError.Kind.NETWORK), MailboxText.Op.LIST)
+	assert_str(label.text).is_equal("通信できませんでした。電波の良い場所でお試しください")
+	assert_bool(retry.visible).is_true()
+	MailboxText.show_error(label, retry, _business(99999), MailboxText.Op.RECEIVE)
+	assert_bool(retry.visible).is_true()
+	MailboxText.show_error(
+		label, retry, AppError.new(AppError.Kind.SESSION_EXPIRED), MailboxText.Op.LIST
+	)
+	assert_bool(retry.visible).is_false()
