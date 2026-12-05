@@ -106,6 +106,7 @@ X-Client-Signature: HMAC-SHA256("{timestamp}:{nonce}:{request_body}")
 | `trx_diamond` | `player` の Repository（`PlayerState.trx_diamond`）。**単数のオブジェクト**（`X-Platform` の platform の 1 行。有償は `paid_amount`。`free_amount` は無い。無償は `trx_item_list` の `free_diamond`）。行が無い・null・型違いは空の辞書。旧キー `trx_diamond_list` は読まない |
 | `is_delete`（各行） | 真偽値。移行の間は 0/1 も来うるので `PlayerState.is_row_deleted()` で読む |
 | `login_bonus_list` | `login` の Repository。要素は `unique_id` / `type` / `id` / `amount` / `expire_at`（常に null）/ `metadata`（null 可。`grade` があるときだけグレードを表示する） |
+| `information_list` | `information` の Repository（メモリ）。**辞書のまま** `ApplyLoginInformationUseCase` に渡し、`InformationItem.from_dict` が読む（項目はサーバーの api.md。キー無し・null・配列でないは空。辞書でない要素は捨てる。login が失敗したときは触らない）。端末の既読は login 成功のたびに、一覧が 1 件以上のときだけ一覧に無い ID を捨てる |
 | `login_bonus_calendar` / `vip_login_bonus_calendar` | `login` の Repository（`LoginBonusCalendars`。通常の段・VIP の段の**進捗**だけ。日ごとの報酬・周期の日数は応答に無く、マスターから引く）。キーの欠落・null は「その段なし」（旧サーバーの応答は両方 null）。`LoginBonusCalendarsResponse` が変換する |
 
 保持はメモリのみ（永続化しない）。
@@ -153,6 +154,15 @@ X-Client-Signature: HMAC-SHA256("{timestamp}:{nonce}:{request_body}")
   "token": { "access_token": "...", "refresh_token": "...", "expires_in": 3600 }
 }
 ```
+
+### 3-4. お知らせ（`POST /information/list` と本文）
+
+項目・型・null・並び・エラーの正はサーバーの `docs/design/information/api.md`（複製しない）。クライアントの設計は [client_design.md](../docs/design/information/client_design.md)。
+
+| 取得 | 呼び元 | 冪等キー | 応答の扱い |
+|------|------|------|------|
+| `POST /information/list`（認証必須。本文は `{}`） | `FetchInformationListUseCase`（`InformationListApiRepository`） | **付けない・送らない**（付けると 2xx の応答が 24 時間保存され、古い一覧が返る）。`ApiClient.request` は `options.idempotency_key` を渡したときだけ付けるので、`options` を渡さない | `information_list`（login の同名の項目と同じ読み方）。`InformationListResponse` が変換する。サーバーの順のまま・クライアントは並べ替えない |
+| お知らせの本文 | `FetchInformationBodyUseCase`（`InformationBodyHttpRepository`） | なし | **API ではなく静的ファイルの GET**（認証・`X-Master-*` なし。規約と同じ `ApiClient.download`）。URL の解決は `core/data/http/DocumentUrl`（絶対 URL はそのまま、`/` 始まりは API の origin に付ける、それ以外は不正で通信しない）。空白だけの本文は PARSE の失敗 |
 
 ### 5. 未同意の規約の取得
 

@@ -54,6 +54,12 @@ func test_builds_dependencies() -> void:
 	assert_object(_context.fetch_login_bonus_calendars_use_case()).is_not_null()
 	assert_object(_context.receive_vip_login_bonus_use_case()).is_not_null()
 	assert_object(_context.get_login_bonus_screen_use_case()).is_not_null()
+	assert_object(_context.apply_login_information_use_case()).is_not_null()
+	assert_object(_context.fetch_information_list_use_case()).is_not_null()
+	assert_object(_context.get_information_list_use_case()).is_not_null()
+	assert_object(_context.has_unread_information_use_case()).is_not_null()
+	assert_object(_context.fetch_information_body_use_case()).is_not_null()
+	assert_object(_context.mark_information_read_use_case()).is_not_null()
 	assert_object(_context.apply_updated_resources_use_case()).is_not_null()
 	assert_object(_context.mst_unit_repository()).is_not_null()
 	assert_object(_context.mst_equipment_repository()).is_not_null()
@@ -103,6 +109,20 @@ func test_session_expired_clears_auth_player_and_login_bonus() -> void:
 	assert_str(_context._auth_token_repository.device_id()).is_equal(device_id)
 	# 保存側も空（再起動しても未ログイン）
 	assert_str(_new_context()._auth_token_repository.refresh_token()).is_empty()
+
+
+## 前提: お知らせの一覧（メモリ）を持ち、端末の既読もある。操作: session_expired。
+## 期待: メモリの一覧は空になるが、端末の既読は残る（再起動後も。お知らせは全員共通で既読は端末の持ち物）。
+func test_session_expired_clears_information_list_but_keeps_read() -> void:
+	_context.apply_login_information_use_case().handle([{"sys_information_id": 1}])
+	_context.mark_information_read_use_case().handle(1)
+	assert_bool(_context.has_unread_information_use_case().handle()).is_false()
+	assert_int(_context.get_information_list_use_case().handle().size()).is_equal(1)
+
+	_context.api_client().session_expired.emit()
+
+	assert_array(_context.get_information_list_use_case().handle()).is_empty()
+	assert_bool(_new_context()._information_read_repository.is_read(1)).is_true()
 
 
 ## 前提: マスターの deploy_id を持つ端末（保存の状態を直接書く）。操作: session_expired。

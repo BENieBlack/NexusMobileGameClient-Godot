@@ -59,7 +59,14 @@ func _start_title(tokens: FakeApiClient.FakeAuth = null) -> void:
 	_title.setup(
 		CheckMasterDataUseCase.new(_remote, FakeMasterRepositories.FakeStorage.new()),
 		AuthenticateUseCase.new(_auth_repository, tokens),
-		LoginUseCase.new(_login, LocalLoginBonusRepository.new(), apply),
+		LoginUseCase.new(
+			_login,
+			LocalLoginBonusRepository.new(),
+			apply,
+			ApplyLoginInformationUseCase.new(
+				LocalInformationRepository.new(), FakeInformationRepositories.FakeRead.new()
+			)
+		),
 		GetPlayerIdUseCase.new(players),
 		GetAccessTokenUseCase.new(tokens),
 		_reverb_endpoint,
