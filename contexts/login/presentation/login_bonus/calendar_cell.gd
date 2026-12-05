@@ -140,7 +140,7 @@ func is_stamp_visible() -> bool:
 func _make_frame_style(is_today: bool) -> StyleBoxFlat:
 	var style := StyleBoxFlat.new()
 	# 受け取り前後が見分けられるよう、背景は暗めの半透明（パネルの黄色の上で絵が浮く）
-	style.bg_color = Color(0.35, 0.2, 0.02, 0.55)
+	style.bg_color = Color(0.13, 0.18, 0.3, 0.8)
 	style.set_corner_radius_all(16)
 	var width := BORDER_TODAY_WIDTH if is_today else BORDER_NORMAL_WIDTH
 	style.set_border_width_all(width)

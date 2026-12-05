@@ -56,7 +56,7 @@ Mailbox (Control, mailbox_presenter.gd)
 ├─ BackgroundMoon                                … 既存の月（UI の下）
 ├─ Margin (MarginContainer)                      … 安全領域＋基本余白（1-7）
 │  └─ Root (VBoxContainer, 間隔 12)
-│     ├─ Header (PanelContainer 緑, 最小高さ 112)
+│     ├─ Header (PanelContainer 暗い紺, 最小高さ 96)
 │     │  └─ HeaderRow (HBoxContainer)
 │     │     ├─ BackButton  「戻る」（最小 200x80）
 │     │     ├─ TitleLabel  「メール」
@@ -92,7 +92,7 @@ Mailbox (Control, mailbox_presenter.gd)
 
 ### 1-3. 見た目（ワイヤー用。縦長 1080x1920。数値は仮置き）
 
-見た目の流儀（既存の画面に合わせる）: 背景は既存の背景動画＋月。**ホームの緑のパネル**（背景 `Color(0.1, 0.42, 0.25, 0.9)`・角丸・縁 `Color(0.4, 0.9, 0.55, 0.8)`）を一覧の行・ヘッダー・タブに使う。**ログインボーナスの黄色いパネル**（背景 `Color(0.9, 0.65, 0.1, 0.92)`・縁 `Color(1.0, 0.85, 0.3, 1)`）を、受け取りに関わる重ねる部品（詳細・結果・確認）に使う（「報酬を扱う面」の色）。ボタンはテーマ（`assets/ui/casual_theme.tres`）のまま。フォントは M PLUS Rounded 1c。文言はすべて日本語の固定文字。**絵文字は使わない**（0 節 j）。
+見た目の流儀（既存の画面に合わせる）: 背景は既存の背景動画＋月。**ホームなどの暗い紺のパネル**（背景 `Color(0.07, 0.11, 0.2, 0.92)`・角丸・縁 `Color(0.45, 0.6, 0.85, 0.7)`。見た目の調整で、緑から全画面を暗い紺に揃えた）を一覧の行・ヘッダー・タブに使う。**ログインボーナスの暗い紺に黄色い縁のパネル**（背景 `Color(0.09, 0.13, 0.23, 0.97)`・縁 `Color(1.0, 0.85, 0.3, 1)`）を、受け取りに関わる重ねる部品（詳細・結果・確認）に使う（「報酬を扱う面」の色）。ボタンはテーマ（`assets/ui/casual_theme.tres`）のまま。フォントは M PLUS Rounded 1c。文言はすべて日本語の固定文字。**絵文字は使わない**（0 節 j）。
 
 #### メール画面（一覧）
 
@@ -127,7 +127,7 @@ Mailbox (Control, mailbox_presenter.gd)
 | 戻る | 幅 200・高さ 112 のボタン。押すとホームへ。通信中も押せる（応答が来たとき画面が無ければ何もしない） |
 | タイトル | 「メール」。フォント 56 Bold。中央 |
 | 未読の合計 | 右寄せ「未読 N」（フォント 40）。N は応答の `total_unread` をそのまま。0 のときは「未読 0」ではなく**非表示**（仮置き） |
-| カテゴリタブ | 「すべて」＋ 7 カテゴリ（system・battle・alliance・friend・trade・reward・personal）のトグルボタン（単一選択）。1 つ 約 190〜300 の幅で、はみ出す分は**横スクロール**。選択中は強調（背景を明るい緑・太字）。文字は「<ラベル>（<未読数>）」で、未読数 0 のカテゴリは数を付けない。「すべて」の数は `total_unread`、各カテゴリの数は `unread_counts[category]`（キーが無ければ 0）。**未読数は絞り込みの影響を受けない**（サーバー仕様。優先度・未読のみ・ロック中のみを選んでも数は変わらない） |
+| カテゴリタブ | 「すべて」＋ 7 カテゴリ（system・battle・alliance・friend・trade・reward・personal）のトグルボタン（単一選択）。1 つ 約 190〜300 の幅で、はみ出す分は**横スクロール**。選択中は強調（背景を明るい青・太字）。文字は「<ラベル>（<未読数>）」で、未読数 0 のカテゴリは数を付けない。「すべて」の数は `total_unread`、各カテゴリの数は `unread_counts[category]`（キーが無ければ 0）。**未読数は絞り込みの影響を受けない**（サーバー仕様。優先度・未読のみ・ロック中のみを選んでも数は変わらない） |
 | 優先度 | `OptionButton`（幅 約 330）。選択肢は「優先度：すべて」「緊急」「重要」「通常」。変えるたびに一覧を取り直す |
 | 未読のみ・ロック中のみ | トグルボタン（幅 約 320 ずつ）。オンで背景を強調。変えるたびに一覧を取り直す。2 つは独立して組み合わせられる |
 | 一覧 | サーバーが返した順のまま並べる（優先度 → 作成日時の新しい順。クライアントは並べ替えない）。行の間隔 12。ページングなし・全件 |
@@ -135,7 +135,7 @@ Mailbox (Control, mailbox_presenter.gd)
 
 #### 一覧の 1 行（`MailRow`）
 
-幅 984（画面幅 1080 − 左右の余白 48×2）・高さ約 200・内側余白 20・角丸・緑のパネル。
+幅 984（画面幅 1080 − 左右の余白 48×2）・高さ約 200・内側余白 20・角丸・暗い紺のパネル。
 
 | 位置 | 内容 |
 | --- | --- |
@@ -367,7 +367,7 @@ contexts/mailbox/
    └─ mailbox_text.gd
 ```
 
-S5-2 で足したもの（設計の表にあった「`MailboxText` は純粋関数」の範囲を、エラー表示の共通処理まで広げた）: `MailboxText.show_error(label, retry_button, error, op)`（メール固有の 5 つは専用の文・4 つは再試行なし、それ以外は `ErrorView` に任せる）と、緑の見た目の `green_style`・`style_toggle`。`AppContext.mail_content_view_builder()`（行・詳細の添付の名前の引き）。録画ドライバーは `debug/e2e_mailbox_plan.gd`（引数の解釈）・`debug/e2e_mailbox_driver.gd`（操作の流れ）。
+S5-2 で足したもの（設計の表にあった「`MailboxText` は純粋関数」の範囲を、エラー表示の共通処理まで広げた）: `MailboxText.show_error(label, retry_button, error, op)`（メール固有の 5 つは専用の文・4 つは再試行なし、それ以外は `ErrorView` に任せる）と、暗い紺の見た目の `panel_style`・`style_toggle`。`AppContext.mail_content_view_builder()`（行・詳細の添付の名前の引き）。録画ドライバーは `debug/e2e_mailbox_plan.gd`（引数の解釈）・`debug/e2e_mailbox_driver.gd`（操作の流れ）。
 
 `open`・`lock` の応答は中身を使わない（成功か失敗か）ので、専用の Response 型は作らず、UseCase は `Result` をそのまま返す。
 

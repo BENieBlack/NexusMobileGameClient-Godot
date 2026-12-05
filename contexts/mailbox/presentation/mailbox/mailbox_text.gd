@@ -47,10 +47,10 @@ const NOTHING_TO_RECEIVE := "受け取るものがありません"
 
 ## 優先度の色が読めないとき（応答の priority_color が空・不正）の灰
 const FALLBACK_PRIORITY_COLOR := Color("#6C757D")
-## 一覧の行・タブ・ヘッダーの緑（ホームの緑のパネルに合わせる。client_design.md 1-3）
-const GREEN_BG := Color(0.1, 0.42, 0.25, 0.9)
-const GREEN_BORDER := Color(0.4, 0.9, 0.55, 0.8)
-const GREEN_SELECTED_BG := Color(0.2, 0.68, 0.38, 0.95)
+## 一覧の行・タブ・ヘッダーの暗い紺（ホームなどの暗い紺のパネルに合わせる。client_design.md 1-3）
+const PANEL_BG := Color(0.07, 0.11, 0.2, 0.92)
+const PANEL_BORDER := Color(0.45, 0.6, 0.85, 0.7)
+const PANEL_SELECTED_BG := Color(0.2, 0.4, 0.7, 0.95)
 
 const _CATEGORY_LABELS := {
 	"system": "システム",
@@ -234,13 +234,13 @@ static func show_error(label: Label, retry_button: Button, error: AppError, op: 
 	retry_button.disabled = false
 
 
-## 緑のパネルの見た目（行・ヘッダー・タブ）。bg の不透明度は呼び出し側が決める。
-static func green_style(bg: Color = GREEN_BG, radius: int = 24) -> StyleBoxFlat:
+## 暗い紺のパネルの見た目（行・ヘッダー・タブ）。bg の不透明度は呼び出し側が決める。
+static func panel_style(bg: Color = PANEL_BG, radius: int = 24) -> StyleBoxFlat:
 	var style := StyleBoxFlat.new()
 	style.bg_color = bg
 	style.set_corner_radius_all(radius)
 	style.set_border_width_all(3)
-	style.border_color = GREEN_BORDER
+	style.border_color = PANEL_BORDER
 	style.content_margin_left = 20.0
 	style.content_margin_right = 20.0
 	style.content_margin_top = 12.0
@@ -248,11 +248,11 @@ static func green_style(bg: Color = GREEN_BG, radius: int = 24) -> StyleBoxFlat:
 	return style
 
 
-## トグルボタン（タブ・未読のみ・ロック中のみ）を緑の見た目にする。オンは明るい緑。
+## トグルボタン（タブ・未読のみ・ロック中のみ）を暗い紺の見た目にする。オンは明るい青。
 static func style_toggle(button: Button) -> void:
-	var normal := green_style(GREEN_BG, 20)
-	var selected := green_style(GREEN_SELECTED_BG, 20)
-	var disabled := green_style(Color(GREEN_BG, 0.5), 20)
+	var normal := panel_style(PANEL_BG, 20)
+	var selected := panel_style(PANEL_SELECTED_BG, 20)
+	var disabled := panel_style(Color(PANEL_BG, 0.5), 20)
 	button.add_theme_stylebox_override("normal", normal)
 	button.add_theme_stylebox_override("hover", normal)
 	button.add_theme_stylebox_override("pressed", selected)
