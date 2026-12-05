@@ -194,8 +194,9 @@ func test_resume_recalculates_immediately() -> void:
 	assert_str(_text(screen, STAMINA)).is_equal("44 / 50")
 
 
-## 前提: 導線ボタン。期待: 「メール」「お知らせ」と、数字のないバッジ枠（子の Label なし）。
-## 押下の接続は、メールが 1 つ（mailbox 機能で遷移を接続した。client_design 2-3）、お知らせは無し（P3）。
+## 前提: 導線ボタン（未読なし）。期待: 「メール」「お知らせ」と、数字のないバッジ（子の Label なし）。
+## 押下の接続は、メール・お知らせがそれぞれ 1 つ（information 機能でお知らせの遷移を接続した。information 2-3）。
+## お知らせのバッジ（NoticeBadge）は既定で非表示（未読が無いとき。IN-P4）。
 func test_nav_buttons_and_badges() -> void:
 	_login({"my_id": "a"}, {})
 	var screen := await _show_home()
@@ -204,9 +205,10 @@ func test_nav_buttons_and_badges() -> void:
 	assert_str(mail.text).is_equal("メール")
 	assert_str(notice.text).is_equal("お知らせ")
 	assert_int(mail.pressed.get_connections().size()).is_equal(1)
-	assert_int(notice.pressed.get_connections().size()).is_equal(0)
+	assert_int(notice.pressed.get_connections().size()).is_equal(1)
 	assert_int(mail.get_node("MailBadge").get_child_count()).is_equal(0)
 	assert_int(notice.get_node("NoticeBadge").get_child_count()).is_equal(0)
+	assert_bool((notice.get_node("NoticeBadge") as Control).visible).is_false()
 	assert_float(mail.custom_minimum_size.y).is_greater_equal(160.0)
 
 
@@ -352,7 +354,7 @@ func test_value_labels_have_nonzero_size_beside_icons() -> void:
 
 
 ## 前提: ルーターを渡したホーム。期待: ボタン「ログインボーナス」が出ていて（幅・高さが潰れない）、
-## 押すと FROM_HOME の画面へ 1 回だけ遷移する（連打しても 1 回）。お知らせを押しても何も起きない（P3）。
+## 押すと FROM_HOME の画面へ 1 回だけ遷移する（連打しても 1 回）。
 func test_login_bonus_button_goes_to_from_home_once() -> void:
 	_login({"my_id": "A", "name": "taro", "level": 1}, _stamina(50))
 	var router := ScreenTestDoubles.FakeRouter.new()
@@ -378,20 +380,21 @@ func test_login_bonus_button_goes_to_from_home_once() -> void:
 	var mail := screen.get_node("Margin/Root/NavRow/MailButton") as Button
 	assert_float(button.global_position.y).is_equal_approx(mail.global_position.y, 0.5)
 	assert_object(button.get_node_or_null("Badge")).is_null()
-	(screen.get_node("Margin/Root/NavRow/NoticeButton") as Button).pressed.emit()
-	assert_array(router.calls).is_empty()
 	button.pressed.emit()
 	button.pressed.emit()
 	assert_array(router.calls).is_equal(["login_bonus_from_home"])
 
 
-func _show_home_with_router(router: Object) -> HomePresenter:
+func _show_home_with_router(
+	router: Object, has_unread: HasUnreadInformationUseCase = null
+) -> HomePresenter:
 	var screen: HomePresenter = load(HOME_SCENE).instantiate()
 	screen.setup(
 		GetHomeSummaryUseCase.new(_repository, _levels, _config),
 		GetStaminaDisplayUseCase.new(_repository, _clock),
 		Signal(),
-		router
+		router,
+		has_unread
 	)
 	add_child(auto_free(screen))
 	await get_tree().process_frame
@@ -425,6 +428,68 @@ func test_mail_and_login_bonus_share_leaving_flag() -> void:
 	(other.get_node("Margin/Root/NavRow/LoginBonusButton") as Button).pressed.emit()
 	(other.get_node("Margin/Root/NavRow/MailButton") as Button).pressed.emit()
 	assert_array(other_router.calls).is_equal(["login_bonus_from_home"])
+
+
+## 前提: ルーターの偽物を渡して表示。操作: お知らせのボタンを 2 回押す。
+## 期待: ルーターの呼び出しは ["information"] の 1 回だけ（連打しても 1 回）。
+func test_notice_button_goes_to_information_once() -> void:
+	_login({"my_id": "A", "name": "taro", "level": 1}, _stamina(50))
+	var router := ScreenTestDoubles.FakeRouter.new()
+	var screen := await _show_home_with_router(router)
+	var notice := screen.get_node("Margin/Root/NavRow/NoticeButton") as Button
+	notice.pressed.emit()
+	notice.pressed.emit()
+	assert_array(router.calls).is_equal(["information"])
+
+
+## 前提: お知らせ・メール・ログインボーナスのどれかを先に押す。期待: 2 つ目以降は遷移しない（_is_leaving を 3 つで共有）。
+func test_nav_buttons_share_leaving_flag() -> void:
+	_login({"my_id": "A", "name": "taro", "level": 1}, _stamina(50))
+	var names := ["NoticeButton", "MailButton", "LoginBonusButton"]
+	var expected := ["information", "mailbox", "login_bonus_from_home"]
+	for first in range(3):
+		var router := ScreenTestDoubles.FakeRouter.new()
+		var screen := await _show_home_with_router(router)
+		for i in range(3):
+			var name: String = names[(first + i) % 3]
+			(screen.get_node("Margin/Root/NavRow/" + name) as Button).pressed.emit()
+		assert_array(router.calls).is_equal([expected[first]])
+
+
+## 前提: ルーターを渡さない。期待: お知らせを押しても落ちない。
+func test_notice_button_without_router_is_safe() -> void:
+	_login({"my_id": "A", "name": "taro", "level": 1}, _stamina(50))
+	var screen := await _show_home()
+	(screen.get_node("Margin/Root/NavRow/NoticeButton") as Button).pressed.emit()
+	assert_bool(is_instance_valid(screen)).is_true()
+
+
+## 前提: login の一覧（メモリ）と端末の既読。期待: 未読があれば reload() で NoticeBadge が出る（赤い丸・子は 0 件＝数字なし）、
+## 全部既読にして reload() すると非表示。HasUnread を渡さない（null）ときは触らない（既定の非表示のまま）。
+func test_notice_badge_follows_unread() -> void:
+	_login({"my_id": "A", "name": "taro", "level": 1}, _stamina(50))
+	var memory := LocalInformationRepository.new()
+	var read := FakeInformationRepositories.FakeRead.new()
+	memory.replace([FakeInformationRepositories.item(1)])
+	var screen := await _show_home_with_router(null, HasUnreadInformationUseCase.new(memory, read))
+	var badge := screen.get_node("Margin/Root/NavRow/NoticeButton/NoticeBadge") as Control
+	assert_bool(badge.visible).is_true()
+	assert_int(badge.get_child_count()).is_equal(0)
+	read.mark_read(1)
+	screen.reload()
+	assert_bool(badge.visible).is_false()
+	memory.replace([FakeInformationRepositories.item(1), FakeInformationRepositories.item(2)])
+	screen.reload()
+	assert_bool(badge.visible).is_true()
+	# 一覧が空なら出ない
+	memory.clear()
+	screen.reload()
+	assert_bool(badge.visible).is_false()
+	var untouched := await _show_home_with_router(null)
+	var untouched_badge := (
+		untouched.get_node("Margin/Root/NavRow/NoticeButton/NoticeBadge") as Control
+	)
+	assert_bool(untouched_badge.visible).is_false()
 
 
 ## 前提: ルーターを渡さない。期待: メールを押しても落ちない。

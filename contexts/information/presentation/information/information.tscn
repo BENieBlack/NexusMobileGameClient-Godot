@@ -1,0 +1,191 @@
+[gd_scene load_steps=6 format=3]
+
+[ext_resource type="Script" path="res://contexts/information/presentation/information/information_presenter.gd" id="1_information"]
+[ext_resource type="Theme" path="res://assets/ui/casual_theme.tres" id="2_theme"]
+[ext_resource type="VideoStream" path="res://assets/video/bg_loop.ogv" id="3_video"]
+[ext_resource type="PackedScene" path="res://core/presentation/background_moon/background_moon.tscn" id="4_moon"]
+[ext_resource type="PackedScene" path="res://contexts/information/presentation/information/information_body.tscn" id="5_body"]
+
+[node name="Information" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme = ExtResource("2_theme")
+script = ExtResource("1_information")
+
+[node name="BgVideo" type="VideoStreamPlayer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+stream = ExtResource("3_video")
+autoplay = true
+loop = true
+expand = true
+
+[node name="BackgroundMoon" parent="." instance=ExtResource("4_moon")]
+layout_mode = 1
+
+[node name="Margin" type="MarginContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/margin_left = 48
+theme_override_constants/margin_top = 48
+theme_override_constants/margin_right = 48
+theme_override_constants/margin_bottom = 48
+
+[node name="Root" type="VBoxContainer" parent="Margin"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="Header" type="PanelContainer" parent="Margin/Root"]
+custom_minimum_size = Vector2(0, 96)
+layout_mode = 2
+
+[node name="HeaderRow" type="HBoxContainer" parent="Margin/Root/Header"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="BackButton" type="Button" parent="Margin/Root/Header/HeaderRow"]
+custom_minimum_size = Vector2(160, 68)
+layout_mode = 2
+size_flags_vertical = 4
+theme_override_font_sizes/font_size = 34
+text = "戻る"
+
+[node name="TitleLabel" type="Label" parent="Margin/Root/Header/HeaderRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 4
+mouse_filter = 2
+theme_override_font_sizes/font_size = 46
+text = "お知らせ"
+horizontal_alignment = 1
+
+[node name="RefreshLabel" type="Label" parent="Margin/Root/Header/HeaderRow"]
+custom_minimum_size = Vector2(160, 0)
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+theme_override_font_sizes/font_size = 32
+horizontal_alignment = 2
+
+[node name="CategoryScroll" type="ScrollContainer" parent="Margin/Root"]
+custom_minimum_size = Vector2(0, 84)
+layout_mode = 2
+vertical_scroll_mode = 0
+
+[node name="CategoryTabs" type="HBoxContainer" parent="Margin/Root/CategoryScroll"]
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_constants/separation = 12
+
+[node name="Banner" type="PanelContainer" parent="Margin/Root"]
+visible = false
+custom_minimum_size = Vector2(0, 72)
+layout_mode = 2
+
+[node name="BannerRow" type="HBoxContainer" parent="Margin/Root/Banner"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="BannerLabel" type="Label" parent="Margin/Root/Banner/BannerRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 4
+mouse_filter = 2
+theme_override_font_sizes/font_size = 28
+autowrap_mode = 3
+
+[node name="BannerRetryButton" type="Button" parent="Margin/Root/Banner/BannerRow"]
+custom_minimum_size = Vector2(200, 56)
+layout_mode = 2
+size_flags_vertical = 4
+theme_override_font_sizes/font_size = 30
+text = "再試行"
+
+[node name="ListArea" type="Control" parent="Margin/Root"]
+layout_mode = 2
+size_flags_vertical = 3
+
+[node name="ListScroll" type="ScrollContainer" parent="Margin/Root/ListArea"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+horizontal_scroll_mode = 0
+
+[node name="RowList" type="VBoxContainer" parent="Margin/Root/ListArea/ListScroll"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 12
+
+[node name="StatusBox" type="VBoxContainer" parent="Margin/Root/ListArea"]
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme_override_constants/separation = 24
+alignment = 1
+
+[node name="StatusLabel" type="Label" parent="Margin/Root/ListArea/StatusBox"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_font_sizes/font_size = 40
+horizontal_alignment = 1
+autowrap_mode = 3
+
+[node name="RetryButton" type="Button" parent="Margin/Root/ListArea/StatusBox"]
+visible = false
+custom_minimum_size = Vector2(360, 96)
+layout_mode = 2
+size_flags_horizontal = 4
+theme_override_font_sizes/font_size = 40
+text = "再試行"
+
+[node name="EmptyBox" type="VBoxContainer" parent="Margin/Root/ListArea"]
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme_override_constants/separation = 24
+alignment = 1
+
+[node name="EmptyLabel" type="Label" parent="Margin/Root/ListArea/EmptyBox"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_font_sizes/font_size = 40
+text = "お知らせはありません"
+horizontal_alignment = 1
+autowrap_mode = 3
+
+[node name="BodyOverlay" type="Control" parent="."]
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="InformationBody" parent="BodyOverlay" instance=ExtResource("5_body")]
+layout_mode = 1

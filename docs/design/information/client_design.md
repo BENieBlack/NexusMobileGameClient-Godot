@@ -665,3 +665,29 @@ AI の仮置きはすべて人の確認待ち。決定ではない。
 **サーバー設計との関係（確認）**: N12（お知らせの失敗でも login は成功し空の一覧）・N10・N2 は人の決定済み。クライアントの変更は要らない。サーバーの該当修正（api.md 2.3 節）は本書の執筆時点で別ブランチ（未マージ）。
 
 **確かめていない（未確認）**: ① サーバーの実機の応答（HTTP 経由。サーバー設計は読んだが S3 の実装はまだ無く、応答の実物・サイズ・並びは未確認。IN-U1 の残り）② 画面の実際の描画・レイアウト（この設計はコードを書かないので、ワイヤー用の仮置きの値）③ 本文の描画が崩れないか・リンクのタップ（IN-U5）④ 実機のタッチ操作・安全領域・戻る操作 ⑤ `HtmlToBbcode` を core へ移したあと、規約のテストと `make check` 全体が通ること（雛形での検査まで。S5 で確かめる）⑥ `home_nav_layout_test.gd` が `NoticeBadge` を既定で非表示にしても通ること（2-3）⑦ **セッション切れの表示**（取り直しの `SESSION_EXPIRED`。本文のパネルが開いているときの扱いを含む）は動画で確かめられず、単体テストだけで確かめる ⑦-2 サーバーでの本文の配信と、絶対 URL の行の取得失敗（IN-U3）⑧ ホームのボタンが 4 つになったときの収まり（1-6 は計算だけ）。
+
+## 10. 実装時に決めたこと（S5-2）
+
+設計から外れたものではなく、設計が決めていなかった細部の決め方。人の確認待ちの仮置きを含む。
+
+| # | 決めたこと | 理由 |
+| --- | --- | --- |
+| I1 | **本文のパネルを開いている間は、一覧の `Margin` ごと隠す**（`visible = false`）。`InformationBody` の根は `MarginContainer`（全面・`mouse_filter = STOP`）で、安全領域を含む余白は presenter が `Margin` と同じ値を渡す（`apply_margins`） | 暗幕を使わず全面のパネルで覆う設計（1-2）だが、パネルの外側（ヘッダーの帯・余白）から背面の一覧が透けるため。隠しても一覧の状態・スクロール位置は保たれる |
+| I2 | 本文のヘッダー（`Header`）には「戻る」だけを置く（1-3 のとおり）。タイトルと 2 行目は下のパネルに出す | 設計どおり。1-3 の絵と同じ |
+| I3 | タブのコードは `all`・`important`・`event`・`gacha`・`maintenance`・`bug`（`InformationText.TAB_CODES`）。「すべて」だけ `all`（カテゴリのコードとぶつからない） | e2e の `--e2e-information-tab=<コード>` と presenter で同じ値を使うため |
+| I4 | 取り直しの帯・中央の失敗は `ErrorView.show_error` を**待たずに**呼ぶ（429 の再試行の無効化は裏で解ける）。タブを押して一覧を作り直すたびに帯の `show_error` が呼ばれるので、**429 のときは再試行の無効化がタブ操作で延びうる**（同じ秒数だけ。害は小さいと見て許容） | 呼び出し側（`_render`）を数秒止めないため |
+| I5 | `SESSION_EXPIRED` の文は、帯（一覧が 1 件以上）か中央（0 件）に `ErrorMessages.text` の文を出し、再試行は出さない。待つ間は `_is_leaving` で操作を受けない。本文が開いていれば先に閉じる（1-4） | mailbox の `show_error` の SESSION_EXPIRED と同じ形 |
+| I6 | 本文が取れても `HtmlToBbcode` の結果が空なら、`AppError(LOCAL, "お知らせの内容を表示できませんでした")` に置き換えて失敗扱い（文＋再試行・既読にしない） | 規約の閲覧画面の `CONTENT_UNREADABLE_MESSAGE` と同じ考え方（4-3） |
+| I7 | e2e の `--e2e-information-wait=<秒>` は、**ホームで「お知らせ」ボタンを押す前**に待つ（`ACTION_DELAY + dwell + 秒`）。7-2 の「次の操作の前」を、ケース G の記述（待った後にボタンを押して開く・ホームのバッジはログイン直後のまま）に合わせて読んだ | 設計の文言が曖昧で、ケース G はホームで待たないと成り立たない。画面を開いたあとの待ちは足していない |
+| I8 | `--e2e-information-retry` は、取り直しの失敗の「再試行」（帯があれば帯、中央の失敗なら中央）を 1 回押す。**`--e2e-information-open` と併用したときは、本文の取得に失敗した最初の行で、本文の「再試行」を 1 回だけ押す**（そこで消費した場合、後ろの retry の操作は何もしない） | 7-2 の「帯、または本文の失敗の再試行」を 1 つの引数で扱うため |
+| I9 | `E2E: information rows=… order=… unread=…` の `rows`・`order`・`unread` は、**今のタブで表示している行**の件数・タイトル・未読の数。「すべて」では全件 | ケース B（タブごとの件数）の照合のため |
+| I10 | ホームでお知らせ画面を開く直前に `E2E: information home info_badge=on\|off` を出す（ケース A「ホームの時点でバッジ」）。ホームに戻った終了行の `info_badge` は、お知らせの引数（open・reset-read・mark-all-read）を使ったときだけ足す | 既存の E2E_RESULT の書式を、お知らせを使わない実行では変えないため |
+| I11 | `mark-all-read` は `E2eInformationDriver.on_node_added` を、この引数があるときだけ `get_tree().node_added` に接続する（`e2e_driver.gd` に 2 行）。`reset-read` は `AppContext.debug_information_read_repository().retain_only([])`（新しい API は足さず、契約の `retain_only` で空にする） | 設計 7-2 の差し込み時点。`debug_auth_token_repository()` の前例 |
+| I12 | `e2e_driver.gd` が 998 行で、お知らせの接続を足すと lint の上限（1000 行）を超えるため、ログインボーナスの状態の整形（静的関数 `format_bonus_state`・`bonus_result_suffix`）を `debug/e2e_bonus_format.gd`（`E2eBonusFormat`）へ分けた。中身は同じで、テスト（`e2e_driver_test.gd`）の呼び先だけ変えた | 他の分け方（規約の閲覧の操作の分離など）は、クリックや撮影の状態に絡み、変更が大きいため |
+| I13 | `E2eMailboxPlan` の `--e2e-fail-skip` の検査を、`--e2e-information-fail` でも許すようにした（どちらも無いときの `fail-skip-without-mailbox-fail` は従来どおり）。`--e2e-fail-count`・`--e2e-fail-skip` はメール・お知らせで共有（単独で使う） | 7-2 のとおり引数を共有するため |
+| I14 | `home_nav_layout_test.gd` は、`NoticeBadge` を既定で非表示にしたあとも重なりを検査できるよう、測る前にバッジを見せる（1 行） | 非表示のままだと、見せたときの重なりを守れないため |
+| I15 | `InformationText` の色・角丸の値がメールと一致することを、テストで確かめる（`MailboxText` を参照するのはテストだけ。製品コードは参照しない） | 二重管理（IN-P11）の食い違いを検出するため |
+
+**実行して確かめたこと**: 単体テスト（`tests/unit/contexts/information/presentation/`・`tests/unit/debug/e2e_information_plan_test.gd`・ホームのテスト）。ヘッドレスで `information.tscn` を単体起動して落ちないこと。仮のデータで 1080 幅に描いた静止画（一覧・取り直しの失敗の帯・本文）で、枠・色・帯・「●」・本文の見出し・リスト・リンク・区切り線が崩れないことを目で見た（本物のサーバーのデータでは未確認）。
+
+**確かめていない（未確認）**: ① 本物のホームで `node_added` が `HomePresenter._ready` より前に来て、最初のバッジから消えること（Godot の仕様の理解。7-2）② 実サーバーのシーダーを流した画面（`order=` の並び・16 件・本文 3 種・絶対 URL の失敗が即時か）③ 本文の太字・斜体が見た目で区別できるか（規約の閲覧画面と同じ `RichTextLabel` の設定で、仮データの静止画では見分けにくかった。フォントの太字・斜体の設定は未確認）④ 実機のタップ・スクロールの見分け・本文のリンク・Android の戻る・安全領域（IN-U5・IN-U8）⑤ `make check-quiet` 全体と `make check-release`（人が回す）。
