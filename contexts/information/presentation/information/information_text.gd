@@ -21,12 +21,12 @@ const NO_TITLE := "（タイトルなし）"
 ## 本文が取れたが表示できるものが無い（許可タグの外だけ）ときの文。規約の CONTENT_UNREADABLE_MESSAGE と同じ考え方
 const CONTENT_UNREADABLE := "お知らせの内容を表示できませんでした"
 
-## 「すべて」のタブのコード（カテゴリのコードとぶつからない）
-const TAB_ALL := "all"
+## 画面を開いたときに選んでいるタブ（先頭の「重要」。「すべて」のタブは無く、常にどれか 1 つが選ばれている）
+const DEFAULT_TAB := "important"
 const UNREAD_MARK := "●"
 
-## タブに出す順（「すべて」＋サーバーの 5 カテゴリ。1-5）
-const TAB_CODES: Array[String] = ["all", "important", "event", "gacha", "maintenance", "bug"]
+## タブに出す順（サーバーの 5 カテゴリ。1-5）。未知のカテゴリのお知らせはどのタブにも出ない
+const TAB_CODES: Array[String] = ["important", "event", "gacha", "maintenance", "bug"]
 ## 未知・空のカテゴリのラベル（サーバーは 5 つ以外を返さないので保険）
 const UNKNOWN_CATEGORY_LABEL := "お知らせ"
 ## 未知・空のカテゴリの帯の色（灰）
@@ -62,9 +62,9 @@ static func category_label(category: String) -> String:
 	return str(_CATEGORY_LABELS.get(category, UNKNOWN_CATEGORY_LABEL))
 
 
-## タブのラベル。"all" は「すべて」、カテゴリは category_label と同じ。
+## タブのラベル（category_label と同じ）。
 static func tab_label(code: String) -> String:
-	return "すべて" if code == TAB_ALL else category_label(code)
+	return category_label(code)
 
 
 ## カテゴリの帯の色。未知・空は灰。

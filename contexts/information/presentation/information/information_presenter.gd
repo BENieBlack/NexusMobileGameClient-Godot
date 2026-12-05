@@ -8,7 +8,7 @@
 ##   2. 取り直しの成功: 一覧を差し替える（0 件でも）。失敗: 一覧は残し、1 件以上なら帯（文＋再試行）、
 ##      0 件なら中央の失敗（空の文を出さず、「取れていない」を「無い」に見せない。IN-P6）
 ##   3. タブ: 取得済みの一覧を category で絞るだけ（サーバーを呼ばない・順序はサーバーの順のまま）。
-##      未読のあるタブに「●」。画面を開くたびに「すべて」から
+##      未読のあるタブに「●」。画面を開くたびに先頭の「重要」から（「すべて」のタブは無い）
 ##   4. 行のタップ → 本文（InformationBody）。表示できた時点（displayed）で MarkInformationReadUseCase を呼び、
 ##      行・タブの「●」を即時に更新する。取得中・失敗・閉じた後の応答では既読にしない（N5）
 ## 同時実行: 取り直しは 1 本だけ（_is_fetching）。本文の取得は InformationBody が独立に 1 本持つ。
@@ -50,7 +50,7 @@ var _has_fetched: bool = false
 ## 直近の取り直しの失敗（成功で null に戻す）
 var _list_error: AppError = null
 var _entries: Array[InformationEntry] = []
-var _category: String = InformationText.TAB_ALL
+var _category: String = InformationText.DEFAULT_TAB
 var _view: View = View.EMPTY
 var _body_open: bool = false
 ## 行（information_id → InformationRow）とタブ（コード → Button）
@@ -204,10 +204,9 @@ func _render_state(is_shown_empty: bool) -> void:
 		_show_error_text(_status_label, _retry_button, _list_error)
 	elif is_shown_empty:
 		_view = View.EMPTY
+		# 一覧全体が 0 件なら「お知らせはありません」、選んだカテゴリだけが 0 件なら「このカテゴリの…」
 		_empty_label.text = (
-			InformationText.EMPTY
-			if _category == InformationText.TAB_ALL
-			else InformationText.EMPTY_CATEGORY
+			InformationText.EMPTY if no_entries else InformationText.EMPTY_CATEGORY
 		)
 	else:
 		_view = View.LIST
@@ -235,19 +234,19 @@ func _update_tabs() -> void:
 		)
 
 
-## code のタブに未読があるか（「すべて」はどれか。未知のカテゴリは「すべて」だけに効く）。
+## code のタブ（そのカテゴリ）に未読があるか。未知のカテゴリのお知らせはどのタブにも効かない。
 func _has_unread_in(code: String) -> bool:
 	for entry in _entries:
-		if entry.is_unread and (code == InformationText.TAB_ALL or entry.item.category == code):
+		if entry.is_unread and entry.item.category == code:
 			return true
 	return false
 
 
-## 今のタブで見せる一覧（サーバーの順のまま絞るだけ）。
+## 今のタブ（選んだカテゴリ）で見せる一覧（サーバーの順のまま絞るだけ。未知のカテゴリは出ない）。
 func _filtered_entries() -> Array[InformationEntry]:
 	var shown: Array[InformationEntry] = []
 	for entry in _entries:
-		if _category == InformationText.TAB_ALL or entry.item.category == _category:
+		if entry.item.category == _category:
 			shown.append(entry)
 	return shown
 

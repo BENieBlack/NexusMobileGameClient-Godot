@@ -221,8 +221,9 @@ func test_response_after_screen_freed_is_safe() -> void:
 # --- タブ ---
 
 
-## 前提: important 2・event 2・未知のカテゴリ 1（サーバーの順 1〜5）。期待: 「すべて」は 5 行（サーバーの順）、
-## event のタブは 2 行（順を保つ）、未知のカテゴリは「すべて」だけに出る。タブを押しても取り直さない（count 1）。
+## 前提: important 2・event 2・未知のカテゴリ 1（サーバーの順 1〜5）。期待: 開くと既定の「重要」が選ばれて 2 行、
+## event のタブは 2 行（順を保つ）。未知のカテゴリはどのタブにも出ない（「すべて」が無い）。タブは 5 つ。
+## タブを押しても取り直さない（count 1）。
 func test_tab_filters_without_fetching_and_keeps_order() -> void:
 	var items: Array[InformationItem] = [
 		_item(1, "important"),
@@ -233,18 +234,22 @@ func test_tab_filters_without_fetching_and_keeps_order() -> void:
 	]
 	_list_api.result = FetchInformationListResult.new(null, items)
 	var screen := await _show(items)
-	assert_int(_rows(screen).size()).is_equal(5)
+	assert_int(_node(screen, TABS).get_child_count()).is_equal(5)
+	assert_str(screen.current_category()).is_equal("important")
+	assert_array(_rows(screen).map(_title_of)).is_equal(["t1", "t5"])
 	_tab(screen, "event").pressed.emit()
 	assert_array(_rows(screen).map(_title_of)).is_equal(["t2", "t4"])
 	assert_str(screen.current_category()).is_equal("event")
 	_tab(screen, "important").pressed.emit()
 	assert_array(_rows(screen).map(_title_of)).is_equal(["t1", "t5"])
-	_tab(screen, "all").pressed.emit()
-	assert_array(_rows(screen).map(_title_of)).is_equal(["t1", "t2", "t3", "t4", "t5"])
+	for code in InformationText.TAB_CODES:
+		_tab(screen, code).pressed.emit()
+		assert_array(_rows(screen).map(_title_of)).not_contains(["t3"])
 	assert_int(_list_api.count).is_equal(1)
 
 
-## 前提: gacha のお知らせが 0 件。期待: そのタブを選ぶと「このカテゴリのお知らせはありません」。「すべて」に戻ると一覧。
+## 前提: gacha のお知らせが 0 件。期待: そのタブを選ぶと「このカテゴリのお知らせはありません」
+## （一覧全体は 0 件ではないので「お知らせはありません」ではない）。重要のタブに戻ると一覧。
 func test_empty_category_message() -> void:
 	var items := _items([1, 2])
 	_list_api.result = FetchInformationListResult.new(null, items)
@@ -252,19 +257,18 @@ func test_empty_category_message() -> void:
 	_tab(screen, "gacha").pressed.emit()
 	assert_bool((_node(screen, EMPTY_BOX) as Control).visible).is_true()
 	assert_str((_node(screen, EMPTY_LABEL) as Label).text).is_equal("このカテゴリのお知らせはありません")
-	_tab(screen, "all").pressed.emit()
+	_tab(screen, "important").pressed.emit()
 	assert_bool((_node(screen, EMPTY_BOX) as Control).visible).is_false()
 	assert_int(_rows(screen).size()).is_equal(2)
 
 
-## 前提: important の 1 件だけ既読、event は未読。期待: 未読のあるタブ（すべて・event）に「●」、
+## 前提: important の 1 件だけ既読、event は未読。期待: 未読のあるタブ（event）に「●」、
 ## important（既読のみ）・gacha（0 件）には付かない。
 func test_tabs_show_unread_mark() -> void:
 	var items: Array[InformationItem] = [_item(1, "important"), _item(2, "event")]
 	_read.ids[1] = true
 	_list_api.result = FetchInformationListResult.new(null, items)
 	var screen := await _show(items)
-	assert_str(_tab(screen, "all").text).is_equal("すべて ●")
 	assert_str(_tab(screen, "event").text).is_equal("イベント ●")
 	assert_str(_tab(screen, "important").text).is_equal("重要")
 	assert_str(_tab(screen, "gacha").text).is_equal("ガチャ")
@@ -291,10 +295,9 @@ func test_open_body_marks_read_and_updates_dots() -> void:
 	assert_bool(screen.is_body_open()).is_false()
 	assert_bool((_node(screen, MARGIN) as Control).visible).is_true()
 	assert_bool((_rows(screen)[0] as InformationRow).is_unread).is_false()
-	assert_bool((_rows(screen)[1] as InformationRow).is_unread).is_true()
+	assert_int(_rows(screen).size()).is_equal(1)
 	assert_str(_tab(screen, "important").text).is_equal("重要")
 	assert_str(_tab(screen, "event").text).is_equal("イベント ●")
-	assert_str(_tab(screen, "all").text).is_equal("すべて ●")
 
 
 ## 前提: 本文の取得が失敗する。期待: 既読にならず、行の「●」・タブの「●」は残る。本文の領域に文と再試行。
@@ -309,12 +312,12 @@ func test_body_failure_does_not_mark_read_until_retry_succeeds() -> void:
 	assert_bool(_read.is_read(1)).is_false()
 	assert_str((_node(screen, BODY_STATUS) as Label).text).is_equal("通信できませんでした。電波の良い場所でお試しください")
 	assert_bool((_node(screen, BODY_RETRY) as Button).visible).is_true()
-	assert_str(_tab(screen, "all").text).is_equal("すべて ●")
+	assert_str(_tab(screen, "important").text).is_equal("重要 ●")
 	_body_api.result = FetchInformationBodyResult.new("<p>本文</p>")
 	(_node(screen, BODY_RETRY) as Button).pressed.emit()
 	await get_tree().process_frame
 	assert_bool(_read.is_read(1)).is_true()
-	assert_str(_tab(screen, "all").text).is_equal("すべて")
+	assert_str(_tab(screen, "important").text).is_equal("重要")
 
 
 ## 前提: 取得中に本文を閉じ、その後に応答が来る。期待: 既読にならない（閉じた後の応答では既読にしない）。
@@ -461,5 +464,5 @@ func test_row_lookup_and_summary_line() -> void:
 	assert_object(screen.row_of("#0")).is_null()
 	assert_object(screen.row_of("nothing")).is_null()
 	assert_str(screen.summary_line()).is_equal(
-		"information rows=3 order=t1,t2,t3 unread=2 tab=all banner=off"
+		"information rows=3 order=t1,t2,t3 unread=2 tab=important banner=off"
 	)

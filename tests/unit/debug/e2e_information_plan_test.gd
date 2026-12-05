@@ -80,6 +80,10 @@ func test_steps_order_and_content() -> void:
 func test_bad_values() -> void:
 	var open := {"e2e-open-information": true}
 	assert_str(_parse(_with(open, "e2e-information-tab", "zzz"))["error"]).is_equal("bad-tab zzz")
+	# 「すべて」のタブは無いので all はエラー。5 カテゴリのコードだけ受け付ける
+	assert_str(_parse(_with(open, "e2e-information-tab", "all"))["error"]).is_equal("bad-tab all")
+	for code in ["important", "event", "gacha", "maintenance", "bug"]:
+		assert_str(_parse(_with(open, "e2e-information-tab", code))["error"]).is_empty()
 	assert_str(_parse(_with(open, "e2e-information-open", "#0"))["error"]).is_equal(
 		"bad-information-spec #0"
 	)

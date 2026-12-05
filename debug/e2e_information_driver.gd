@@ -18,6 +18,8 @@ extends RefCounted
 
 ## 操作の間の待ち（秒。E2EDriver.ACTION_DELAY と同じ）
 const ACTION_DELAY := 1.5
+## 静止画を撮るまでに、最後の操作から空ける秒数（クリックの反映・描画を待つ）
+const SHOT_SETTLE := 0.5
 
 ## ホームの「お知らせ」ボタンとバッジ
 const HOME_BUTTON := "Margin/Root/NavRow/NoticeButton"
@@ -144,6 +146,9 @@ func shot_info(scene: Node) -> Array[String]:
 	var presenter := scene as InformationPresenter
 	if presenter == null or not presenter.has_fetched() or presenter.is_fetching():
 		return []
+	# 操作の直後（クリックの送信中・反映前）は撮らない。撮った画像は 1 フレーム前の画面のことがある
+	if _is_clicking.call() or _since < SHOT_SETTLE:
+		return []
 	var label := "information"
 	if presenter.is_body_open():
 		if presenter.body_state() == InformationBody.State.LOADING:
@@ -183,9 +188,7 @@ func drive(scene: Node, delta: float) -> bool:
 func _run_step(scene: Node, presenter: InformationPresenter, step: Dictionary) -> void:
 	match step["op"]:
 		"tab":
-			var index := InformationText.TAB_CODES.find(step["code"])
-			if _press_scrolled(scene, TABS_SCROLL, scene.get_node(TABS).get_child(index) as Button):
-				_advance(presenter)
+			_step_tab(scene, presenter, step)
 		"open":
 			_step_open(scene, presenter, step)
 		"retry":
@@ -197,6 +200,23 @@ func _run_step(scene: Node, presenter: InformationPresenter, step: Dictionary) -
 
 
 # --- 操作 ---
+
+
+## タブを押す。段階: 0 タブを押す → 1 選択中のタブが指定どおりに変わるのを待ち、待ちの後に次へ。
+## クリックは数フレームかけて届く（移動 → 押下 → 解放）ので、押した直後に進めると、状態の行（`E2E: information rows=…`）が
+## 切り替わる前の値で出る・静止画が切り替わる前の画面になる。実際に変わったことを見てから進める。
+## 5 秒たっても変わらなければ（クリックが取りこぼされた）押し直す。
+func _step_tab(scene: Node, presenter: InformationPresenter, step: Dictionary) -> void:
+	if _phase == 0:
+		var index := InformationText.TAB_CODES.find(step["code"])
+		if _press_scrolled(scene, TABS_SCROLL, scene.get_node(TABS).get_child(index) as Button):
+			_to_phase(1)
+		return
+	if presenter.current_category() == step["code"]:
+		if _is_ready():
+			_advance(presenter)
+	elif _since > 5.0:
+		_to_phase(0)
 
 
 ## 行を開いて本文を見せ、戻る。specs を 1 つずつ。

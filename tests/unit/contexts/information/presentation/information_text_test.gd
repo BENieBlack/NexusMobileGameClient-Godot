@@ -29,12 +29,13 @@ func test_category_colors() -> void:
 	assert_object(InformationText.category_color("bug")).is_equal(Color("#14B8A6"))
 
 
-## 前提: タブの並び。期待: すべて＋5 カテゴリの順。「すべて」だけ all のコード。
+## 前提: タブの並び。期待: 5 カテゴリの順（「すべて」のタブは無い）。既定のタブは先頭の「重要」。
 func test_tab_codes_and_labels() -> void:
 	assert_array(InformationText.TAB_CODES).is_equal(
-		["all", "important", "event", "gacha", "maintenance", "bug"]
+		["important", "event", "gacha", "maintenance", "bug"]
 	)
-	assert_str(InformationText.tab_label("all")).is_equal("すべて")
+	assert_str(InformationText.DEFAULT_TAB).is_equal("important")
+	assert_str(InformationText.tab_label("important")).is_equal("重要")
 	assert_str(InformationText.tab_label("event")).is_equal("イベント")
 
 
