@@ -69,12 +69,14 @@
 ##   メール画面（--e2e-open-mailbox ほか --e2e-mailbox-*・--e2e-fail-skip）の引数は
 ##   debug/e2e_mailbox_plan.gd の冒頭、操作の流れは debug/e2e_mailbox_driver.gd。
 ##   引数が不正なら起動直後に `E2E_RESULT: FAIL bad-mailbox-arg <理由>`（コード 1）で止まる。
-##   `--e2e-fail-count` は login・ログインボーナス・メールで共有される（併用すると回数が混ざる。メールの失敗は単独で使う）
+##   お知らせ画面（--e2e-open-information ほか --e2e-information-*）は debug/e2e_information_plan.gd の冒頭と
+##   debug/e2e_information_driver.gd。不正なら `E2E_RESULT: FAIL bad-information-arg <理由>`（コード 1）。
+##   `--e2e-fail-count` は login・ログインボーナス・メール・お知らせで共有される（併用すると回数が混ざる。メールの失敗は単独で使う）
 ## 出力: `E2E: ...` の行に経過、最後に `E2E_RESULT: OK ...`（コード 0）、
 ##       `E2E_RESULT: FAIL stalled scene=… last_api_error=…`
 ##       （画面が進まない。コード 1。last_api_error は直近の API 失敗。無ければ none）か `E2E_RESULT: TIMEOUT ...`（コード 1）。
 ##       `E2E_RESULT: OK` の末尾に、ログインボーナス画面の最後の状態（bonus_login=… bonus_home=… receive=…。形は
-##       format_bonus_state。マスの状態の並び・受け取りボタンの有無）を足す。
+##       E2eBonusFormat.format_bonus_state。マスの状態の並び・受け取りボタンの有無）を足す。
 ##       トークン・秘密鍵・device_id は出さない。
 extends Node
 
@@ -183,6 +185,8 @@ var _bonus_states: Dictionary = {}
 var _bonus_home_loaded: bool = false
 ## メール画面の操作・偽の失敗（--e2e-open-mailbox ほか。引数が無くても作る。debug/e2e_mailbox_driver.gd）
 var _mailbox: E2eMailboxDriver = null
+## お知らせ画面の操作・既読の操作・偽の失敗（debug/e2e_information_driver.gd）
+var _information: E2eInformationDriver = null
 ## 「画面が進まない」の検出（_ready で引数から作る）。同じ画面で押し続けても遷移しないと FAIL にする
 var _stall: RefCounted = StallDetector.new()
 
@@ -221,7 +225,20 @@ func _ready() -> void:
 		print("E2E_RESULT: FAIL bad-mailbox-arg ", _mailbox.plan_error())
 		_quit(1)
 		return
-	if _mailbox.has_fault():
+	_information = E2eInformationDriver.new(
+		E2eInformationPlan.parse(_args),
+		_dwell,
+		func(p: Vector2) -> void: _click_at(p, false),
+		func() -> bool: return _is_clicking
+	)
+	if _information.plan_error() != "":
+		print("E2E_RESULT: FAIL bad-information-arg ", _information.plan_error())
+		_quit(1)
+		return
+	_information.reset_read_if_needed()
+	if _information.has_mark_all_read():
+		get_tree().node_added.connect(_information.on_node_added)
+	if _mailbox.has_fault() or _information.has_fault():
 		AppContext.api_client().debug_override = _override_request
 	if _args.has("e2e-omit-platform"):
 		AppContext.api_client().set_platform("")
@@ -301,6 +318,8 @@ func _process(delta: float) -> void:
 			_drive_home(scene)
 		SceneRouter.MAILBOX_SCENE:
 			_drive_mailbox(scene)
+		SceneRouter.INFORMATION_SCENE:
+			_drive_information(scene)
 
 
 # --- ホーム・ログインボーナス画面の操作 ---
@@ -313,6 +332,10 @@ func _drive_home(scene: Node) -> void:
 	_maybe_shot("home_after_bonus" if _bonus_opened else "home", SHOT_DELAY, "home")
 	if _mailbox.open_pending():
 		if _mailbox.open_from_home(scene, _scene_time):
+			_scene_time = 0.0
+		return
+	if _information.open_pending():
+		if _information.open_from_home(scene, _scene_time):
 			_scene_time = 0.0
 		return
 	if _args.has("e2e-open-login-bonus") and not _bonus_opened:
@@ -332,8 +355,9 @@ func _drive_home(scene: Node) -> void:
 		print(
 			(
 				_home_result_line()
-				+ bonus_result_suffix(_bonus_states, _receive_outcome)
+				+ E2eBonusFormat.bonus_result_suffix(_bonus_states, _receive_outcome)
 				+ _mailbox.result_suffix()
+				+ _information.result_suffix(scene)
 			)
 		)
 		_quit(0)
@@ -347,6 +371,17 @@ func _drive_mailbox(scene: Node) -> void:
 		_maybe_shot(shot[1], SHOT_DELAY, shot[0])
 	if _mailbox.drive(scene, _error_delta):
 		print(_home_result_line() + _mailbox.result_suffix())
+		_quit(0)
+
+
+## お知らせ画面: 静止画（状態ごと）を撮り、操作の流れ（E2eInformationDriver）を進める。全部済んだら結果を出して終了する。
+## 戻る（--e2e-information-back）があれば、ホームへ戻ったあとの終了は _drive_home（info_badge を添える）。
+func _drive_information(scene: Node) -> void:
+	var shot := _information.shot_info(scene)
+	if not shot.is_empty():
+		_maybe_shot(shot[1], SHOT_DELAY, shot[0])
+	if _information.drive(scene, _error_delta):
+		print(_home_result_line())
 		_quit(0)
 
 
@@ -374,7 +409,7 @@ func _drive_login_bonus(scene: Node, entry: String) -> void:
 	else:
 		_maybe_shot("bonus", BONUS_SHOT_DELAY)
 	if presenter != null and presenter.current_screen != null:
-		_bonus_states[entry] = format_bonus_state(
+		_bonus_states[entry] = E2eBonusFormat.format_bonus_state(
 			presenter.current_screen, _is_node_visible(scene.get_node_or_null(BONUS_RECEIVE_PATH))
 		)
 	# --- 3. 受け取りボタン（指定した入口だけ。1 回だけ） ---
@@ -491,46 +526,6 @@ static func receive_entry(args: Dictionary) -> String:
 	if value is String and (value == "home" or value == "login"):
 		return value
 	return ""
-
-
-## ログインボーナス画面の状態を 1 つの文字列にする（E2E_RESULT 用。空白を含まない）。
-## 形: `normal[<マス>,..]/vip[<マス>,..]/button=yes|no/rows=<今日配られた報酬の行数>`。
-## マスは状態の 1 文字（T=今日・R=受け取り済み・F=未来・N=強調なし）で、スタンプを再生するマスは後ろに `!`。
-## 段が無ければ `none`。文字の画面は `text_fallback/button=…/rows=…`。
-static func format_bonus_state(screen: LoginBonusScreen, button_visible: bool) -> String:
-	var button := "yes" if button_visible else "no"
-	if screen.use_text_fallback:
-		return "text_fallback/button=%s/rows=%d" % [button, screen.rewards.size()]
-	return (
-		"normal[%s]/vip[%s]/button=%s/rows=%d"
-		% [_format_stage(screen.normal), _format_stage(screen.vip), button, screen.rewards.size()]
-	)
-
-
-static func _format_stage(stage: CalendarStageView) -> String:
-	if stage == null:
-		return "none"
-	var letters := {
-		CalendarCellView.State.TODAY: "T",
-		CalendarCellView.State.RECEIVED: "R",
-		CalendarCellView.State.FUTURE: "F",
-		CalendarCellView.State.NEUTRAL: "N",
-	}
-	var parts: Array[String] = []
-	for cell in stage.cells:
-		parts.append(str(letters.get(cell.state, "?")) + ("!" if cell.play_stamp else ""))
-	return ",".join(parts)
-
-
-## E2E_RESULT: OK の末尾に足す文字列。入口ごとの最後の状態と受け取りの結果。画面を開かなかったら空。
-static func bonus_result_suffix(states: Dictionary, receive_outcome: String) -> String:
-	var suffix := ""
-	for entry in ["login", "home"]:
-		if states.has(entry):
-			suffix += " bonus_%s=%s" % [entry, states[entry]]
-	if suffix != "":
-		suffix += " receive=%s" % receive_outcome
-	return suffix
 
 
 # --- 描画の指標（--e2e-frame-probe） ---
@@ -919,6 +914,10 @@ static func make_button(window_position: Vector2, pressed: bool) -> InputEventMo
 ## ApiClient.debug_override から呼ばれる。login（--e2e-fail-login）と /login_bonus/*（--e2e-fail-bonus）だけ、
 ## 指定の回数まで偽の失敗を返す（他は null = 本物を送る）。
 func _override_request(_method: String, endpoint: String) -> Variant:
+	var information_kind := _information.fault_kind(endpoint)
+	if information_kind != "":
+		print("E2E: ", endpoint, " を偽の失敗にします kind=", information_kind)
+		return E2eFakeFailure.make(information_kind)
 	var mailbox_kind := _mailbox.fault_kind(endpoint)
 	if mailbox_kind != "":
 		print("E2E: ", endpoint, " を偽の失敗にします kind=", mailbox_kind)

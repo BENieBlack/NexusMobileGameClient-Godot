@@ -26,6 +26,9 @@ func test_nav_badges_do_not_overlap_button_text() -> void:
 		viewport.add_child(screen)
 		for i in range(3):
 			await get_tree().process_frame
+		# お知らせのバッジは未読のときだけ出る（既定は非表示）。出したときの重なりを検査するため、見せてから測る
+		(screen.get_node("Margin/Root/NavRow/NoticeButton/NoticeBadge") as Control).visible = true
+		await get_tree().process_frame
 		for pair in [["MailButton", "MailBadge"], ["NoticeButton", "NoticeBadge"]]:
 			var button := screen.get_node("Margin/Root/NavRow/" + pair[0]) as Button
 			var badge := screen.get_node("Margin/Root/NavRow/%s/%s" % pair) as Control

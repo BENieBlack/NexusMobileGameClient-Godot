@@ -36,6 +36,7 @@ NexusMobileGameClient-Godot/
 │   ├── auth/                  #   認証、タイトル画面
 │   ├── agreement/             #   規約の取得・同意・本文の閲覧（HTML → BBCode）、規約画面と閲覧画面
 │   ├── login/                 #   login、ログインボーナス画面
+│   ├── information/           #   お知らせ（login の一覧・取り直し・本文・端末の既読）、お知らせ画面
 │   ├── player/                #   プレイヤー・所持データ、ホーム画面
 │   │   └── {presentation, domain(entities, use_cases, repositories), data(api, local, repositories)}
 │   └── （今後: gacha / unit / equipment …）
@@ -86,7 +87,7 @@ NexusMobileGameClient-Godot/
 ログインボーナス画面（通信しない）→ ホーム画面
 ```
 
-ホーム画面は通信せず、login の値とローカルのマスターで描く。上から、プレイヤー（名前・ID・レベル）、スタミナ（「現在値 / 最大値」と次の回復までの残り時間）、通貨（コイン・ダイヤの合計）、下にメール・お知らせ・ログインボーナスのボタンと未読バッジの枠（メールのボタンはメール画面へ遷移する〔`docs/design/mailbox/client_design.md`〕。お知らせは枠だけで押しても何も起きない。バッジの数字は出さない）。スタミナの回復は login 応答の値を起点にクライアントで表示用に計算する（1 秒ごとに更新し、バックグラウンドから戻ったときはその場で計算し直す。最大値・回復間隔が分からないときは回復を計算しない）。ダイヤは `trx_diamond` の有償・無償と `trx_item_list` の `free_diamond` の合計。設計は `docs/design/home-player-info/client_design.md`。
+ホーム画面は通信せず、login の値とローカルのマスターで描く。上から、プレイヤー（名前・ID・レベル）、スタミナ（「現在値 / 最大値」と次の回復までの残り時間）、通貨（コイン・ダイヤの合計）、下にメール・お知らせ・ログインボーナスのボタンとバッジ（メールのボタンはメール画面へ遷移する〔`docs/design/mailbox/client_design.md`〕。お知らせのボタンはお知らせ画面へ遷移し〔`docs/design/information/client_design.md`〕、バッジは未読があるときだけ赤い丸で出す〔数字なし。メールのバッジは枠のまま〕）。スタミナの回復は login 応答の値を起点にクライアントで表示用に計算する（1 秒ごとに更新し、バックグラウンドから戻ったときはその場で計算し直す。最大値・回復間隔が分からないときは回復を計算しない）。ダイヤは `trx_diamond` の有償・無償と `trx_item_list` の `free_diamond` の合計。設計は `docs/design/home-player-info/client_design.md`。
 
 規約画面の「確認する」は、規約の URL（`sys_agreement.url`。絶対 URL か `/legal/...` のような相対パス。相対パスは API の origin に付ける）から HTML を取得して、アプリ内の閲覧画面（`terms_viewer`）に描く。許可するタグは `h1`〜`h3` `p` `br` `ul` `ol` `li` `strong` `b` `em` `i` `a href`（http / https のみ）`hr`（変換は `core/presentation/html_to_bbcode.gd`。お知らせの本文と共有）。取得に失敗したら、エラー文と「再試行」「ブラウザで開く」を出す。
 

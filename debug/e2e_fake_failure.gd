@@ -1,7 +1,8 @@
 ## e2e の偽の失敗の ApiResult を作る（デバッグ専用。debug/ なので製品の複製には入らない）。
 ##
-## 目的: E2EDriver が 1000 行（lint の上限）を超えないよう分けた。login・ログインボーナス・メールの
-##       偽の失敗（--e2e-fail-login / --e2e-fail-bonus / --e2e-mailbox-fail）が同じ種別の指定を使う。
+## 目的: E2EDriver が 1000 行（lint の上限）を超えないよう分けた。login・ログインボーナス・メール・お知らせの
+##       偽の失敗（--e2e-fail-login / --e2e-fail-bonus / --e2e-mailbox-fail /
+##       --e2e-information-fail）が同じ種別の指定を使う。
 class_name E2eFakeFailure
 extends RefCounted
 
