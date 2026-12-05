@@ -20,8 +20,8 @@ res://
 │   └── scene_router.gd           # 画面遷移（旧 SceneManager）
 ├── core/                         # ゲーム非依存の基盤（HTTP・設定・Result 等。どこからも使える）
 │   ├── domain/                   # result.gd, app_error.gd, event_bus.gd, json_reader.gd 等
-│   ├── data/                     # http/（ApiClient・ApiResult）, config/（ApiConfig）, storage/
-│   └── presentation/             # toast, loading, エラーダイアログ等の共通 UI。item_icon/（ItemIcon・生成物 ItemIconTable）、safe_area_margins.gd（ホームとログインボーナス画面が共有）
+│   ├── data/                     # http/（ApiClient・ApiResult・DocumentUrl = 規約・お知らせの本文の URL の解決）, config/（ApiConfig）, storage/
+│   └── presentation/             # toast, loading, エラーダイアログ等の共通 UI。item_icon/（ItemIcon・生成物 ItemIconTable）、safe_area_margins.gd（ホームとログインボーナス画面が共有）、html_to_bbcode.gd（`HtmlToBbcode`。規約とお知らせの本文の HTML → BBCode。もとは agreement の presentation にあり、information と共有するため core へ移した）
 ├── master_data/                  # 読み取り専用の参照データ。コンテキストに属さない共有モジュール
 │   ├── domain/                   #   mst の読み取りモデル、Repository の契約、同期 UseCase（バージョン確認・更新判定）
 │   └── data/                     #   SQLite 接続、差分ダウンロード、ハッシュ管理、mst Repository の実装、version API 呼び出し
@@ -32,6 +32,7 @@ res://
 │   │   └── data/                 #   api/（呼び出しと応答の型）, local/（保存）, repositories/（契約の実装）
 │   ├── agreement/                # 規約の取得・同意・本文の閲覧、規約画面と閲覧画面
 │   ├── login/                    # POST /auth/login、ログインボーナス（カレンダー画面・状態取得・VIP の再受け取り）
+│   ├── information/              # お知らせ（login の一覧の取り込み・一覧の取り直し・本文の取得・端末の既読。S5-1 は domain・data まで。他コンテキストからは login が `ApplyLoginInformationUseCase`、player のホームが `HasUnreadInformationUseCase` を呼ぶ）
 │   ├── mailbox/                  # メールボックス（一覧・既読・受け取り・一括受け取り・ロック、メール画面。player の公開 UseCase と master_data の mst_item だけを使う）
 │   ├── player/                   # プレイヤーと所持データの読み取りモデル、ホーム画面（domain/services/ に表示専用の計算）
 │   └── （今後: gacha / unit / equipment …）
@@ -84,7 +85,7 @@ presentation ──▶ domain ◀── data（domain の契約を実装する�
 | --- | --- |
 | `core/domain/` | `Result`（成功/失敗の基底）、`AppError`（失敗の種別 `kind`・`error_code`・`message`・`retry_after`・メンテナンス情報）、`EventBus`、`JsonReader`（null と欠落を同一に扱う読み取り）、`Clock`（端末の現在時刻の契約。実装は `core/data/clock/SystemClock`）、`ServerDatetime`（サーバーの時刻文字列 `Y-m-d H:i:s`〔UTC〕を UNIX 秒に読む純粋関数。読めなければ -1）。API クライアントから見た契約（トークンの供給 `ApiAuthProvider`〔refresh の送信は `ApiClient` が持つ〕、`master_hash` の供給 `MasterHashProvider`）もここに置き、実装は contexts が持つ。`ItemIconResolver`（アイコンの絵のキーを決める純粋関数。絵が在るかは述語 `Callable` で受けるので `Texture2D` に依存せず、domain に置ける。D2）もここ。`EventBus` はオートロードで、`class_name` を付けない。依存チェック D2 は、`project.godot` の `[autoload]` に登録済みのオートロードだけ `core/domain` の Node 継承を許すので、登録しておく。`moon/`（背景の月の純関数 `MoonPhase`・`Hemisphere` と UseCase `GetBackgroundMoonUseCase`、表示値 `BackgroundMoonView`、デバッグ用の上書き `MoonOverride`）と `TimeZoneSource`（端末のタイムゾーンの契約。実装は `core/data/clock/SystemTimeZone`）もここ。UseCase は原則 `contexts/` に置くが、複数コンテキストが共有する表示専用のものは `core/domain/` に置いてよい |
 | `core/data/` | `http/ApiClient`（HTTP の窓口。分類・401 の自動 refresh・冪等キー・`X-Master-*`・`X-Platform` ヘッダー）、`http/ApiResult`（通信結果の値）、`http/HttpDate`（`Date` ヘッダーの解釈）、`clock/SystemClock`（端末時計。デバッグ用に `skew_seconds`）、`config/ApiConfig`（ベース URL・配信ホスト・Reverb の接続先と認証 URL。環境変数 `NEXUS_*` → `project.godot` の `[nexus]` → 既定値の順）、`storage/`（ファイル・設定の薄い入れ物） |
-| `core/presentation/` | `Toast`（オートロード）、ローディング、エラーダイアログなどの共通 UI。エラー種別ごとの表示文言の共通部分もここ。`item_icon/`（`ItemIcon` = アイコンの共通部品。`ItemIconTable` = 絵の `preload` 表で、`tools/icons/generate_icons.py` が作る生成物。置き場と手順は `docs/ASSETS.md`）、`NumberText`（桁区切り） |
+| `core/presentation/` | `HtmlToBbcode`（規約・お知らせの本文用。状態なしの純関数）、`Toast`（オートロード）、ローディング、エラーダイアログなどの共通 UI。エラー種別ごとの表示文言の共通部分もここ。`item_icon/`（`ItemIcon` = アイコンの共通部品。`ItemIconTable` = 絵の `preload` 表で、`tools/icons/generate_icons.py` が作る生成物。置き場と手順は `docs/ASSETS.md`）、`NumberText`（桁区切り） |
 
 ### contexts/{context}
 
@@ -270,7 +271,7 @@ func sign_in(_device_id: String) -> Result:
 | --- | --- | --- |
 | タイトル | `contexts/auth/presentation/title/title.tscn` | version 確認 → 認証 → login |
 | 規約 | `contexts/agreement/presentation/agreement/agreement.tscn` | 未同意の規約があるときだけ表示。同意を送る。「確認する」で下の閲覧画面を重ねて開く |
-| 規約の閲覧 | `contexts/agreement/presentation/terms_viewer/terms_viewer.tscn` | 規約画面の上に重ねる全画面。規約の URL から HTML を取得し（`FetchAgreementDocumentUseCase`）、`HtmlToBbcode` で BBCode にして `RichTextLabel` に描く。状態は読み込み中 / 表示 / エラー（再試行・ブラウザで開く）。遷移ではなく、閉じると規約画面に戻る |
+| 規約の閲覧 | `contexts/agreement/presentation/terms_viewer/terms_viewer.tscn` | 規約画面の上に重ねる全画面。規約の URL から HTML を取得し（`FetchAgreementDocumentUseCase`）、`HtmlToBbcode`（`core/presentation/`。お知らせと共有するため agreement の presentation から移した）で BBCode にして `RichTextLabel` に描く。状態は読み込み中 / 表示 / エラー（再試行・ブラウザで開く）。遷移ではなく、閉じると規約画面に戻る |
 | ログインボーナス | `contexts/login/presentation/login_bonus/login_bonus.tscn`（login 直後の入口）・`login_bonus_from_home.tscn`（ホームのボタンから。継承シーンで `entry` だけ変える） | カレンダー（通常の段・VIP の段）と今日の報酬を表示する。login 直後は通信しない。ホームから開くときは `POST /login_bonus/list` で状態を取り、VIP の再受け取りボタン（`POST /login_bonus/receive`）を持つ |
 | ホーム | `contexts/player/presentation/home/home.tscn` | メインメニュー |
 | メール | `contexts/mailbox/presentation/mailbox/mailbox.tscn` | ホームの「メール」ボタンから開く（`SceneRouter.goto_mailbox()`）。一覧・カテゴリのタブ・絞り込み・一括受け取り。詳細・受け取り結果・一括の確認は同じシーンの上に重ねる部品（別シーンへ遷移しない）。開くたびに `POST /mailbox/list` |

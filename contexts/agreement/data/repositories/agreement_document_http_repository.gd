@@ -40,13 +40,7 @@ func fetch_document(url: String) -> FetchAgreementDocumentResult:
 	return FetchAgreementDocumentResult.new(html)
 
 
-## 規約の URL を、取得できる絶対 URL にする。
-## 絶対 URL（http:// https://）はそのまま、"/" 始まりの相対パス（"//" 始まりは別ホストになるので除く）は
-## origin（例: http://localhost:8090）に付ける。それ以外（空・不正）は空文字（呼び出し側が失敗にする）。
+## 規約の URL を、取得できる絶対 URL にする。規則は core の DocumentUrl.resolve（お知らせと共通）に
+## 移した。既存の呼び出しとテストを変えないよう、この static は委譲だけで残している。
 static func resolve_url(url: String, origin: String) -> String:
-	var trimmed := url.strip_edges()
-	if trimmed.begins_with("http://") or trimmed.begins_with("https://"):
-		return trimmed
-	if trimmed.begins_with("/") and not trimmed.begins_with("//"):
-		return origin.rstrip("/") + trimmed
-	return ""
+	return DocumentUrl.resolve(url, origin)

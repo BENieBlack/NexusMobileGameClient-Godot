@@ -5,6 +5,7 @@ extends GdUnitTestSuite
 var _login: FakeLoginRepositories.FakeLogin
 var _bonuses: LocalLoginBonusRepository
 var _player: LocalPlayerRepository
+var _information: LocalInformationRepository
 var _use_case: LoginUseCase
 
 
@@ -12,7 +13,13 @@ func before_test() -> void:
 	_login = FakeLoginRepositories.FakeLogin.new()
 	_bonuses = LocalLoginBonusRepository.new()
 	_player = LocalPlayerRepository.new()
-	_use_case = LoginUseCase.new(_login, _bonuses, ApplyLoginDataUseCase.new(_player))
+	_information = LocalInformationRepository.new()
+	_use_case = LoginUseCase.new(
+		_login,
+		_bonuses,
+		ApplyLoginDataUseCase.new(_player),
+		ApplyLoginInformationUseCase.new(_information, FakeInformationRepositories.FakeRead.new())
+	)
 
 
 ## 前提: 成功の結果（プレイヤー・所持データ・ログインボーナス 1 件）。操作: handle("k")。
@@ -85,3 +92,34 @@ func test_success_replaces_calendars_and_failure_keeps_them() -> void:
 	_bonuses.replace_calendars(calendars)
 	_bonuses.clear()
 	assert_bool(_bonuses.calendars().has_any()).is_false()
+
+
+## 前提: お知らせの一覧つき（辞書のまま）の成功の結果。期待: information の公開 UseCase に渡り、メモリに置かれる。
+func test_success_passes_information_list() -> void:
+	var rows: Array[Dictionary] = [{"sys_information_id": 4, "title": "a"}]
+	_login.result = LoginDataResult.new(null, {"my_id": "a"}, {}, [], {}, 0, false, null, rows)
+	await _use_case.handle("k")
+	assert_int(_information.list().size()).is_equal(1)
+	assert_int(_information.list()[0].id).is_equal(4)
+
+
+## 前提: 一覧の無い成功の結果（旧サーバー・読み取り失敗）。期待: 前回の一覧を残さず空に置き換える。
+func test_success_without_information_list_clears_memory() -> void:
+	var old: Array[InformationItem] = [InformationItem.new(1)]
+	_information.replace(old)
+	_login.result = LoginDataResult.new(null, {"my_id": "a"})
+	await _use_case.handle("k")
+	assert_array(_information.list()).is_empty()
+
+
+## 前提: 失敗の結果（一覧つき）。期待: information を触らない（古い一覧を中途半端に書き換えない）。
+func test_failure_does_not_touch_information() -> void:
+	var old: Array[InformationItem] = [InformationItem.new(1)]
+	_information.replace(old)
+	var rows: Array[Dictionary] = [{"sys_information_id": 9}]
+	_login.result = LoginDataResult.new(
+		AppError.new(AppError.Kind.NETWORK), {}, {}, [], {}, 0, false, null, rows
+	)
+	await _use_case.handle("k")
+	assert_int(_information.list().size()).is_equal(1)
+	assert_int(_information.list()[0].id).is_equal(1)

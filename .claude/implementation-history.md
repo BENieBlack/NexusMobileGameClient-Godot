@@ -140,3 +140,12 @@
 - `AppContext.mail_content_view_builder()` を追加（一覧・詳細の添付の名前の引き）
 - e2e: `--e2e-open-mailbox[=button|direct]`・`--e2e-mailbox-filter|open|receive|lock|receive-all|wait|stale|back`・`--e2e-mailbox-fail=<種別>@<対象>`・`--e2e-fail-skip`。解釈は `debug/e2e_mailbox_plan.gd`、操作の流れは `debug/e2e_mailbox_driver.gd`。`e2e_driver.gd` は呼び出し口の追加で 1000 行を超えたため、先頭の gdlint の指定で上限を外した（分割は別途）
 
+
+## information S5-1: core への移動・domain・data・login の取り込み（2026-12）
+
+設計: `docs/design/information/client_design.md`（2〜6 節・8 節の S5-1）。画面・ホームの接続・e2e ドライバー・動画は S5-2。
+
+- 規約の部品を core へ移した（N4）: `HtmlToBbcode` を `contexts/agreement/presentation/terms_viewer/` から `core/presentation/html_to_bbcode.gd` へ（`class_name` は変えず、`.uid` も `git mv` で一緒に移動。テストは `tests/unit/core/presentation/` へ）。URL の解決を `core/data/http/document_url.gd`（`DocumentUrl.resolve`）に切り出し、`AgreementDocumentHttpRepository.resolve_url` は委譲する薄い static として残した。information の presentation・data から他コンテキストの内部を参照しないため
+- `contexts/information/{domain,data}/`: `InformationItem`（`from_dict`・`parse_list`。読めない行は捨て、重複 ID は最初の 1 件。未知の category はそのまま）、`InformationEntry`、Repository の契約 4 つ（一覧 API・本文・メモリの一覧・端末の既読）、UseCase 6 つ（`ApplyLoginInformationUseCase`・`FetchInformationListUseCase`・`GetInformationListUseCase`・`HasUnreadInformationUseCase`・`FetchInformationBodyUseCase`・`MarkInformationReadUseCase`）。一覧の取り直しは冪等キーなし
+- 端末の既読 `LocalInformationReadRepository`: `information_read.json`（`{"version":1,"read_ids":[...]}`）。起動時に読み、変更時だけ `.tmp` 経由で確定。壊れたファイルは空として扱い警告（ファイルは消さない）。整理は一覧が 1 件以上のときだけ。セッション切れでも消さない
+- login の応答に `information_list` を足した（`LoginResponse`・`LoginDataResult`・`LoginUseCase`・`AppContext`）。辞書のまま `ApplyLoginInformationUseCase` に渡す（`ApplyLoginDataUseCase` の前例）。login が失敗したときは触らない。`AppContext._on_session_expired` はメモリの一覧だけ空にする

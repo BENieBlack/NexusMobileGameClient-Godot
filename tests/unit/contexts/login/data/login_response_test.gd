@@ -158,3 +158,36 @@ func test_calendar_keys_are_imported_and_existing_fields_unchanged() -> void:
 	assert_object(result.login_bonus_calendars.vip).is_null()
 	assert_str(str(result.sys_player["my_id"])).is_equal("abc")
 	assert_int(result.login_bonuses.size()).is_equal(1)
+
+
+## 前提: information_list が有る（辞書 2 件）。期待: 辞書のまま LoginDataResult に載る。
+func test_information_list_is_passed_as_dictionaries() -> void:
+	var body := _full_body()
+	body["information_list"] = [{"sys_information_id": 1, "title": "a"}, {"sys_information_id": 2}]
+	var result := LoginResponse.from_dict(body).to_domain()
+	assert_int(result.information_list.size()).is_equal(2)
+	assert_int(int(result.information_list[0]["sys_information_id"])).is_equal(1)
+
+
+## 前提: information_list が無い・null・配列でない。期待: 空（既存の項目は同じように読める）。
+func test_information_list_missing_null_or_wrong_type_is_empty() -> void:
+	var missing := _full_body()
+	var with_null := _full_body()
+	with_null["information_list"] = null
+	var wrong := _full_body()
+	wrong["information_list"] = "x"
+	for body: Dictionary in [missing, with_null, wrong]:
+		var result := LoginResponse.from_dict(body).to_domain()
+		assert_array(result.information_list).is_empty()
+		assert_str(str(result.sys_player["my_id"])).is_equal("abc")
+		assert_int(result.trx_lists["trx_item_list"].size()).is_equal(2)
+		assert_int(result.login_bonuses.size()).is_equal(1)
+
+
+## 前提: 辞書でない要素が混ざる。期待: 辞書の要素だけ残る（読めない行の扱いは information 側）。
+func test_information_list_drops_non_dictionary_elements() -> void:
+	var body := _full_body()
+	body["information_list"] = [1, {"sys_information_id": 3}, "x", null]
+	var result := LoginResponse.from_dict(body).to_domain()
+	assert_int(result.information_list.size()).is_equal(1)
+	assert_int(int(result.information_list[0]["sys_information_id"])).is_equal(3)

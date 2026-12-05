@@ -19,7 +19,8 @@
 ##   3. API Repository・メモリの Repository・UseCase を作る
 ##   4. ApiClient のシグナルを EventBus へ中継し、EventBus の受け手を登録する（下記）
 ## 受け手（architecture.md 5 節 8）:
-##   - EventBus.session_expired        → auth（トークン）・player（所持データ）・login（ログインボーナス）を空にする。
+##   - EventBus.session_expired        → auth（トークン）・player（所持データ）・login（ログインボーナス）・
+##                                        information（メモリの一覧）を空にする。端末の既読（ファイル）は消さない。
 ##                                        master_data は受けない（マスターは端末のもので、アカウントに依存しない）
 ##   - EventBus.master_update_required → master_data が CheckMasterDataUseCase を裏で呼ぶ（待たない。
 ##                                        実行中の重複は UseCase が 1 本にまとめる）
@@ -81,6 +82,16 @@ var _open_mail_use_case: OpenMailUseCase
 var _receive_mail_use_case: ReceiveMailUseCase
 var _receive_all_mail_use_case: ReceiveAllMailUseCase
 var _lock_mail_use_case: LockMailUseCase
+
+# --- information ---
+var _information_repository: InformationRepository
+var _information_read_repository: InformationReadRepository
+var _apply_login_information_use_case: ApplyLoginInformationUseCase
+var _fetch_information_list_use_case: FetchInformationListUseCase
+var _get_information_list_use_case: GetInformationListUseCase
+var _has_unread_information_use_case: HasUnreadInformationUseCase
+var _fetch_information_body_use_case: FetchInformationBodyUseCase
+var _mark_information_read_use_case: MarkInformationReadUseCase
 
 # --- agreement ---
 var _fetch_pending_agreements_use_case: FetchPendingAgreementsUseCase
@@ -220,6 +231,36 @@ func mail_content_view_builder() -> MailContentViewBuilder:
 	return _mail_content_view_builder
 
 
+## login の応答の information_list をメモリに置く（login の UseCase が呼ぶ。辞書のまま渡す）。
+func apply_login_information_use_case() -> ApplyLoginInformationUseCase:
+	return _apply_login_information_use_case
+
+
+## POST /information/list で一覧を取り直す（冪等キーなし）。
+func fetch_information_list_use_case() -> FetchInformationListUseCase:
+	return _fetch_information_list_use_case
+
+
+## メモリの一覧と端末の既読から、画面が使う一覧（未読つき）を作る。
+func get_information_list_use_case() -> GetInformationListUseCase:
+	return _get_information_list_use_case
+
+
+## 未読のお知らせがあるか（ホームのバッジ。通信しない）。
+func has_unread_information_use_case() -> HasUnreadInformationUseCase:
+	return _has_unread_information_use_case
+
+
+## お知らせの本文（HTML）の取得。
+func fetch_information_body_use_case() -> FetchInformationBodyUseCase:
+	return _fetch_information_body_use_case
+
+
+## お知らせを既読にする（端末のファイルに保存）。
+func mark_information_read_use_case() -> MarkInformationReadUseCase:
+	return _mark_information_read_use_case
+
+
 func fetch_pending_agreements_use_case() -> FetchPendingAgreementsUseCase:
 	return _fetch_pending_agreements_use_case
 
@@ -351,12 +392,34 @@ func _build() -> void:
 	)
 	_get_stamina_display_use_case = GetStaminaDisplayUseCase.new(_player_repository, _clock)
 	_apply_updated_resources_use_case = ApplyUpdatedResourcesUseCase.new(_player_repository)
+	# information（login が公開 UseCase を呼ぶので、login より前に作る。端末の既読は起動時にファイルから読む）
+	_information_repository = LocalInformationRepository.new()
+	_information_read_repository = LocalInformationReadRepository.new(root)
+	_apply_login_information_use_case = ApplyLoginInformationUseCase.new(
+		_information_repository, _information_read_repository
+	)
+	_fetch_information_list_use_case = FetchInformationListUseCase.new(
+		InformationListApiRepository.new(_api_client),
+		_information_repository,
+		_information_read_repository
+	)
+	_get_information_list_use_case = GetInformationListUseCase.new(
+		_information_repository, _information_read_repository
+	)
+	_has_unread_information_use_case = HasUnreadInformationUseCase.new(
+		_information_repository, _information_read_repository
+	)
+	_fetch_information_body_use_case = FetchInformationBodyUseCase.new(
+		InformationBodyHttpRepository.new(_api_client)
+	)
+	_mark_information_read_use_case = MarkInformationReadUseCase.new(_information_read_repository)
 	# login
 	_login_bonus_repository = LocalLoginBonusRepository.new()
 	_login_use_case = LoginUseCase.new(
 		LoginApiRepository.new(_api_client, _clock),
 		_login_bonus_repository,
-		_apply_login_data_use_case
+		_apply_login_data_use_case,
+		_apply_login_information_use_case
 	)
 	_get_login_bonuses_use_case = GetLoginBonusesUseCase.new(_login_bonus_repository)
 	_get_login_bonus_displays_use_case = GetLoginBonusDisplaysUseCase.new(
@@ -412,12 +475,14 @@ func _register_event_bus() -> void:
 	EventBus.master_update_required.connect(_on_master_update_required)
 
 
-## セッションが無効になった。トークン・所持データ・ログインボーナスを空にする。
+## セッションが無効になった。トークン・所持データ・ログインボーナス・お知らせの一覧（メモリ）を空にする。
+## 端末の既読（ファイル）は消さない（お知らせは全員共通で、既読は端末の持ち物）。
 ## master_hash と deploy_id（master_data の持ち物）は消さない。
 func _on_session_expired() -> void:
 	_clear_auth_session_use_case.handle()
 	_player_repository.clear()
 	_login_bonus_repository.clear()
+	_information_repository.clear()
 
 
 ## サーバーのマスターが更新された。master_data の同期を裏で 1 本だけ走らせる（待たない）。
