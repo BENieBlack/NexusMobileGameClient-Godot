@@ -4,7 +4,7 @@
 ## 分担: エラーの文は ErrorMessages.text に任せる（お知らせ固有のエラーコードは無い。4-2）。
 ## 注意:
 ##   - カテゴリのラベルはクライアントが固定で持つ（応答にはコードだけでラベルは載らない。IN-P7）。
-##     コードの値はサーバーの定義（api.md 3 節）の important・event・gacha・maintenance・bug。
+##     コードの値はサーバーの定義（api.md 3 節）の important・event・maintenance・bug（gacha は廃止。人の指示）。
 ##   - パネルの色・角丸は、メールの MailboxText と同じ値を持ち直している（他コンテキストの presentation は
 ##     参照できない。P2・IN-P11）。見た目を変えるときは両方を直す。
 class_name InformationText
@@ -25,9 +25,9 @@ const CONTENT_UNREADABLE := "お知らせの内容を表示できませんでし
 const DEFAULT_TAB := "important"
 const UNREAD_MARK := "●"
 
-## タブに出す順（サーバーの 5 カテゴリ。1-5）。未知のカテゴリのお知らせはどのタブにも出ない
-const TAB_CODES: Array[String] = ["important", "event", "gacha", "maintenance", "bug"]
-## 未知・空のカテゴリのラベル（サーバーは 5 つ以外を返さないので保険）
+## タブに出す順（サーバーの 4 カテゴリ。1-5）。未知のカテゴリ（廃止した gacha を含む）のお知らせはどのタブにも出ない
+const TAB_CODES: Array[String] = ["important", "event", "maintenance", "bug"]
+## 未知・空のカテゴリのラベル（サーバーは 4 つ以外を返さないので保険。廃止した gacha もここ）
 const UNKNOWN_CATEGORY_LABEL := "お知らせ"
 ## 未知・空のカテゴリの帯の色（灰）
 const UNKNOWN_CATEGORY_COLOR := Color("#6C757D")
@@ -41,14 +41,12 @@ const PANEL_SELECTED_BG := Color(0.2, 0.4, 0.7, 0.95)
 const _CATEGORY_LABELS := {
 	"important": "重要",
 	"event": "イベント",
-	"gacha": "ガチャ",
 	"maintenance": "メンテナンス",
 	"bug": "不具合",
 }
 const _CATEGORY_COLORS := {
 	"important": Color("#E5484D"),
 	"event": Color("#3E8EF7"),
-	"gacha": Color("#A855F7"),
 	"maintenance": Color("#F59E0B"),
 	"bug": Color("#14B8A6"),
 }

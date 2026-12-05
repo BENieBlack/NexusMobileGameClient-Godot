@@ -12,7 +12,7 @@
 ##   --e2e-information-reset-read        端末の既読を空にする（ドライバーの起動時。login の前）。画面を開かなくても使える
 ##   --e2e-information-mark-all-read     ホームのシーンがツリーに入った時点（_ready の前）に、メモリの一覧の全件を既読にする。
 ##                                       画面を開かなくても使える
-##   --e2e-information-tab=<コード>      タブを押す（important・event・gacha・maintenance・bug。
+##   --e2e-information-tab=<コード>      タブを押す（important・event・maintenance・bug。
 ##                                       「すべて」は無い。省略時は重要が開く）
 ##   --e2e-information-open=<指定>[,<指定>...]  その行を押して本文を開き、dwell 待ってから「戻る」。カンマ区切りは順に
 ##   --e2e-information-retry             取り直しの帯（または中央）、本文の失敗の「再試行」を 1 回押す（出ていなければ何もしない）

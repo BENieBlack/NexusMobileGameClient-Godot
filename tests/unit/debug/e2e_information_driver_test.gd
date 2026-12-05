@@ -64,7 +64,7 @@ func _items() -> Array[InformationItem]:
 	items.append(FakeInformationRepositories.item(1, "important"))
 	items.append(FakeInformationRepositories.item(2, "event"))
 	items.append(FakeInformationRepositories.item(3, "event"))
-	items.append(FakeInformationRepositories.item(4, "gacha"))
+	items.append(FakeInformationRepositories.item(4, "maintenance"))
 	return items
 
 
@@ -99,7 +99,7 @@ func test_tab_step_finishes_only_after_the_tab_changed() -> void:
 ## 前提: 静止画の判定（shot_info）。期待: クリックの送信中と、操作の直後（SHOT_SETTLE 未満）は撮らない。
 func test_shot_info_waits_for_the_click_to_settle() -> void:
 	var screen := await _show(_items())
-	var driver := _driver({"e2e-open-information": true, "e2e-information-tab": "gacha"})
+	var driver := _driver({"e2e-open-information": true, "e2e-information-tab": "maintenance"})
 	# 取り直しが済んだ直後の最初のフレーム（_since が小さい）では撮らない
 	driver.drive(screen, 0.1)
 	assert_array(driver.shot_info(screen)).is_empty()
@@ -115,8 +115,8 @@ func test_shot_info_waits_for_the_click_to_settle() -> void:
 func test_real_mouse_click_switches_tab() -> void:
 	var screen := await _show(_items())
 	var tabs := screen.get_node("Margin/Root/CategoryScroll/CategoryTabs")
-	var button := tabs.get_child(InformationText.TAB_CODES.find("gacha")) as Button
+	var button := tabs.get_child(InformationText.TAB_CODES.find("maintenance")) as Button
 	await _click(button.get_global_rect().get_center())
 	await get_tree().process_frame
-	assert_str(screen.current_category()).is_equal("gacha")
+	assert_str(screen.current_category()).is_equal("maintenance")
 	assert_array(screen.displayed_titles()).is_equal(["t4"])

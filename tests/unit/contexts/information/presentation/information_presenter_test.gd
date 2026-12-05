@@ -222,7 +222,7 @@ func test_response_after_screen_freed_is_safe() -> void:
 
 
 ## 前提: important 2・event 2・未知のカテゴリ 1（サーバーの順 1〜5）。期待: 開くと既定の「重要」が選ばれて 2 行、
-## event のタブは 2 行（順を保つ）。未知のカテゴリはどのタブにも出ない（「すべて」が無い）。タブは 5 つ。
+## event のタブは 2 行（順を保つ）。未知のカテゴリはどのタブにも出ない（「すべて」が無い）。タブは 4 つ。
 ## タブを押しても取り直さない（count 1）。
 func test_tab_filters_without_fetching_and_keeps_order() -> void:
 	var items: Array[InformationItem] = [
@@ -234,7 +234,7 @@ func test_tab_filters_without_fetching_and_keeps_order() -> void:
 	]
 	_list_api.result = FetchInformationListResult.new(null, items)
 	var screen := await _show(items)
-	assert_int(_node(screen, TABS).get_child_count()).is_equal(5)
+	assert_int(_node(screen, TABS).get_child_count()).is_equal(4)
 	assert_str(screen.current_category()).is_equal("important")
 	assert_array(_rows(screen).map(_title_of)).is_equal(["t1", "t5"])
 	_tab(screen, "event").pressed.emit()
@@ -248,13 +248,13 @@ func test_tab_filters_without_fetching_and_keeps_order() -> void:
 	assert_int(_list_api.count).is_equal(1)
 
 
-## 前提: gacha のお知らせが 0 件。期待: そのタブを選ぶと「このカテゴリのお知らせはありません」
+## 前提: maintenance のお知らせが 0 件。期待: そのタブを選ぶと「このカテゴリのお知らせはありません」
 ## （一覧全体は 0 件ではないので「お知らせはありません」ではない）。重要のタブに戻ると一覧。
 func test_empty_category_message() -> void:
 	var items := _items([1, 2])
 	_list_api.result = FetchInformationListResult.new(null, items)
 	var screen := await _show(items)
-	_tab(screen, "gacha").pressed.emit()
+	_tab(screen, "maintenance").pressed.emit()
 	assert_bool((_node(screen, EMPTY_BOX) as Control).visible).is_true()
 	assert_str((_node(screen, EMPTY_LABEL) as Label).text).is_equal("このカテゴリのお知らせはありません")
 	_tab(screen, "important").pressed.emit()
@@ -263,7 +263,7 @@ func test_empty_category_message() -> void:
 
 
 ## 前提: important の 1 件だけ既読、event は未読。期待: 未読のあるタブ（event）に「●」、
-## important（既読のみ）・gacha（0 件）には付かない。
+## important（既読のみ）・maintenance（0 件）には付かない。
 func test_tabs_show_unread_mark() -> void:
 	var items: Array[InformationItem] = [_item(1, "important"), _item(2, "event")]
 	_read.ids[1] = true
@@ -271,7 +271,29 @@ func test_tabs_show_unread_mark() -> void:
 	var screen := await _show(items)
 	assert_str(_tab(screen, "event").text).is_equal("イベント ●")
 	assert_str(_tab(screen, "important").text).is_equal("重要")
-	assert_str(_tab(screen, "gacha").text).is_equal("ガチャ")
+	assert_str(_tab(screen, "maintenance").text).is_equal("メンテナンス")
+
+
+## 前提: 廃止した gacha と未知のカテゴリの行が応答に来る（サーバーは返さないが、来ても）。期待: どのタブにも
+## 出ない（落とす）。どのタブの「●」にも効かず、タブは 4 つのまま。ホームのバッジは一覧全体を見る
+## （HasUnreadInformationUseCase。ここでは一覧そのものを確かめる）。
+func test_retired_gacha_and_unknown_rows_appear_in_no_tab() -> void:
+	var items: Array[InformationItem] = [
+		_item(1, "important"), _item(2, "gacha"), _item(3, "zzz"), _item(4, "")
+	]
+	_list_api.result = FetchInformationListResult.new(null, items)
+	var screen := await _show(items)
+	assert_int(_node(screen, TABS).get_child_count()).is_equal(4)
+	for code in InformationText.TAB_CODES:
+		_tab(screen, code).pressed.emit()
+		var titles := _rows(screen).map(_title_of)
+		assert_array(titles).not_contains(["t2"])
+		assert_array(titles).not_contains(["t3"])
+		assert_array(titles).not_contains(["t4"])
+	# 重要のタブだけが未読の「●」を持つ（gacha・未知の行はどのタブの「●」にも数えない）
+	assert_str(_tab(screen, "important").text).is_equal("重要 ●")
+	for code in ["event", "maintenance", "bug"]:
+		assert_str(_tab(screen, code).text).is_equal(InformationText.tab_label(code))
 
 
 # --- 本文・既読 ---

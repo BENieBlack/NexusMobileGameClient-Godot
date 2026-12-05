@@ -2,38 +2,37 @@
 extends GdUnitTestSuite
 
 
-## 前提: サーバーの 5 カテゴリのコード。期待: 固定のラベル（重要・イベント・ガチャ・メンテナンス・不具合）。
+## 前提: サーバーの 4 カテゴリのコード。期待: 固定のラベル（重要・イベント・メンテナンス・不具合）。
 func test_category_labels() -> void:
 	assert_str(InformationText.category_label("important")).is_equal("重要")
 	assert_str(InformationText.category_label("event")).is_equal("イベント")
-	assert_str(InformationText.category_label("gacha")).is_equal("ガチャ")
 	assert_str(InformationText.category_label("maintenance")).is_equal("メンテナンス")
 	assert_str(InformationText.category_label("bug")).is_equal("不具合")
 
 
-## 前提: 未知・空のカテゴリ。期待: ラベルは「お知らせ」、色は灰（落ちない）。
+## 前提: 廃止した gacha・未知・空のカテゴリ。期待: ラベルは「お知らせ」、色は灰（落ちない）。
 func test_unknown_category_falls_back() -> void:
 	assert_str(InformationText.category_label("")).is_equal("お知らせ")
 	assert_str(InformationText.category_label("zzz")).is_equal("お知らせ")
+	# 廃止した gacha は未知と同じ（ラベル・色の定義は無い）
+	assert_str(InformationText.category_label("gacha")).is_equal("お知らせ")
+	assert_object(InformationText.category_color("gacha")).is_equal(Color("#6C757D"))
 	assert_object(InformationText.category_color("zzz")).is_equal(Color("#6C757D"))
 	assert_object(InformationText.category_color("")).is_equal(Color("#6C757D"))
 
 
-## 前提: 5 カテゴリ。期待: 設計 1-3 の固定色（重要 #E5484D・イベント #3E8EF7・ガチャ #A855F7・
+## 前提: 4 カテゴリ。期待: 設計 1-3 の固定色（重要 #E5484D・イベント #3E8EF7・
 ## メンテナンス #F59E0B・不具合 #14B8A6）。
 func test_category_colors() -> void:
 	assert_object(InformationText.category_color("important")).is_equal(Color("#E5484D"))
 	assert_object(InformationText.category_color("event")).is_equal(Color("#3E8EF7"))
-	assert_object(InformationText.category_color("gacha")).is_equal(Color("#A855F7"))
 	assert_object(InformationText.category_color("maintenance")).is_equal(Color("#F59E0B"))
 	assert_object(InformationText.category_color("bug")).is_equal(Color("#14B8A6"))
 
 
-## 前提: タブの並び。期待: 5 カテゴリの順（「すべて」のタブは無い）。既定のタブは先頭の「重要」。
+## 前提: タブの並び。期待: 4 カテゴリの順（「すべて」のタブは無い）。既定のタブは先頭の「重要」。
 func test_tab_codes_and_labels() -> void:
-	assert_array(InformationText.TAB_CODES).is_equal(
-		["important", "event", "gacha", "maintenance", "bug"]
-	)
+	assert_array(InformationText.TAB_CODES).is_equal(["important", "event", "maintenance", "bug"])
 	assert_str(InformationText.DEFAULT_TAB).is_equal("important")
 	assert_str(InformationText.tab_label("important")).is_equal("重要")
 	assert_str(InformationText.tab_label("event")).is_equal("イベント")
