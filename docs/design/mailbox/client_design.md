@@ -68,10 +68,10 @@ Mailbox (Control, mailbox_presenter.gd)
 │     │  ├─ UnreadOnlyButton (Button, toggle)  「未読のみ」
 │     │  └─ LockedOnlyButton (Button, toggle)  「ロック中のみ」
 │     ├─ ListArea (Control, 縦に伸びる)
-│     │  ├─ ListScroll (ScrollContainer) └ RowList (VBoxContainer, 間隔 12) … mail_row.tscn（最小高さ 216）の並び
+│     │  ├─ ListScroll (ScrollContainer) └ RowList (VBoxContainer, 間隔 12) … mail_row.tscn（最小高さ 176。見た目の調整後）の並び
 │     │  ├─ StatusBox (VBoxContainer, 中央寄せ) └ StatusLabel / RetryButton  … 読み込み中・一覧の取得失敗（1-4）
 │     │  └─ EmptyBox (VBoxContainer, 中央寄せ) └ EmptyLabel / ClearFilterButton … 空（1-4）
-│     └─ BottomBar (Control, 最小高さ 136) └ ReceiveAllButton 「一括受け取り」
+│     └─ BottomBar (Control, 最小高さ 88) └ ReceiveAllButton 「一括受け取り」
 ├─ Overlay (Control, 全画面, 通常は非表示)       … 重ねる部品の置き場
 │  ├─ Dim (ColorRect 黒 0.6, 全画面)             … 暗幕（タップで閉じる。通信中は閉じない）
 │  └─ Center (CenterContainer, 全画面, mouse_filter = IGNORE)
@@ -114,11 +114,12 @@ Mailbox (Control, mailbox_presenter.gd)
    │ │ │ [絵]無償ダイヤ ×100     期限 01/03 18:30│ │
    │ └─┴──────────────────────────────────┘ │
    │  …（縦にスクロール。残りの高さ全部が一覧）  │
-   │ [            一括受け取り            ]    │ 高 136
+   │     [      一括受け取り      ]        │ 高 88・幅 70% で中央
    │ (安全領域の下 + 余白 48)                  │
 1920└──────────────────────────────────────────┘
 ```
 
+（見た目の調整後は、ヘッダー 96・タブ 84・絞り込み 72・下部 88・行 176 で、7 通が画面に収まる。下の見積りは当初のもの）
 縦の見積り（仮置き。S5 で実画面で直す）: 余白 48×2 ＋ 安全領域（iPhone X の目安で上 約 127・下 約 98。login-bonus-calendar の見積りと同じ。実機の値は `get_display_safe_area` で S5 に確かめる）＋ ヘッダー 112 ＋ タブ 96 ＋ 絞り込み 88 ＋ 下部 136 ＋ 間隔 12×4 ＝ 約 750 を引いた**残り約 1170 が一覧**（行 200＋間隔 12 で 5 通強）。デスクトップは安全領域 0 でもっと余る。
 
 | 要素 | 見た目・動作（仮置き） |
@@ -130,7 +131,7 @@ Mailbox (Control, mailbox_presenter.gd)
 | 優先度 | `OptionButton`（幅 約 330）。選択肢は「優先度：すべて」「緊急」「重要」「通常」。変えるたびに一覧を取り直す |
 | 未読のみ・ロック中のみ | トグルボタン（幅 約 320 ずつ）。オンで背景を強調。変えるたびに一覧を取り直す。2 つは独立して組み合わせられる |
 | 一覧 | サーバーが返した順のまま並べる（優先度 → 作成日時の新しい順。クライアントは並べ替えない）。行の間隔 12。ページングなし・全件 |
-| 一括受け取り | 下部に幅いっぱいのボタン（高さ 136。親指で押せる）。**通信中は無効**。押すと確認（1-3 の「一括受け取りの確認」）。**空の一覧でも押せる**（0 件ならサーバーが MAILBOX_NOT_FOUND を返し「受け取るものがありません」を出す。F12・overview 5 節） |
+| 一括受け取り | 下部に、幅 70% で中央のボタン（高さ 88・文字 34。見た目の調整で、幅いっぱい・高さ 136 から小さくした）。**通信中は無効**。押すと確認（1-3 の「一括受け取りの確認」）。**空の一覧でも押せる**（0 件ならサーバーが MAILBOX_NOT_FOUND を返し「受け取るものがありません」を出す。F12・overview 5 節） |
 
 #### 一覧の 1 行（`MailRow`）
 

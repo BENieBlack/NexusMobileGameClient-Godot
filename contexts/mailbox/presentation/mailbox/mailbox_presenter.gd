@@ -263,9 +263,9 @@ func _build_tabs() -> void:
 		var button := Button.new()
 		button.toggle_mode = true
 		button.button_group = group
-		button.custom_minimum_size = Vector2(TAB_MIN_WIDTH, 80)
+		button.custom_minimum_size = Vector2(TAB_MIN_WIDTH, 68)
 		button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		button.add_theme_font_size_override("font_size", 32)
+		button.add_theme_font_size_override("font_size", 28)
 		button.text = (
 			MailboxText.TAB_ALL if category == "" else MailboxText.category_label(category)
 		)

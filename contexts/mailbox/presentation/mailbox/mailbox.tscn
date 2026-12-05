@@ -67,7 +67,7 @@ layout_mode = 2
 theme_override_constants/separation = 12
 
 [node name="Header" type="PanelContainer" parent="Margin/Root"]
-custom_minimum_size = Vector2(0, 112)
+custom_minimum_size = Vector2(0, 96)
 layout_mode = 2
 theme_override_styles/panel = SubResource("StyleBoxFlat_header")
 
@@ -76,10 +76,10 @@ layout_mode = 2
 theme_override_constants/separation = 12
 
 [node name="BackButton" type="Button" parent="Margin/Root/Header/HeaderRow"]
-custom_minimum_size = Vector2(200, 80)
+custom_minimum_size = Vector2(160, 68)
 layout_mode = 2
 size_flags_vertical = 4
-theme_override_font_sizes/font_size = 40
+theme_override_font_sizes/font_size = 34
 text = "戻る"
 
 [node name="TitleLabel" type="Label" parent="Margin/Root/Header/HeaderRow"]
@@ -87,20 +87,20 @@ layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 4
 mouse_filter = 2
-theme_override_font_sizes/font_size = 56
+theme_override_font_sizes/font_size = 46
 text = "メール"
 horizontal_alignment = 1
 
 [node name="UnreadLabel" type="Label" parent="Margin/Root/Header/HeaderRow"]
-custom_minimum_size = Vector2(200, 0)
+custom_minimum_size = Vector2(160, 0)
 layout_mode = 2
 size_flags_vertical = 4
 mouse_filter = 2
-theme_override_font_sizes/font_size = 40
+theme_override_font_sizes/font_size = 32
 horizontal_alignment = 2
 
 [node name="CategoryScroll" type="ScrollContainer" parent="Margin/Root"]
-custom_minimum_size = Vector2(0, 96)
+custom_minimum_size = Vector2(0, 84)
 layout_mode = 2
 vertical_scroll_mode = 0
 
@@ -110,27 +110,27 @@ size_flags_vertical = 3
 theme_override_constants/separation = 12
 
 [node name="FilterRow" type="HBoxContainer" parent="Margin/Root"]
-custom_minimum_size = Vector2(0, 88)
+custom_minimum_size = Vector2(0, 72)
 layout_mode = 2
 theme_override_constants/separation = 12
 
 [node name="PriorityButton" type="OptionButton" parent="Margin/Root/FilterRow"]
 custom_minimum_size = Vector2(330, 0)
 layout_mode = 2
-theme_override_font_sizes/font_size = 32
+theme_override_font_sizes/font_size = 28
 fit_to_longest_item = false
 
 [node name="UnreadOnlyButton" type="Button" parent="Margin/Root/FilterRow"]
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_font_sizes/font_size = 32
+theme_override_font_sizes/font_size = 28
 toggle_mode = true
 text = "未読のみ"
 
 [node name="LockedOnlyButton" type="Button" parent="Margin/Root/FilterRow"]
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_font_sizes/font_size = 32
+theme_override_font_sizes/font_size = 28
 toggle_mode = true
 text = "ロック中のみ"
 
@@ -207,17 +207,18 @@ theme_override_font_sizes/font_size = 36
 text = "絞り込みを解除"
 
 [node name="BottomBar" type="Control" parent="Margin/Root"]
-custom_minimum_size = Vector2(0, 136)
+custom_minimum_size = Vector2(0, 88)
 layout_mode = 2
 
 [node name="ReceiveAllButton" type="Button" parent="Margin/Root/BottomBar"]
 layout_mode = 1
 anchors_preset = 15
-anchor_right = 1.0
+anchor_left = 0.15
+anchor_right = 0.85
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-theme_override_font_sizes/font_size = 48
+theme_override_font_sizes/font_size = 34
 text = "一括受け取り"
 
 [node name="Overlay" type="Control" parent="."]
