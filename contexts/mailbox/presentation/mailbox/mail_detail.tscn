@@ -1,0 +1,114 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="Script" path="res://contexts/mailbox/presentation/mailbox/mail_detail.gd" id="1_detail"]
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_panel"]
+bg_color = Color(0.9, 0.65, 0.1, 0.92)
+corner_radius_top_left = 32
+corner_radius_top_right = 32
+corner_radius_bottom_right = 32
+corner_radius_bottom_left = 32
+border_width_left = 4
+border_width_top = 4
+border_width_right = 4
+border_width_bottom = 4
+border_color = Color(1, 0.85, 0.3, 1)
+shadow_color = Color(0.4, 0.2, 0, 0.5)
+shadow_size = 12
+shadow_offset = Vector2(0, 6)
+content_margin_left = 28.0
+content_margin_top = 28.0
+content_margin_right = 28.0
+content_margin_bottom = 28.0
+
+[sub_resource type="Theme" id="Theme_gold"]
+Label/colors/font_color = Color(1, 0.95, 0.7, 1)
+Label/colors/font_outline_color = Color(0.3, 0.1, 0, 1)
+Label/constants/outline_size = 2
+
+[node name="MailDetail" type="PanelContainer"]
+custom_minimum_size = Vector2(936, 0)
+theme = SubResource("Theme_gold")
+theme_override_styles/panel = SubResource("StyleBoxFlat_panel")
+script = ExtResource("1_detail")
+
+[node name="VBox" type="VBoxContainer" parent="."]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="TitleLabel" type="Label" parent="VBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 44
+autowrap_mode = 3
+
+[node name="MetaLabel" type="Label" parent="VBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 30
+autowrap_mode = 3
+
+[node name="ExpireLabel" type="Label" parent="VBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 30
+
+[node name="Sep1" type="HSeparator" parent="VBox"]
+layout_mode = 2
+
+[node name="BodyScroll" type="ScrollContainer" parent="VBox"]
+layout_mode = 2
+horizontal_scroll_mode = 0
+
+[node name="BodyLabel" type="Label" parent="VBox/BodyScroll"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 34
+autowrap_mode = 3
+
+[node name="Sep2" type="HSeparator" parent="VBox"]
+layout_mode = 2
+
+[node name="AttachHeader" type="Label" parent="VBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 36
+text = "添付"
+
+[node name="AttachList" type="VBoxContainer" parent="VBox"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="NoticeLabel" type="Label" parent="VBox"]
+visible = false
+layout_mode = 2
+theme_override_font_sizes/font_size = 30
+horizontal_alignment = 1
+autowrap_mode = 3
+
+[node name="RetryButton" type="Button" parent="VBox"]
+visible = false
+custom_minimum_size = Vector2(0, 80)
+layout_mode = 2
+theme_override_font_sizes/font_size = 36
+text = "再試行"
+
+[node name="ReceiveButton" type="Button" parent="VBox"]
+custom_minimum_size = Vector2(0, 120)
+layout_mode = 2
+theme_override_font_sizes/font_size = 44
+text = "受け取る"
+
+[node name="BottomRow" type="HBoxContainer" parent="VBox"]
+layout_mode = 2
+theme_override_constants/separation = 16
+
+[node name="LockButton" type="Button" parent="VBox/BottomRow"]
+custom_minimum_size = Vector2(0, 104)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 36
+text = "ロックする"
+
+[node name="CloseButton" type="Button" parent="VBox/BottomRow"]
+custom_minimum_size = Vector2(0, 104)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 36
+text = "閉じる"

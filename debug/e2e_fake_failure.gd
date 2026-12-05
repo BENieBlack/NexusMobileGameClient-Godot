@@ -1,0 +1,27 @@
+## e2e の偽の失敗の ApiResult を作る（デバッグ専用。debug/ なので製品の複製には入らない）。
+##
+## 目的: E2EDriver が 1000 行（lint の上限）を超えないよう分けた。login・ログインボーナス・メールの
+##       偽の失敗（--e2e-fail-login / --e2e-fail-bonus / --e2e-mailbox-fail）が同じ種別の指定を使う。
+class_name E2eFakeFailure
+extends RefCounted
+
+
+## 種別から偽の失敗の ApiResult を作る（503 / 409 / 429 / それ以外は network）。
+static func make(kind: String) -> ApiResult:
+	match kind:
+		"503":
+			var maintenance := ApiResult.make_error(AppError.Kind.MAINTENANCE, 503)
+			maintenance.maintenance = {
+				"title": "メンテナンス中",
+				"message": "ただいまメンテナンス中です",
+				"end_at": "2099-01-01 00:00:00",
+			}
+			return maintenance
+		"409":
+			return ApiResult.make_error(AppError.Kind.CONFLICT, 409)
+		"429":
+			var limited := ApiResult.make_error(AppError.Kind.RATE_LIMITED, 429)
+			limited.retry_after = 5
+			return limited
+		_:
+			return ApiResult.make_error(AppError.Kind.NETWORK)

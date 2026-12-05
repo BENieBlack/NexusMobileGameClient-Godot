@@ -1,0 +1,260 @@
+[gd_scene load_steps=10 format=3]
+
+[ext_resource type="Script" path="res://contexts/mailbox/presentation/mailbox/mailbox_presenter.gd" id="1_mailbox"]
+[ext_resource type="Theme" path="res://assets/ui/casual_theme.tres" id="2_theme"]
+[ext_resource type="VideoStream" path="res://assets/video/bg_loop.ogv" id="3_video"]
+[ext_resource type="PackedScene" path="res://core/presentation/background_moon/background_moon.tscn" id="4_moon"]
+[ext_resource type="PackedScene" path="res://contexts/mailbox/presentation/mailbox/mail_detail.tscn" id="5_detail"]
+[ext_resource type="PackedScene" path="res://contexts/mailbox/presentation/mailbox/receive_result.tscn" id="6_result"]
+[ext_resource type="PackedScene" path="res://contexts/mailbox/presentation/mailbox/confirm_dialog.tscn" id="7_confirm"]
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_header"]
+bg_color = Color(0.1, 0.42, 0.25, 0.9)
+corner_radius_top_left = 28
+corner_radius_top_right = 28
+corner_radius_bottom_right = 28
+corner_radius_bottom_left = 28
+border_width_left = 3
+border_width_top = 3
+border_width_right = 3
+border_width_bottom = 3
+border_color = Color(0.4, 0.9, 0.55, 0.8)
+content_margin_left = 20.0
+content_margin_top = 12.0
+content_margin_right = 20.0
+content_margin_bottom = 12.0
+
+
+[node name="Mailbox" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme = ExtResource("2_theme")
+script = ExtResource("1_mailbox")
+
+[node name="BgVideo" type="VideoStreamPlayer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+stream = ExtResource("3_video")
+autoplay = true
+loop = true
+expand = true
+
+[node name="BackgroundMoon" parent="." instance=ExtResource("4_moon")]
+layout_mode = 1
+
+[node name="Margin" type="MarginContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/margin_left = 48
+theme_override_constants/margin_top = 48
+theme_override_constants/margin_right = 48
+theme_override_constants/margin_bottom = 48
+
+[node name="Root" type="VBoxContainer" parent="Margin"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="Header" type="PanelContainer" parent="Margin/Root"]
+custom_minimum_size = Vector2(0, 112)
+layout_mode = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_header")
+
+[node name="HeaderRow" type="HBoxContainer" parent="Margin/Root/Header"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="BackButton" type="Button" parent="Margin/Root/Header/HeaderRow"]
+custom_minimum_size = Vector2(200, 80)
+layout_mode = 2
+size_flags_vertical = 4
+theme_override_font_sizes/font_size = 40
+text = "戻る"
+
+[node name="TitleLabel" type="Label" parent="Margin/Root/Header/HeaderRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 4
+mouse_filter = 2
+theme_override_font_sizes/font_size = 56
+text = "メール"
+horizontal_alignment = 1
+
+[node name="UnreadLabel" type="Label" parent="Margin/Root/Header/HeaderRow"]
+custom_minimum_size = Vector2(200, 0)
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+theme_override_font_sizes/font_size = 40
+horizontal_alignment = 2
+
+[node name="CategoryScroll" type="ScrollContainer" parent="Margin/Root"]
+custom_minimum_size = Vector2(0, 96)
+layout_mode = 2
+vertical_scroll_mode = 0
+
+[node name="CategoryTabs" type="HBoxContainer" parent="Margin/Root/CategoryScroll"]
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_constants/separation = 12
+
+[node name="FilterRow" type="HBoxContainer" parent="Margin/Root"]
+custom_minimum_size = Vector2(0, 88)
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="PriorityButton" type="OptionButton" parent="Margin/Root/FilterRow"]
+custom_minimum_size = Vector2(330, 0)
+layout_mode = 2
+theme_override_font_sizes/font_size = 32
+fit_to_longest_item = false
+
+[node name="UnreadOnlyButton" type="Button" parent="Margin/Root/FilterRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 32
+toggle_mode = true
+text = "未読のみ"
+
+[node name="LockedOnlyButton" type="Button" parent="Margin/Root/FilterRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 32
+toggle_mode = true
+text = "ロック中のみ"
+
+[node name="ListArea" type="Control" parent="Margin/Root"]
+layout_mode = 2
+size_flags_vertical = 3
+
+[node name="ListScroll" type="ScrollContainer" parent="Margin/Root/ListArea"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+horizontal_scroll_mode = 0
+
+[node name="RowList" type="VBoxContainer" parent="Margin/Root/ListArea/ListScroll"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 12
+
+[node name="StatusBox" type="VBoxContainer" parent="Margin/Root/ListArea"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme_override_constants/separation = 24
+alignment = 1
+
+[node name="StatusLabel" type="Label" parent="Margin/Root/ListArea/StatusBox"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_font_sizes/font_size = 40
+horizontal_alignment = 1
+autowrap_mode = 3
+
+[node name="RetryButton" type="Button" parent="Margin/Root/ListArea/StatusBox"]
+visible = false
+custom_minimum_size = Vector2(360, 96)
+layout_mode = 2
+size_flags_horizontal = 4
+theme_override_font_sizes/font_size = 40
+text = "再試行"
+
+[node name="EmptyBox" type="VBoxContainer" parent="Margin/Root/ListArea"]
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme_override_constants/separation = 24
+alignment = 1
+
+[node name="EmptyLabel" type="Label" parent="Margin/Root/ListArea/EmptyBox"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_font_sizes/font_size = 40
+text = "メールがありません"
+horizontal_alignment = 1
+autowrap_mode = 3
+
+[node name="ClearFilterButton" type="Button" parent="Margin/Root/ListArea/EmptyBox"]
+visible = false
+custom_minimum_size = Vector2(480, 96)
+layout_mode = 2
+size_flags_horizontal = 4
+theme_override_font_sizes/font_size = 36
+text = "絞り込みを解除"
+
+[node name="BottomBar" type="Control" parent="Margin/Root"]
+custom_minimum_size = Vector2(0, 136)
+layout_mode = 2
+
+[node name="ReceiveAllButton" type="Button" parent="Margin/Root/BottomBar"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_font_sizes/font_size = 48
+text = "一括受け取り"
+
+[node name="Overlay" type="Control" parent="."]
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Dim" type="ColorRect" parent="Overlay"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0, 0, 0, 0.6)
+
+[node name="Center" type="CenterContainer" parent="Overlay"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="MailDetail" parent="Overlay/Center" instance=ExtResource("5_detail")]
+visible = false
+layout_mode = 2
+
+[node name="ReceiveResult" parent="Overlay/Center" instance=ExtResource("6_result")]
+visible = false
+layout_mode = 2
+
+[node name="ConfirmDialog" parent="Overlay/Center" instance=ExtResource("7_confirm")]
+visible = false
+layout_mode = 2

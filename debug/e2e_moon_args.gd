@@ -5,8 +5,37 @@
 class_name E2eMoonArgs
 extends RefCounted
 
+## 月がある画面（背景の月を持つ画面。規約画面は持たない）
+const MOON_SCENES: Array[String] = [
+	SceneRouter.TITLE_SCENE,
+	SceneRouter.LOGIN_BONUS_SCENE,
+	SceneRouter.LOGIN_BONUS_FROM_HOME_SCENE,
+	SceneRouter.HOME_SCENE,
+	SceneRouter.MAILBOX_SCENE,
+]
+
 ## --e2e-moon-age の上限（これ未満。設計 5 節の 29.53）
 const AGE_MAX := 29.53
+
+
+## 月の引数を解釈して MoonOverride（AppContext.debug_moon_override()）へ設定する。
+## 戻り値: 空なら正常。不正ならその理由（呼び出し側が FAIL の行を出して止める）。
+static func apply(args: Dictionary) -> String:
+	var parsed := parse(args)
+	if parsed["error"] != "":
+		return parsed["error"]
+	var moon_override := AppContext.debug_moon_override()
+	if parsed.has("unix"):
+		moon_override.set_unix(parsed["unix"])
+	if parsed.has("age_days"):
+		moon_override.set_age_days(parsed["age_days"])
+	if parsed.has("hemisphere"):
+		moon_override.set_hemisphere(parsed["hemisphere"])
+	if parsed.has("local_hour"):
+		moon_override.set_local_hour(parsed["local_hour"])
+	if parsed.size() > 1:
+		print("E2E: 月の上書き ", parsed)
+	return ""
 
 
 ## 月の引数（--e2e-moon-date / -age / -hemisphere）を解釈する純関数。

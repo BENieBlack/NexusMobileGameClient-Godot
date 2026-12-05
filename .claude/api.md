@@ -14,7 +14,7 @@
 | ヘッダー | 向き | 内容 |
 |---------|------|------|
 | `Authorization: Bearer {access_token}` | 送信 | 認証付き API。`ApiClient` が付ける（sign_up / sign_in / version / refresh には付けない） |
-| `X-Unique-Request-Identifier` | 送信 | 冪等キー（UUID v4）。**login・consent・`POST /login_bonus/receive` に付ける**（`POST /login_bonus/list` は付けない）。寿命は「ひとつの操作」で、presenter が持つ。通信断・409・503 の再送では同じキー、業務エラー（299）の後は作り直す（client_design.md 3-4） |
+| `X-Unique-Request-Identifier` | 送信 | 冪等キー（UUID v4）。**login・consent・`POST /login_bonus/receive`・メールの書き込み（`/mailbox/open`・`receive`・`receive_all`・`lock`）に付ける**（`POST /login_bonus/list`・`POST /mailbox/list` は付けない）。寿命は「ひとつの操作」で、presenter が持つ。通信断・409・503 の再送では同じキー、業務エラー（299）の後は作り直す（client_design.md 3-4） |
 | `X-Master-Hash` | 送信 | 端末が持つマスターのハッシュ。空でなければ全リクエストに付ける |
 | `X-Platform: Apple` / `Google` | 送信 | 端末の platform。**`ApiClient.request()` を通る全リクエストに `_build_headers()` の 1 か所で付ける**（refresh・`GET /auth/version` を含む）。`download()`（配信ホスト・規約本文）と Toast の `/broadcasting/auth` には付けない。署名には含めない。値は `ApiConfig.platform()`: 環境変数 `NEXUS_PLATFORM` → `[nexus]` の `platform` → OS の既定（iOS → Apple、Android → Google、それ以外 → Apple）。許可値は `Apple` / `Google`（大文字小文字は区別せず正規形に直す）で、不正値は警告して OS の既定に戻す。欠落・不正はサーバーが HTTP 299 / `error_code` 99003 で拒否する（画面は汎用の BUSINESS 表示のまま、`push_error` を 1 回出す）。`set_platform("")` で付けない状態を作れる（e2e 専用） |
 | `Accept-Language: ja` | 送信 | 言語。**`request()` を通る全リクエストに `_build_headers()` の 1 か所で付ける**（`X-Platform` と同じ位置。refresh・version を含む）。`download()` と Toast の `/broadcasting/auth` には付けない。署名には含めない。値は `ApiConfig.language()` の固定 `ja`（環境変数・`[nexus]` で上書きしない）。サーバーの `ResolveLanguage` が解釈する（無い・非対応は `ja`）。今の応答は変わらない（言語を使うのはメール一覧など）。マスターの名前の引き（`mst_item__l10n`）も同じ値 |
@@ -122,6 +122,22 @@ X-Client-Signature: HMAC-SHA256("{timestamp}:{nonce}:{request_body}")
 - 再送のキー: 通信断・409・503 は同じキー、業務エラー（299。26001〜26003 など）の後・成功の後は新しいキー（`IdempotencyKey.can_reuse`）。26001〜26003 はコードで分岐せず、画面が `list` で状態を取り直す
 - 失敗は `ApiResult.to_app_error()` で `AppError` にする（401 の refresh は `ApiClient`）
 
+### 3-3. メールボックス（5 API）
+
+項目・型・null・エラーコードの正はサーバーの `docs/design/mailbox/api.md`（複製しない）。クライアントの設計は [client_design.md](../docs/design/mailbox/client_design.md)。すべて POST・認証必須。
+
+| API | 呼び元 | 冪等キー | 応答の扱い |
+|------|------|------|------|
+| `POST /mailbox/list` | メール画面（開くたび・絞り込みの変更・書き込みのあとの取り直し）。`FetchMailListUseCase` | **付けない**（古い一覧が再生されるのを避ける） | 本文は有効な絞り込みだけ（無効はキーごと送らない）。`MailboxListResponse` が変換する（`unread_counts` の空は `[]` で来る） |
+| `POST /mailbox/open` | 詳細を開いた直後と、受け取りの前（未読のとき）。`OpenMailUseCase` | **付ける**（メールごと） | 成否だけ |
+| `POST /mailbox/receive` | 詳細の「受け取る」。`ReceiveMailUseCase`（未読なら open → receive） | **付ける**（メールごと） | `received_content_list`・`updated_resources`。所持数は `ApplyUpdatedResourcesUseCase` で反映する |
+| `POST /mailbox/receive_all` | 一覧の「一括受け取り」（確認のあと）。`ReceiveAllMailUseCase` | **付ける**（カテゴリごと） | `trx_mailbox_ids` は送らない・`category` は指定時だけ。`total_count`・`delivery_content_list`・`updated_resources` を読む |
+| `POST /mailbox/lock` | 詳細の「ロックする／解除」。`LockMailUseCase` | **付ける**（メールと値ごと） | 成否だけ |
+
+- 再送のキー: 通信断・409・503・429・500 は同じキー、HTTP 299（BUSINESS）の後・成功の後は新しいキー（`IdempotencyKey.can_reuse`。キーは presenter が持つ）
+- メール固有のエラーコード（HTTP 299）20001〜20005・99999 は、domain の `MailboxError` が `error_code` で分類し（Kind は問わない）、文言は presentation の `MailboxText` が持つ（サーバーの message は本番でマスクされるので使わない）。20001・20002・20004・20005 は再試行を出さない
+- 同時 1 リクエスト（サーバーが同じプレイヤーの書き込みを直列化する）。画面（presenter）が `_busy` で守る
+
 ### 4. トークンリフレッシュ
 
 **エンドポイント**: `POST /auth/refresh_token`（`ApiClient` が 401 のときに自動で呼ぶ。画面からは呼ばない）
@@ -191,9 +207,9 @@ X-Client-Signature: HMAC-SHA256("{timestamp}:{nonce}:{request_body}")
 | `equipment` | 装備 |
 | `item` | アイテム。**無償ダイヤは `type = item`・`id = free_diamond`**（種別 `diamond` は廃止。`id` で見分ける）。表示名は `mst_item`（l10n）から引く（`GetLoginBonusDisplaysUseCase`）。引けなければ `free_diamond` は「無償ダイヤ」、他は「アイテム (ID:…)」 |
 
-## updated_resources と購入・消費の応答（読むのはログインボーナスの再受け取りだけ。ほかは将来の機能の前提）
+## updated_resources と購入・消費の応答（読むのはログインボーナスの再受け取りとメールの受け取り。ほかは将来の機能の前提）
 
-クライアントが `updated_resources` を読むのは、ログインボーナスの再受け取り（`POST /login_bonus/receive`）だけ。`ApplyUpdatedResourcesUseCase`（player の公開 UseCase）が、ホームが読む 4 種（`trx_item_list`・`trx_wallet_list`・`trx_diamond`・`trx_stamina_list`）だけを取り込み、他のキーは無視する（`trx_item_list`・`trx_wallet_list` は `mst_item_id`、`trx_stamina_list` は `type` を主キーに差し替え）。購入・消費の応答は読まない（呼ぶ API が無い）。読む機能（ガチャ・交換・購入・メール）を作るときの前提:
+クライアントが `updated_resources` を読むのは、ログインボーナスの再受け取り（`POST /login_bonus/receive`）とメールの受け取り（`POST /mailbox/receive`・`receive_all`。空のときは `[]` で来るので空の辞書に直す）だけ。`ApplyUpdatedResourcesUseCase`（player の公開 UseCase）が、ホームが読む 4 種（`trx_item_list`・`trx_wallet_list`・`trx_diamond`・`trx_stamina_list`）だけを取り込み、他のキーは無視する（`trx_item_list`・`trx_wallet_list` は `mst_item_id`、`trx_stamina_list` は `type` を主キーに差し替え）。購入・消費の応答は読まない（呼ぶ API が無い）。読む機能（ガチャ・交換・購入・メール）を作るときの前提:
 
 - `updated_resources` は「キーがあれば上書き、無ければ現状維持」。変更があった方だけ載る（無償だけ使えば `trx_item_list` だけ、有償だけなら `trx_diamond` だけ）
 - `trx_diamond` は単数のオブジェクト、`trx_item_list` は配列（型が違う）。`trx_item_list` は変更のあった行だけ載りうる（login の全量とは違う）ので、`mst_item_id` を主キーに差し替える（全置き換えにしない。方式は読む機能の設計で決める）

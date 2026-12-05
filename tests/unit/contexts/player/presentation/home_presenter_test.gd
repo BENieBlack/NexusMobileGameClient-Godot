@@ -1,4 +1,6 @@
+# gdlint: disable=max-public-methods
 ## HomePresenter（ホーム画面）の表示のテスト（client_design.md 1-3 の状態表・3-4）。
+## 先頭の gdlint の指定は公開メソッド数の上限（20）を外すもの（ホームの画面のテストはケースが多い）。
 ## UseCase には本物を使い、Repository と時計だけ偽物にする（時計は固定）。
 extends GdUnitTestSuite
 
@@ -192,7 +194,8 @@ func test_resume_recalculates_immediately() -> void:
 	assert_str(_text(screen, STAMINA)).is_equal("44 / 50")
 
 
-## 前提: 導線ボタン。期待: 「メール」「お知らせ」と、数字のないバッジ枠（子の Label なし）。押下の接続はなし。
+## 前提: 導線ボタン。期待: 「メール」「お知らせ」と、数字のないバッジ枠（子の Label なし）。
+## 押下の接続は、メールが 1 つ（mailbox 機能で遷移を接続した。client_design 2-3）、お知らせは無し（P3）。
 func test_nav_buttons_and_badges() -> void:
 	_login({"my_id": "a"}, {})
 	var screen := await _show_home()
@@ -200,7 +203,7 @@ func test_nav_buttons_and_badges() -> void:
 	var notice := screen.get_node("Margin/Root/NavRow/NoticeButton") as Button
 	assert_str(mail.text).is_equal("メール")
 	assert_str(notice.text).is_equal("お知らせ")
-	assert_int(mail.pressed.get_connections().size()).is_equal(0)
+	assert_int(mail.pressed.get_connections().size()).is_equal(1)
 	assert_int(notice.pressed.get_connections().size()).is_equal(0)
 	assert_int(mail.get_node("MailBadge").get_child_count()).is_equal(0)
 	assert_int(notice.get_node("NoticeBadge").get_child_count()).is_equal(0)
@@ -349,7 +352,7 @@ func test_value_labels_have_nonzero_size_beside_icons() -> void:
 
 
 ## 前提: ルーターを渡したホーム。期待: ボタン「ログインボーナス」が出ていて（幅・高さが潰れない）、
-## 押すと FROM_HOME の画面へ 1 回だけ遷移する（連打しても 1 回）。メール・お知らせを押しても何も起きない（P3）。
+## 押すと FROM_HOME の画面へ 1 回だけ遷移する（連打しても 1 回）。お知らせを押しても何も起きない（P3）。
 func test_login_bonus_button_goes_to_from_home_once() -> void:
 	_login({"my_id": "A", "name": "taro", "level": 1}, _stamina(50))
 	var router := ScreenTestDoubles.FakeRouter.new()
@@ -375,12 +378,61 @@ func test_login_bonus_button_goes_to_from_home_once() -> void:
 	var mail := screen.get_node("Margin/Root/NavRow/MailButton") as Button
 	assert_float(button.global_position.y).is_equal_approx(mail.global_position.y, 0.5)
 	assert_object(button.get_node_or_null("Badge")).is_null()
-	(screen.get_node("Margin/Root/NavRow/MailButton") as Button).pressed.emit()
 	(screen.get_node("Margin/Root/NavRow/NoticeButton") as Button).pressed.emit()
 	assert_array(router.calls).is_empty()
 	button.pressed.emit()
 	button.pressed.emit()
 	assert_array(router.calls).is_equal(["login_bonus_from_home"])
+
+
+func _show_home_with_router(router: Object) -> HomePresenter:
+	var screen: HomePresenter = load(HOME_SCENE).instantiate()
+	screen.setup(
+		GetHomeSummaryUseCase.new(_repository, _levels, _config),
+		GetStaminaDisplayUseCase.new(_repository, _clock),
+		Signal(),
+		router
+	)
+	add_child(auto_free(screen))
+	await get_tree().process_frame
+	return screen
+
+
+## 前提: ルーターの偽物を渡して表示。操作: メールのボタンを 2 回押す。期待: ルーターの呼び出しは ["mailbox"] の 1 回だけ。
+func test_mail_button_goes_to_mailbox_once() -> void:
+	_login({"my_id": "A", "name": "taro", "level": 1}, _stamina(50))
+	var router := ScreenTestDoubles.FakeRouter.new()
+	var screen := await _show_home_with_router(router)
+	var mail := screen.get_node("Margin/Root/NavRow/MailButton") as Button
+	mail.pressed.emit()
+	mail.pressed.emit()
+	assert_array(router.calls).is_equal(["mailbox"])
+
+
+## 前提: メールを押したあと。期待: ログインボーナスを押しても遷移は増えない（_is_leaving を共有）。逆の順でも同じ。
+func test_mail_and_login_bonus_share_leaving_flag() -> void:
+	_login({"my_id": "A", "name": "taro", "level": 1}, _stamina(50))
+	var router := ScreenTestDoubles.FakeRouter.new()
+	var screen := await _show_home_with_router(router)
+	var mail := screen.get_node("Margin/Root/NavRow/MailButton") as Button
+	var bonus := screen.get_node("Margin/Root/NavRow/LoginBonusButton") as Button
+	mail.pressed.emit()
+	bonus.pressed.emit()
+	assert_array(router.calls).is_equal(["mailbox"])
+
+	var other_router := ScreenTestDoubles.FakeRouter.new()
+	var other := await _show_home_with_router(other_router)
+	(other.get_node("Margin/Root/NavRow/LoginBonusButton") as Button).pressed.emit()
+	(other.get_node("Margin/Root/NavRow/MailButton") as Button).pressed.emit()
+	assert_array(other_router.calls).is_equal(["login_bonus_from_home"])
+
+
+## 前提: ルーターを渡さない。期待: メールを押しても落ちない。
+func test_mail_button_without_router_is_safe() -> void:
+	_login({"my_id": "A", "name": "taro", "level": 1}, _stamina(50))
+	var screen := await _show_home()
+	(screen.get_node("Margin/Root/NavRow/MailButton") as Button).pressed.emit()
+	assert_bool(is_instance_valid(screen)).is_true()
 
 
 ## 前提: ルーターを渡さない（既存の呼び出し）。期待: ボタンを押しても落ちない。

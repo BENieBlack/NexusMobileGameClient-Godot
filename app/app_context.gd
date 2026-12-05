@@ -215,6 +215,11 @@ func lock_mail_use_case() -> LockMailUseCase:
 	return _lock_mail_use_case
 
 
+## 添付の表示名・絵の引き（メール画面の一覧・詳細・結果。mst_item を表示のたびに引く）。
+func mail_content_view_builder() -> MailContentViewBuilder:
+	return _mail_content_view_builder
+
+
 func fetch_pending_agreements_use_case() -> FetchPendingAgreementsUseCase:
 	return _fetch_pending_agreements_use_case
 

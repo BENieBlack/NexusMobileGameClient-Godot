@@ -12,7 +12,9 @@
 ##   4. ホームを離れるとき（_exit_tree）はタイマーを止め、シグナルを切る
 ## 値の横のアイコン: スタミナ・コイン・ダイヤの値ラベルの左に ItemIcon（48）を置く（ItemIcon は core/presentation の共通部品）。
 ## 導線ボタン: 「ログインボーナス」（幅に収まらないので 2 行の文字）は押すと FROM_HOME の画面へ遷移する（バッジなし。H1・1-1。連打しても 1 回）。
-##   メール・お知らせは枠だけで、押しても何も起きない（pressed を接続しない。P3）。
+##   「メール」は押すとメール画面へ遷移する（mailbox 機能。SceneRouter.goto_mailbox()。連打しても 1 回で、
+##   ログインボーナスのボタンと _is_leaving を共有する。バッジの数字は触らない）。
+##   お知らせは枠だけで、押しても何も起きない（pressed を接続しない。P3）。
 ## セーフエリア: 端末のセーフエリアを SafeAreaMargins でビューポート座標へ直し、Margin の余白に足す。
 ## 依存: UseCase 2 つと遷移（ルーター）。テストは setup で渡す。
 class_name HomePresenter
@@ -29,7 +31,7 @@ var _get_home_summary: GetHomeSummaryUseCase
 var _get_stamina_display: GetStaminaDisplayUseCase
 var _master_data_loaded: Signal
 var _router: Object
-## ログインボーナス画面へ遷移済みか（連打しても 1 回だけ遷移する）
+## ログインボーナス画面・メール画面へ遷移済みか（連打しても 1 回だけ遷移する。2 つのボタンで共有）
 var _is_leaving: bool = false
 var _is_configured: bool = false
 var _summary: HomeSummary = HomeSummary.new()
@@ -47,6 +49,7 @@ var _diamond_label: Label = $Margin/Root/CurrencyRow/DiamondPanel/VBox/ValueRow/
 @onready var _coin_icon: ItemIcon = $Margin/Root/CurrencyRow/CoinPanel/VBox/ValueRow/CoinIcon
 @onready
 var _diamond_icon: ItemIcon = $Margin/Root/CurrencyRow/DiamondPanel/VBox/ValueRow/DiamondIcon
+@onready var _mail_button: Button = $Margin/Root/NavRow/MailButton
 @onready var _login_bonus_button: Button = $Margin/Root/NavRow/LoginBonusButton
 @onready var _timer: Timer = $StaminaTimer
 
@@ -74,6 +77,7 @@ func _ready() -> void:
 			AppContext.check_master_data_use_case().master_data_loaded,
 			SceneRouter
 		)
+	_mail_button.pressed.connect(_on_mail_pressed)
 	_login_bonus_button.pressed.connect(_on_login_bonus_pressed)
 	_timer.wait_time = 1.0
 	_timer.one_shot = false
@@ -142,6 +146,15 @@ func _on_login_bonus_pressed() -> void:
 		return
 	_is_leaving = true
 	_router.goto_login_bonus_from_home()
+
+
+## 「メール」ボタン。メール画面へ遷移する（_on_login_bonus_pressed と同じ形。_is_leaving を共有するので、
+## どちらかを押したらもう一方も押せない）。
+func _on_mail_pressed() -> void:
+	if _is_leaving or _router == null:
+		return
+	_is_leaving = true
+	_router.goto_mailbox()
 
 
 func _on_timer_timeout() -> void:

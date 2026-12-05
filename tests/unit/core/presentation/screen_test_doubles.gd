@@ -28,6 +28,9 @@ class FakeRouter:
 	func goto_home() -> void:
 		calls.append("home")
 
+	func goto_mailbox() -> void:
+		calls.append("mailbox")
+
 
 ## Toast の偽物。show_toast の本文と、connect_to_reverb の呼び出し回数・引数を記録する。
 class FakeToast:
