@@ -10,7 +10,12 @@ const LAST_AT := "2027-01-15 08:00:00"
 const TOP := "Margin/Root/TopBar/Row/"
 const LEVEL := TOP + "LevelLabel"
 const STAMINA := TOP + "StaminaBox/ValueRow/StaminaValueLabel"
-const REMAIN := TOP + "StaminaBox/StaminaRemainLabel"
+const STAMINA_BOX := TOP + "StaminaBox"
+const TAP := STAMINA_BOX + "/StaminaTapButton"
+const LAYER := "StaminaPopupLayer"
+const POPUP := LAYER + "/StaminaPopup"
+const REMAIN := POPUP + "/StaminaRemainLabel"
+const POPUP_TIMER := "StaminaPopupTimer"
 const COIN := TOP + "CoinBox/CoinValueLabel"
 const DIAMOND := TOP + "DiamondBox/DiamondValueLabel"
 const NAV := "Margin/Root/Middle/"
@@ -70,6 +75,16 @@ func _text(screen: Node, path: String) -> String:
 	return (screen.get_node(path) as Label).text
 
 
+## ポップアップを StaminaTapButton の押下で開き、その文を返す。
+func _open_popup(screen: Node) -> String:
+	(screen.get_node(TAP) as Button).pressed.emit()
+	return _text(screen, REMAIN)
+
+
+func _popup_visible(screen: Node) -> bool:
+	return (screen.get_node(LAYER) as Control).visible
+
+
 ## 前提: 全項目が揃った新規ユーザー（スタミナ 50 / 50・コイン 1000・ダイヤ 50）。期待: 設計 8-3 のケース 1 の表示。
 func test_shows_full_player() -> void:
 	var lists := _stamina(50)
@@ -79,7 +94,7 @@ func test_shows_full_player() -> void:
 	var screen := await _show_home()
 	assert_str(_text(screen, LEVEL)).is_equal("Lv.1")
 	assert_str(_text(screen, STAMINA)).is_equal("50 / 50")
-	assert_str(_text(screen, REMAIN)).is_equal("")
+	assert_str(_open_popup(screen)).is_equal("スタミナは満タンです")
 	assert_str(_text(screen, COIN)).is_equal("1,000")
 	assert_str(_text(screen, DIAMOND)).is_equal("50")
 	assert_bool((screen.get_node("StaminaTimer") as Timer).is_stopped()).is_true()
@@ -103,24 +118,24 @@ func test_level_missing_no_coin_row() -> void:
 	assert_str(_text(screen, STAMINA)).is_equal("-")
 
 
-## 前提: 起点から 100 秒経過・42 / 50。期待: 「42 / 50」と残り 200 秒（「03:20」だけ。「次の回復まで」は付けない）。タイマーが動く。
+## 前提: 起点から 100 秒経過・42 / 50。期待: 「42 / 50」と、ポップアップを開くと残り 200 秒（「次の回復まで 03:20」）。タイマーが動く。
 func test_recovering_shows_remaining_time_and_runs_timer() -> void:
 	_clock.now += 100
 	_login({"my_id": "a", "level": 1}, _stamina(42))
 	var screen := await _show_home()
 	assert_str(_text(screen, STAMINA)).is_equal("42 / 50")
-	assert_str(_text(screen, REMAIN)).is_equal("03:20")
+	assert_str(_open_popup(screen)).is_equal("次の回復まで 03:20")
 	assert_bool((screen.get_node("StaminaTimer") as Timer).is_stopped()).is_false()
 
 
-## 前提: 回復中に時間が進み、最大値に達する。期待: tick で増え、50 / 50 で残り時間が消えてタイマーが止まる。
+## 前提: 回復中に時間が進み、最大値に達する。期待: tick で増え、50 / 50 で満タンの文に替わってタイマーが止まる。
 func test_tick_updates_and_stops_at_max() -> void:
 	_login({"my_id": "a", "level": 1}, _stamina(49))
 	var screen := await _show_home()
 	_clock.now += 300
 	screen.refresh_stamina()
 	assert_str(_text(screen, STAMINA)).is_equal("50 / 50")
-	assert_str(_text(screen, REMAIN)).is_equal("")
+	assert_str(_open_popup(screen)).is_equal("スタミナは満タンです")
 	assert_bool((screen.get_node("StaminaTimer") as Timer).is_stopped()).is_true()
 
 
@@ -140,7 +155,7 @@ func test_max_unknown() -> void:
 	_login({"my_id": "a", "level": 1, "name": "x"}, _stamina(42))
 	var screen := await _show_home()
 	assert_str(_text(screen, STAMINA)).is_equal("42 / --")
-	assert_str(_text(screen, REMAIN)).is_equal("")
+	assert_str(_open_popup(screen)).is_equal("回復までの時間は表示できません")
 	assert_bool((screen.get_node("StaminaTimer") as Timer).is_stopped()).is_true()
 
 
@@ -151,7 +166,7 @@ func test_interval_unknown() -> void:
 	_login({"my_id": "a", "level": 1}, _stamina(42))
 	var screen := await _show_home()
 	assert_str(_text(screen, STAMINA)).is_equal("42 / 50")
-	assert_str(_text(screen, REMAIN)).is_equal("")
+	assert_str(_open_popup(screen)).is_equal("回復までの時間は表示できません")
 
 
 ## 前提: 最大値が分からない状態で開き、その後マスターが更新される（master_data_loaded）。
@@ -168,15 +183,19 @@ func test_master_update_reloads() -> void:
 	assert_bool((screen.get_node("StaminaTimer") as Timer).is_stopped()).is_false()
 
 
-## 前提: ホームを閉じる（ツリーから外れる）。期待: タイマーが止まり、master_data_loaded の購読が外れる。
+## 前提: ホームを閉じる（ツリーから外れる）。期待: タイマーとポップアップのタイマーが止まり、master_data_loaded の購読が外れる。
 func test_exit_tree_cleans_up() -> void:
 	var holder := CheckMasterDataUseCaseHolder.new()
 	_login({"my_id": "a", "level": 1}, _stamina(42))
 	var screen := await _show_home(holder.master_data_loaded)
 	var timer := screen.get_node("StaminaTimer") as Timer
+	var popup_timer := screen.get_node(POPUP_TIMER) as Timer
+	_open_popup(screen)
 	assert_bool(timer.is_stopped()).is_false()
+	assert_bool(popup_timer.is_stopped()).is_false()
 	remove_child(screen)
 	assert_bool(timer.is_stopped()).is_true()
+	assert_bool(popup_timer.is_stopped()).is_true()
 	assert_int(holder.master_data_loaded.get_connections().size()).is_equal(0)
 	screen.free()
 
@@ -245,13 +264,240 @@ func test_removed_nodes_are_gone() -> void:
 		assert_object(screen.find_child(node_name, true, false)).is_null()
 
 
-## 前提: ログイン済み。期待: 値のラベル（スタミナ・コイン・ダイヤ）に読み上げ用の名前がある（画面の文字は無いため）。
+## 前提: ログイン済み。期待: 値のラベル（コイン・ダイヤ）とスタミナのタップ領域に読み上げ用の名前がある（画面の文字は無いため）。
 func test_value_labels_have_accessibility_names() -> void:
 	_login({"my_id": "a", "level": 1}, _stamina(50))
 	var screen := await _show_home()
-	var expected := {STAMINA: "スタミナ", COIN: "コイン", DIAMOND: "ダイヤ"}
+	var expected := {COIN: "コイン", DIAMOND: "ダイヤ"}
 	for path: String in expected:
 		assert_str((screen.get_node(path) as Label).accessibility_name).is_equal(expected[path])
+	# スタミナは押せる部品（StaminaTapButton）に付け、押せることを説明に含める
+	var tap := screen.get_node(TAP) as Button
+	assert_str(tap.accessibility_name).is_equal("スタミナ")
+	assert_str(tap.tooltip_text).is_equal("スタミナ")
+	assert_str(tap.accessibility_description).is_equal("タップすると次の回復までの時間を表示します")
+
+
+# ------------------------------------------------ スタミナのポップアップ（10-2a） ----
+
+
+## 前提: 回復中（42 / 50）。期待: 最初は見えず・ラベルは空のまま（デフォルト非表示）。押すと開き、StaminaBox の下に置かれ、
+## 文は「次の回復まで mm:ss」。最上段（TopBar）の中に残り時間のラベルは無い。
+func test_popup_is_hidden_by_default_and_opens_below_stamina() -> void:
+	_clock.now += 100
+	_login({"my_id": "a", "level": 1}, _stamina(42))
+	var screen := await _show_home()
+	assert_bool(_popup_visible(screen)).is_false()
+	assert_str(_text(screen, REMAIN)).is_equal("")
+	var top_bar := screen.get_node("Margin/Root/TopBar") as Node
+	assert_object(top_bar.find_child("StaminaRemainLabel", true, false)).is_null()
+	assert_str(_open_popup(screen)).is_equal("次の回復まで 03:20")
+	assert_bool(_popup_visible(screen)).is_true()
+	assert_bool((screen.get_node(POPUP_TIMER) as Timer).is_stopped()).is_false()
+	var box := (screen.get_node(STAMINA_BOX) as Control).get_global_rect()
+	var popup := (screen.get_node(POPUP) as Control).get_global_rect()
+	assert_float(popup.position.x).is_equal_approx(box.position.x, 0.5)
+	assert_float(popup.position.y).is_equal_approx(box.end.y + HomePresenter.POPUP_GAP, 0.5)
+
+
+## 前提: 状態ごと（満タン・最大値不明）。期待: それぞれの文で開く。
+func test_popup_texts_by_state() -> void:
+	_login({"my_id": "a", "level": 1}, _stamina(50))
+	var full := await _show_home()
+	assert_str(_open_popup(full)).is_equal("スタミナは満タンです")
+	_levels.rows.clear()
+	_clock.now += 100000
+	_login({"my_id": "a", "level": 1}, _stamina(42))
+	var unknown_max := await _show_home()
+	assert_str(_open_popup(unknown_max)).is_equal("回復までの時間は表示できません")
+
+
+## 前提: スタミナの行が無い・未ログイン。期待: 押しても開かない。
+func test_popup_does_not_open_without_stamina_row() -> void:
+	_login({"my_id": "a", "level": 1}, {})
+	var screen := await _show_home()
+	_open_popup(screen)
+	assert_bool(_popup_visible(screen)).is_false()
+	assert_bool((screen.get_node(POPUP_TIMER) as Timer).is_stopped()).is_true()
+	_repository = LocalPlayerRepository.new()
+	var logged_out := await _show_home()
+	_open_popup(logged_out)
+	assert_bool(_popup_visible(logged_out)).is_false()
+
+
+## 前提: 開いている。期待: レイヤーのタップ（左ボタンの押下）で閉じてタイマーも止まる。右ボタン・解放では閉じない。
+func test_popup_closes_on_layer_tap() -> void:
+	_clock.now += 100
+	_login({"my_id": "a", "level": 1}, _stamina(42))
+	var screen := await _show_home()
+	_open_popup(screen)
+	var layer := screen.get_node(LAYER) as Control
+	layer.gui_input.emit(_mouse_event(MOUSE_BUTTON_RIGHT, true))
+	assert_bool(_popup_visible(screen)).is_true()
+	layer.gui_input.emit(_mouse_event(MOUSE_BUTTON_LEFT, false))
+	assert_bool(_popup_visible(screen)).is_true()
+	layer.gui_input.emit(_mouse_event(MOUSE_BUTTON_LEFT, true))
+	assert_bool(_popup_visible(screen)).is_false()
+	assert_bool((screen.get_node(POPUP_TIMER) as Timer).is_stopped()).is_true()
+
+
+func _mouse_event(button: MouseButton, pressed: bool) -> InputEventMouseButton:
+	var event := InputEventMouseButton.new()
+	event.button_index = button
+	event.pressed = pressed
+	return event
+
+
+## 前提: 開いている。期待: 5 秒の自動（StaminaPopupTimer）で閉じる。タイマーは 5 秒・1 回きり。
+func test_popup_closes_on_auto_timer() -> void:
+	_clock.now += 100
+	_login({"my_id": "a", "level": 1}, _stamina(42))
+	var screen := await _show_home()
+	_open_popup(screen)
+	var timer := screen.get_node(POPUP_TIMER) as Timer
+	assert_float(timer.wait_time).is_equal(5.0)
+	assert_bool(timer.one_shot).is_true()
+	timer.timeout.emit()
+	assert_bool(_popup_visible(screen)).is_false()
+
+
+## 前提: 開いている。期待: 開いている間は StaminaTapButton の押下（_on_stamina_pressed）を呼んでも何も起きない（開く専用。閉じない）。
+func test_stamina_pressed_is_open_only() -> void:
+	_clock.now += 100
+	_login({"my_id": "a", "level": 1}, _stamina(42))
+	var screen := await _show_home()
+	_open_popup(screen)
+	(screen.get_node(TAP) as Button).pressed.emit()
+	assert_bool(_popup_visible(screen)).is_true()
+
+
+## 前提: 開いている。期待: 全面のレイヤーが導線より前面にあり、タップを受ける（STOP。背面に通さない）。
+## ポップアップ本体はタップを受けずレイヤーへ通す。レイヤーが閉じたタップで導線は押されず（_is_leaving は立たず）、
+## 閉じたあとは導線が通常どおり動く。
+func test_popup_layer_blocks_taps_to_nav_buttons() -> void:
+	_login({"my_id": "A", "level": 1}, _stamina(42))
+	var router := ScreenTestDoubles.FakeRouter.new()
+	var screen := await _show_home_with_router(router)
+	_open_popup(screen)
+	var layer := screen.get_node(LAYER) as Control
+	assert_int(layer.mouse_filter).is_equal(Control.MOUSE_FILTER_STOP)
+	assert_int((screen.get_node(POPUP) as Control).mouse_filter).is_equal(
+		Control.MOUSE_FILTER_IGNORE
+	)
+	assert_bool(layer.get_index() > screen.get_node("Margin").get_index()).is_true()
+	layer.gui_input.emit(_mouse_event(MOUSE_BUTTON_LEFT, true))
+	assert_array(router.calls).is_empty()
+	(screen.get_node(MAIL_BUTTON) as Button).pressed.emit()
+	assert_array(router.calls).is_equal(["mailbox"])
+
+
+## 前提: 開いている。期待: StaminaTimer の更新（refresh_stamina）で毎秒文が変わる。
+func test_popup_updates_every_second_while_open() -> void:
+	_clock.now += 100
+	_login({"my_id": "a", "level": 1}, _stamina(42))
+	var screen := await _show_home()
+	assert_str(_open_popup(screen)).is_equal("次の回復まで 03:20")
+	_clock.now += 1
+	screen.refresh_stamina()
+	assert_str(_text(screen, REMAIN)).is_equal("次の回復まで 03:19")
+	_clock.now += 2
+	screen.refresh_stamina()
+	assert_str(_text(screen, REMAIN)).is_equal("次の回復まで 03:17")
+
+
+## 前提: 開いたまま最大値に達する。期待: 文が「満タンです」に替わり、StaminaTimer は止まる。
+func test_popup_switches_to_full_when_max_reached() -> void:
+	_login({"my_id": "a", "level": 1}, _stamina(49))
+	var screen := await _show_home()
+	assert_str(_open_popup(screen)).is_equal("次の回復まで 05:00")
+	_clock.now += 300
+	screen.refresh_stamina()
+	assert_str(_text(screen, REMAIN)).is_equal("スタミナは満タンです")
+	assert_bool((screen.get_node("StaminaTimer") as Timer).is_stopped()).is_true()
+
+
+## 前提: 閉じている。期待: refresh_stamina() でポップアップのラベルを更新しない（開くまで空。閉じたあとも直前の文のまま）。
+func test_popup_label_not_updated_while_hidden() -> void:
+	_clock.now += 100
+	_login({"my_id": "a", "level": 1}, _stamina(42))
+	var screen := await _show_home()
+	_clock.now += 10
+	screen.refresh_stamina()
+	assert_str(_text(screen, REMAIN)).is_equal("")
+	_open_popup(screen)
+	assert_str(_text(screen, REMAIN)).is_equal("次の回復まで 03:10")
+	(screen.get_node(POPUP_TIMER) as Timer).timeout.emit()
+	_clock.now += 10
+	screen.refresh_stamina()
+	assert_str(_text(screen, REMAIN)).is_equal("次の回復まで 03:10")
+
+
+## 前提: 開いている間にスタミナの行が無くなる（再ログインで置き換わるなど）。期待: reload() の中の refresh_stamina() で閉じる。
+func test_popup_closes_when_stamina_row_disappears() -> void:
+	_clock.now += 100
+	_login({"my_id": "a", "level": 1}, _stamina(42))
+	var screen := await _show_home()
+	_open_popup(screen)
+	_login({"my_id": "a", "level": 1}, {})
+	screen.reload()
+	assert_bool(_popup_visible(screen)).is_false()
+	assert_bool((screen.get_node(POPUP_TIMER) as Timer).is_stopped()).is_true()
+
+
+## 前提: 一度開いて閉じ、再び開く。期待: 5 秒から数え直す（残りが 5 秒近くに戻る）。
+func test_popup_reopen_restarts_five_seconds() -> void:
+	_clock.now += 100
+	_login({"my_id": "a", "level": 1}, _stamina(42))
+	var screen := await _show_home()
+	var timer := screen.get_node(POPUP_TIMER) as Timer
+	_open_popup(screen)
+	timer.timeout.emit()
+	assert_bool(_popup_visible(screen)).is_false()
+	_open_popup(screen)
+	assert_bool(_popup_visible(screen)).is_true()
+	assert_float(timer.time_left).is_greater(4.0)
+
+
+## 前提: 遷移中（メールを押した後）。期待: スタミナを押しても開かない。
+func test_popup_does_not_open_while_leaving() -> void:
+	_login({"my_id": "A", "level": 1}, _stamina(42))
+	var screen := await _show_home_with_router(ScreenTestDoubles.FakeRouter.new())
+	(screen.get_node(MAIL_BUTTON) as Button).pressed.emit()
+	_open_popup(screen)
+	assert_bool(_popup_visible(screen)).is_false()
+
+
+## 前提: 1080x1920 に置いたホーム。期待: StaminaTapButton が値の行（ValueRow）の全面を覆い、高さは値の行以上で、
+## StaminaBox の矩形の内側。最小高さの強制はしない（最上段の高さを増やさない。H-U18）。
+func test_tap_button_covers_stamina_row() -> void:
+	_login({"my_id": "a", "level": 1}, _stamina(42))
+	var screen := await _show_home()
+	screen.size = Vector2(1080, 1920)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var button := screen.get_node(TAP) as Button
+	var box := screen.get_node(STAMINA_BOX) as Control
+	var row := screen.get_node(STAMINA_BOX + "/ValueRow") as Control
+	assert_bool(button.get_global_rect().encloses(row.get_global_rect())).is_true()
+	assert_bool(box.get_global_rect().encloses(button.get_global_rect())).is_true()
+	assert_float(button.custom_minimum_size.y).is_equal(0.0)
+	assert_str(button.text).is_equal("")
+	assert_int(row.mouse_filter).is_equal(Control.MOUSE_FILTER_IGNORE)
+
+
+## 前提: 通貨が表示の最大値を超える。期待: 画面は「999,999,999+」「999,999+」（頭打ち）。値の合算は変わらない
+## （HomeSummary は実際の値のまま。表示だけ頭打ち）。
+func test_currency_is_capped_on_screen() -> void:
+	var lists := _stamina(50)
+	lists["trx_wallet_list"] = [{"mst_item_id": "coin", "free_amount": 1_500_000_000}]
+	lists["trx_item_list"] = [{"mst_item_id": "free_diamond", "free_amount": 2_000_000}]
+	_login({"my_id": "a", "level": 1}, lists)
+	var screen := await _show_home()
+	assert_str(_text(screen, COIN)).is_equal("999,999,999+")
+	assert_str(_text(screen, DIAMOND)).is_equal("999,999+")
+	var summary := GetHomeSummaryUseCase.new(_repository, _levels, _config).handle()
+	assert_int(summary.coin).is_equal(1_500_000_000)
+	assert_int(summary.diamond_total).is_equal(2_000_000)
 
 
 ## master_data_loaded と同じ形のシグナルを持つだけの入れ物（CheckMasterDataUseCase を組み立てずに済ませる）。
@@ -262,7 +508,8 @@ class CheckMasterDataUseCaseHolder:
 
 ## レイアウト: 1080x1920（論理の画面。project.godot の window/size と stretch で実機も同じ幅）のビューポートで、
 ## 最上段（TopBar）の中の要素（レベル・スタミナ・コイン・ダイヤ）が画面内に収まり、互いに重ならず、パネルの内側に入る。
-## 最大の桁（999,999,999）でも 1 行に収まる。4 つの導線のボタンは画面内で、右の列は上からログインボーナス→メール、
+## 全部が最大（Lv.100・999 / 999・999,999,999+・999,999+。設計 10-1 の H-U9・H-U20）でも、1 行に収まり、省略記号が出ない。
+## 4 つの導線のボタンは画面内で、右の列は上からログインボーナス→メール、
 ## 左の列は上からお知らせ→通知。縦の列は最上段・互いに重ならない。
 ## 幅 720 の仮想の狭い画面は、文字 36 の最上段が収まらない（実測: 4 桁の値でも約 625 > 内側 624。5 桁で約 771）ので
 ## ここでは検査しない（導線の配置だけ home_nav_layout_test が 720 でも検査する）。実機の論理幅は常に 1080。
@@ -270,12 +517,13 @@ class CheckMasterDataUseCaseHolder:
 ## このテストは実機の確認の代わりにならない。
 ## 過去の見切れ（デスクトップの get_display_safe_area がモニター座標を返した）も、このテストでは検出できなかった。
 func test_layout_fits_in_viewport() -> void:
-	var amounts := {Vector2i(1080, 1920): 999999999}
+	_levels.rows[100] = 999
+	var amounts := {Vector2i(1080, 1920): 1_000_000_000}
 	for size: Vector2i in amounts:
-		var lists := _stamina(42)
+		var lists := _stamina(999)
 		lists["trx_wallet_list"] = [{"mst_item_id": "coin", "free_amount": amounts[size]}]
-		lists["trx_item_list"] = [{"mst_item_id": "free_diamond", "free_amount": amounts[size]}]
-		_login({"my_id": "ABCD1234", "name": "ながいなまえのひと", "level": 12}, lists)
+		lists["trx_item_list"] = [{"mst_item_id": "free_diamond", "free_amount": 1_000_000}]
+		_login({"my_id": "ABCD1234", "name": "ながいなまえのひと", "level": 100}, lists)
 		var viewport := SubViewport.new()
 		viewport.size = size
 		viewport.disable_3d = true
@@ -322,8 +570,12 @@ func test_layout_fits_in_viewport() -> void:
 				assert_float(rects[top_paths[i - 1]].end.x).is_less_equal(
 					rects[top_paths[i]].position.x
 				)
-		# 値の文字が潰れていない（最大の桁でも文字の幅が確保されている）
-		for path in [STAMINA, COIN, DIAMOND]:
+		# 表示は最大の文字列で、値の文字が潰れていない（文字の幅が確保され、省略記号が出ない）
+		assert_str(_text(screen, LEVEL)).is_equal("Lv.100")
+		assert_str(_text(screen, STAMINA)).is_equal("999 / 999")
+		assert_str(_text(screen, COIN)).is_equal("999,999,999+")
+		assert_str(_text(screen, DIAMOND)).is_equal("999,999+")
+		for path in [LEVEL, STAMINA, COIN, DIAMOND]:
 			var label := screen.get_node(path) as Label
 			var text_width := (
 				label

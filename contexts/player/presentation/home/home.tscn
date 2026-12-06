@@ -1,4 +1,4 @@
-[gd_scene load_steps=14 format=3 uid="uid://c3x7y9k2n5h8p"]
+[gd_scene load_steps=16 format=3 uid="uid://c3x7y9k2n5h8p"]
 
 [ext_resource type="Script" path="res://contexts/player/presentation/home/home_presenter.gd" id="1_home"]
 [ext_resource type="Theme" path="res://assets/ui/casual_theme.tres" id="2_theme"]
@@ -126,6 +126,26 @@ border_width_right = 4
 border_width_bottom = 4
 border_color = Color(1, 1, 1, 0.9)
 
+[sub_resource type="StyleBoxEmpty" id="StyleBoxEmpty_stamina_box"]
+content_margin_left = 8.0
+content_margin_right = 8.0
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_popup"]
+bg_color = Color(0.07, 0.11, 0.2, 0.96)
+corner_radius_top_left = 28
+corner_radius_top_right = 28
+corner_radius_bottom_right = 28
+corner_radius_bottom_left = 28
+border_width_left = 3
+border_width_top = 3
+border_width_right = 3
+border_width_bottom = 3
+border_color = Color(0.45, 0.6, 0.85, 0.7)
+content_margin_left = 20.0
+content_margin_top = 12.0
+content_margin_right = 20.0
+content_margin_bottom = 12.0
+
 [node name="Home" type="Control"]
 layout_mode = 3
 anchors_preset = 15
@@ -175,22 +195,24 @@ theme_override_styles/panel = SubResource("StyleBoxFlat_topbar")
 
 [node name="Row" type="HBoxContainer" parent="Margin/Root/TopBar"]
 layout_mode = 2
-theme_override_constants/separation = 16
+theme_override_constants/separation = 12
 
 [node name="LevelLabel" type="Label" parent="Margin/Root/TopBar/Row"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_vertical = 4
-theme_override_font_sizes/font_size = 36
+theme_override_font_sizes/font_size = 32
 text = "Lv.-"
 
-[node name="StaminaBox" type="VBoxContainer" parent="Margin/Root/TopBar/Row"]
+[node name="StaminaBox" type="PanelContainer" parent="Margin/Root/TopBar/Row"]
+unique_name_in_owner = true
 layout_mode = 2
 size_flags_vertical = 4
-theme_override_constants/separation = 0
+theme_override_styles/panel = SubResource("StyleBoxEmpty_stamina_box")
 
 [node name="ValueRow" type="HBoxContainer" parent="Margin/Root/TopBar/Row/StaminaBox"]
 layout_mode = 2
+mouse_filter = 2
 theme_override_constants/separation = 8
 
 [node name="StaminaIcon" parent="Margin/Root/TopBar/Row/StaminaBox/ValueRow" instance=ExtResource("5_icon")]
@@ -202,15 +224,13 @@ size_flags_vertical = 4
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_vertical = 4
-theme_override_font_sizes/font_size = 36
+theme_override_font_sizes/font_size = 32
 text = "-"
 
-[node name="StaminaRemainLabel" type="Label" parent="Margin/Root/TopBar/Row/StaminaBox"]
+[node name="StaminaTapButton" type="Button" parent="Margin/Root/TopBar/Row/StaminaBox"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 36)
 layout_mode = 2
-theme_override_font_sizes/font_size = 28
-horizontal_alignment = 1
+flat = true
 
 [node name="Spacer" type="Control" parent="Margin/Root/TopBar/Row"]
 layout_mode = 2
@@ -231,7 +251,7 @@ size_flags_vertical = 4
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_vertical = 4
-theme_override_font_sizes/font_size = 36
+theme_override_font_sizes/font_size = 32
 text = "-"
 
 [node name="DiamondBox" type="HBoxContainer" parent="Margin/Root/TopBar/Row"]
@@ -248,7 +268,7 @@ size_flags_vertical = 4
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_vertical = 4
-theme_override_font_sizes/font_size = 36
+theme_override_font_sizes/font_size = 32
 text = "-"
 
 [node name="Middle" type="HBoxContainer" parent="Margin/Root"]
@@ -366,3 +386,29 @@ theme_override_styles/panel = SubResource("StyleBoxFlat_badge")
 layout_mode = 2
 size_flags_vertical = 3
 mouse_filter = 2
+
+[node name="StaminaPopupLayer" type="Control" parent="."]
+unique_name_in_owner = true
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="StaminaPopup" type="PanelContainer" parent="StaminaPopupLayer"]
+unique_name_in_owner = true
+layout_mode = 0
+mouse_filter = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_popup")
+
+[node name="StaminaRemainLabel" type="Label" parent="StaminaPopupLayer/StaminaPopup"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 32
+
+[node name="StaminaPopupTimer" type="Timer" parent="."]
+unique_name_in_owner = true
+wait_time = 5.0
+one_shot = true
