@@ -1,8 +1,8 @@
 ## 通知 API 3 本の契約（architecture.md 7 節）。
 ##
 ## 実装: contexts/notification/data/repositories/notification_api_http_repository.gd。
-## 注意: 設計 md（3-2）はファイル名を notification_api_repository.gd と書くが、実装は notification_repository.gd
-##   （クラス名 NotificationRepository。段 1 で受け入れ済みの差分）。
+## 注意: ファイル名を notification_repository.gd（クラス名 NotificationRepository）にしたのは、依存チェックが
+##   *_api_repository.gd を data 層にしか置けないため（設計 md の 3-2 に反映済み。mailbox と同じ付け方）。
 ## 冪等キー: list は付けない（付けると 2xx の応答が 24 時間保存され、古い一覧・古い unread_count が返る）。
 ##   read・read_all は付ける。
 ## 失敗は例外にせず、結果の error（AppError）で返す。
