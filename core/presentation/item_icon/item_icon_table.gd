@@ -9,7 +9,8 @@
 class_name ItemIconTable
 extends RefCounted
 
-## キー → 絵。キーは `items/<mst_item.id>`・`fallback/category_<type>`・`fallback/unknown`・`ui/stamp_check`
+## キー → 絵。キーは `items/<mst_item.id>`・`fallback/category_<type>`・`fallback/unknown`・
+## `ui/<名前>`（UI_SPECS。stamp_check・nav_*・stamina・coin・diamond）
 const TEXTURES := {
 	"items/item_heal_001": preload("res://assets/icons/items/item_heal_001.svg"),
 	"items/item_heal_002": preload("res://assets/icons/items/item_heal_002.svg"),
@@ -53,6 +54,13 @@ const TEXTURES := {
 	"fallback/category_points": preload("res://assets/icons/fallback/category_points.svg"),
 	"fallback/unknown": preload("res://assets/icons/fallback/unknown.svg"),
 	"ui/stamp_check": preload("res://assets/icons/ui/stamp_check.svg"),
+	"ui/nav_mail": preload("res://assets/icons/ui/nav_mail.svg"),
+	"ui/nav_info": preload("res://assets/icons/ui/nav_info.svg"),
+	"ui/nav_bell": preload("res://assets/icons/ui/nav_bell.svg"),
+	"ui/nav_calendar": preload("res://assets/icons/ui/nav_calendar.svg"),
+	"ui/stamina": preload("res://assets/icons/ui/stamina.svg"),
+	"ui/coin": preload("res://assets/icons/ui/coin.svg"),
+	"ui/diamond": preload("res://assets/icons/ui/diamond.svg"),
 }
 
 

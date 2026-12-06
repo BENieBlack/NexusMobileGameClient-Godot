@@ -22,8 +22,8 @@ const ACTION_DELAY := 1.5
 const SHOT_SETTLE := 0.5
 
 ## ホームの「お知らせ」ボタンとバッジ
-const HOME_BUTTON := "Margin/Root/NavRow/NoticeButton"
-const HOME_BADGE := "Margin/Root/NavRow/NoticeButton/NoticeBadge"
+const HOME_BUTTON := "Margin/Root/Middle/LeftNav/NoticeButton"
+const HOME_BADGE := "Margin/Root/Middle/LeftNav/NoticeButton/NoticeBadge"
 const SCROLL := "Margin/Root/ListArea/ListScroll"
 const TABS_SCROLL := "Margin/Root/CategoryScroll"
 const TABS := "Margin/Root/CategoryScroll/CategoryTabs"

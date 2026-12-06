@@ -1,5 +1,5 @@
 ## ItemIconTable（生成物。キー → preload した絵。client_design.md 5-3）のテスト。
-## 守るもの: 全キーの絵が実在する（preload が通っている）、必須のキー（unknown・stamp・mst_item の全 29 行・
+## 守るもの: 全キーの絵が実在する（preload が通っている）、必須のキー（unknown・ui/ の 8 点・mst_item の全 29 行・
 ## 9 種類のカテゴリ）が在る、無いキーは null（has_key が偽）。
 extends GdUnitTestSuite
 
@@ -61,6 +61,12 @@ func test_every_key_has_a_texture() -> void:
 func test_unknown_and_stamp_exist() -> void:
 	assert_bool(ItemIconTable.has_key("fallback/unknown")).is_true()
 	assert_bool(ItemIconTable.has_key("ui/stamp_check")).is_true()
+
+
+## 前提: ホームの導線 4 点・最上段の 3 点（home-player-info 10-3）。期待: 全部在る（ui/ の足し忘れの検出）。
+func test_home_ui_icons_exist() -> void:
+	for name in ["nav_mail", "nav_info", "nav_bell", "nav_calendar", "stamina", "coin", "diamond"]:
+		assert_bool(ItemIconTable.has_key("ui/" + name)).is_true()
 
 
 ## 前提: mst_item の全 29 行。期待: ID の絵が全部在る（足し忘れの検出。マスターが増えたらここも直す）。

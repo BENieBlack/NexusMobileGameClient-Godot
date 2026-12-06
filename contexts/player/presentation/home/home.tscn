@@ -1,4 +1,4 @@
-[gd_scene load_steps=9 format=3 uid="uid://c3x7y9k2n5h8p"]
+[gd_scene load_steps=14 format=3 uid="uid://c3x7y9k2n5h8p"]
 
 [ext_resource type="Script" path="res://contexts/player/presentation/home/home_presenter.gd" id="1_home"]
 [ext_resource type="Theme" path="res://assets/ui/casual_theme.tres" id="2_theme"]
@@ -6,7 +6,23 @@
 [ext_resource type="PackedScene" path="res://core/presentation/item_icon/item_icon.tscn" id="5_icon"]
 [ext_resource type="PackedScene" path="res://core/presentation/background_moon/background_moon.tscn" id="moon_scene"]
 
-[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_panel"]
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_topbar"]
+bg_color = Color(0.07, 0.11, 0.2, 0.92)
+corner_radius_top_left = 28
+corner_radius_top_right = 28
+corner_radius_bottom_right = 28
+corner_radius_bottom_left = 28
+border_width_left = 3
+border_width_top = 3
+border_width_right = 3
+border_width_bottom = 3
+border_color = Color(0.45, 0.6, 0.85, 0.7)
+content_margin_left = 24.0
+content_margin_top = 12.0
+content_margin_right = 24.0
+content_margin_bottom = 12.0
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_nav"]
 bg_color = Color(0.07, 0.11, 0.2, 0.92)
 corner_radius_top_left = 28
 corner_radius_top_right = 28
@@ -18,16 +34,80 @@ border_width_right = 3
 border_width_bottom = 3
 border_color = Color(0.45, 0.6, 0.85, 0.7)
 content_margin_left = 28.0
-content_margin_top = 20.0
+content_margin_top = 28.0
 content_margin_right = 28.0
-content_margin_bottom = 20.0
+content_margin_bottom = 28.0
 
-[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_badge"]
-bg_color = Color(0, 0, 0, 0)
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_nav_hover"]
+bg_color = Color(0.12, 0.18, 0.32, 0.95)
 corner_radius_top_left = 28
 corner_radius_top_right = 28
 corner_radius_bottom_right = 28
 corner_radius_bottom_left = 28
+border_width_left = 3
+border_width_top = 3
+border_width_right = 3
+border_width_bottom = 3
+border_color = Color(0.6, 0.75, 1.0, 0.85)
+content_margin_left = 28.0
+content_margin_top = 28.0
+content_margin_right = 28.0
+content_margin_bottom = 28.0
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_nav_pressed"]
+bg_color = Color(0.18, 0.27, 0.46, 0.97)
+corner_radius_top_left = 28
+corner_radius_top_right = 28
+corner_radius_bottom_right = 28
+corner_radius_bottom_left = 28
+border_width_left = 3
+border_width_top = 3
+border_width_right = 3
+border_width_bottom = 3
+border_color = Color(0.75, 0.85, 1.0, 0.95)
+content_margin_left = 28.0
+content_margin_top = 28.0
+content_margin_right = 28.0
+content_margin_bottom = 28.0
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_nav_disabled"]
+bg_color = Color(0.07, 0.11, 0.2, 0.55)
+corner_radius_top_left = 28
+corner_radius_top_right = 28
+corner_radius_bottom_right = 28
+corner_radius_bottom_left = 28
+border_width_left = 3
+border_width_top = 3
+border_width_right = 3
+border_width_bottom = 3
+border_color = Color(0.45, 0.6, 0.85, 0.35)
+content_margin_left = 28.0
+content_margin_top = 28.0
+content_margin_right = 28.0
+content_margin_bottom = 28.0
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_nav_focus"]
+bg_color = Color(0, 0, 0, 0)
+corner_radius_top_left = 18
+corner_radius_top_right = 18
+corner_radius_bottom_right = 18
+corner_radius_bottom_left = 18
+border_width_left = 4
+border_width_top = 4
+border_width_right = 4
+border_width_bottom = 4
+border_color = Color(1.0, 1.0, 1.0, 0.9)
+content_margin_left = 28.0
+content_margin_top = 28.0
+content_margin_right = 28.0
+content_margin_bottom = 28.0
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_badge"]
+bg_color = Color(0, 0, 0, 0)
+corner_radius_top_left = 18
+corner_radius_top_right = 18
+corner_radius_bottom_right = 18
+corner_radius_bottom_left = 18
 border_width_left = 4
 border_width_top = 4
 border_width_right = 4
@@ -36,10 +116,10 @@ border_color = Color(1, 1, 1, 0.9)
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_notice_badge"]
 bg_color = Color(0.9, 0.2, 0.2, 1)
-corner_radius_top_left = 28
-corner_radius_top_right = 28
-corner_radius_bottom_right = 28
-corner_radius_bottom_left = 28
+corner_radius_top_left = 18
+corner_radius_top_right = 18
+corner_radius_bottom_right = 18
+corner_radius_bottom_left = 18
 border_width_left = 4
 border_width_top = 4
 border_width_right = 4
@@ -89,188 +169,200 @@ theme_override_constants/margin_bottom = 96
 layout_mode = 2
 theme_override_constants/separation = 32
 
-[node name="PlayerPanel" type="PanelContainer" parent="Margin/Root"]
+[node name="TopBar" type="PanelContainer" parent="Margin/Root"]
 layout_mode = 2
-theme_override_styles/panel = SubResource("StyleBoxFlat_panel")
+theme_override_styles/panel = SubResource("StyleBoxFlat_topbar")
 
-[node name="VBox" type="VBoxContainer" parent="Margin/Root/PlayerPanel"]
+[node name="Row" type="HBoxContainer" parent="Margin/Root/TopBar"]
 layout_mode = 2
+theme_override_constants/separation = 16
 
-[node name="NameLabel" type="Label" parent="Margin/Root/PlayerPanel/VBox"]
+[node name="LevelLabel" type="Label" parent="Margin/Root/TopBar/Row"]
+unique_name_in_owner = true
 layout_mode = 2
-theme_override_font_sizes/font_size = 56
-text = "名前なし"
-text_overrun_behavior = 3
-
-[node name="Row" type="HBoxContainer" parent="Margin/Root/PlayerPanel/VBox"]
-layout_mode = 2
-
-[node name="IdLabel" type="Label" parent="Margin/Root/PlayerPanel/VBox/Row"]
-layout_mode = 2
-size_flags_horizontal = 3
+size_flags_vertical = 4
 theme_override_font_sizes/font_size = 36
-text = "ID: -"
-text_overrun_behavior = 3
-
-[node name="LevelLabel" type="Label" parent="Margin/Root/PlayerPanel/VBox/Row"]
-layout_mode = 2
-theme_override_font_sizes/font_size = 48
 text = "Lv.-"
-horizontal_alignment = 2
 
-[node name="StaminaPanel" type="PanelContainer" parent="Margin/Root"]
+[node name="StaminaBox" type="VBoxContainer" parent="Margin/Root/TopBar/Row"]
 layout_mode = 2
-theme_override_styles/panel = SubResource("StyleBoxFlat_panel")
+size_flags_vertical = 4
+theme_override_constants/separation = 0
 
-[node name="VBox" type="VBoxContainer" parent="Margin/Root/StaminaPanel"]
+[node name="ValueRow" type="HBoxContainer" parent="Margin/Root/TopBar/Row/StaminaBox"]
 layout_mode = 2
+theme_override_constants/separation = 8
 
-[node name="StaminaTitle" type="Label" parent="Margin/Root/StaminaPanel/VBox"]
+[node name="StaminaIcon" parent="Margin/Root/TopBar/Row/StaminaBox/ValueRow" instance=ExtResource("5_icon")]
+unique_name_in_owner = true
 layout_mode = 2
+size_flags_vertical = 4
+
+[node name="StaminaValueLabel" type="Label" parent="Margin/Root/TopBar/Row/StaminaBox/ValueRow"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_vertical = 4
 theme_override_font_sizes/font_size = 36
-text = "スタミナ"
-
-[node name="ValueRow" type="HBoxContainer" parent="Margin/Root/StaminaPanel/VBox"]
-layout_mode = 2
-theme_override_constants/separation = 16
-
-[node name="StaminaIcon" parent="Margin/Root/StaminaPanel/VBox/ValueRow" instance=ExtResource("5_icon")]
-layout_mode = 2
-size_flags_vertical = 4
-
-[node name="StaminaValueLabel" type="Label" parent="Margin/Root/StaminaPanel/VBox/ValueRow"]
-layout_mode = 2
-size_flags_horizontal = 3
-size_flags_vertical = 4
-theme_override_font_sizes/font_size = 72
 text = "-"
-text_overrun_behavior = 3
 
-[node name="StaminaRemainLabel" type="Label" parent="Margin/Root/StaminaPanel/VBox"]
-custom_minimum_size = Vector2(0, 48)
+[node name="StaminaRemainLabel" type="Label" parent="Margin/Root/TopBar/Row/StaminaBox"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 36)
 layout_mode = 2
-theme_override_font_sizes/font_size = 36
-text_overrun_behavior = 3
+theme_override_font_sizes/font_size = 28
+horizontal_alignment = 1
 
-[node name="CurrencyRow" type="HBoxContainer" parent="Margin/Root"]
-layout_mode = 2
-theme_override_constants/separation = 32
-
-[node name="CoinPanel" type="PanelContainer" parent="Margin/Root/CurrencyRow"]
+[node name="Spacer" type="Control" parent="Margin/Root/TopBar/Row"]
 layout_mode = 2
 size_flags_horizontal = 3
-size_flags_stretch_ratio = 1.0
-theme_override_styles/panel = SubResource("StyleBoxFlat_panel")
-
-[node name="VBox" type="VBoxContainer" parent="Margin/Root/CurrencyRow/CoinPanel"]
-layout_mode = 2
-
-[node name="CoinTitle" type="Label" parent="Margin/Root/CurrencyRow/CoinPanel/VBox"]
-layout_mode = 2
-theme_override_font_sizes/font_size = 36
-text = "コイン"
-
-[node name="ValueRow" type="HBoxContainer" parent="Margin/Root/CurrencyRow/CoinPanel/VBox"]
-layout_mode = 2
-theme_override_constants/separation = 16
-
-[node name="CoinIcon" parent="Margin/Root/CurrencyRow/CoinPanel/VBox/ValueRow" instance=ExtResource("5_icon")]
-layout_mode = 2
-size_flags_vertical = 4
-
-[node name="CoinValueLabel" type="Label" parent="Margin/Root/CurrencyRow/CoinPanel/VBox/ValueRow"]
-layout_mode = 2
-size_flags_horizontal = 3
-size_flags_vertical = 4
-theme_override_font_sizes/font_size = 56
-text = "-"
-text_overrun_behavior = 3
-
-[node name="DiamondPanel" type="PanelContainer" parent="Margin/Root/CurrencyRow"]
-layout_mode = 2
-size_flags_horizontal = 3
-size_flags_stretch_ratio = 1.0
-theme_override_styles/panel = SubResource("StyleBoxFlat_panel")
-
-[node name="VBox" type="VBoxContainer" parent="Margin/Root/CurrencyRow/DiamondPanel"]
-layout_mode = 2
-
-[node name="DiamondTitle" type="Label" parent="Margin/Root/CurrencyRow/DiamondPanel/VBox"]
-layout_mode = 2
-theme_override_font_sizes/font_size = 36
-text = "ダイヤ"
-
-[node name="ValueRow" type="HBoxContainer" parent="Margin/Root/CurrencyRow/DiamondPanel/VBox"]
-layout_mode = 2
-theme_override_constants/separation = 16
-
-[node name="DiamondIcon" parent="Margin/Root/CurrencyRow/DiamondPanel/VBox/ValueRow" instance=ExtResource("5_icon")]
-layout_mode = 2
-size_flags_vertical = 4
-
-[node name="DiamondValueLabel" type="Label" parent="Margin/Root/CurrencyRow/DiamondPanel/VBox/ValueRow"]
-layout_mode = 2
-size_flags_horizontal = 3
-size_flags_vertical = 4
-theme_override_font_sizes/font_size = 56
-text = "-"
-text_overrun_behavior = 3
-
-[node name="Spacer" type="Control" parent="Margin/Root"]
-layout_mode = 2
-size_flags_vertical = 3
-
-[node name="NavRow" type="HBoxContainer" parent="Margin/Root"]
-layout_mode = 2
-theme_override_constants/separation = 32
-
-[node name="MailButton" type="Button" parent="Margin/Root/NavRow"]
-custom_minimum_size = Vector2(0, 160)
-layout_mode = 2
-size_flags_horizontal = 3
-theme_override_font_sizes/font_size = 48
-text = "メール"
-
-[node name="MailBadge" type="PanelContainer" parent="Margin/Root/NavRow/MailButton"]
-custom_minimum_size = Vector2(48, 48)
-layout_mode = 1
-anchors_preset = 1
-anchor_left = 1.0
-anchor_right = 1.0
-offset_left = -60.0
-offset_top = -12.0
-offset_right = -12.0
-offset_bottom = 36.0
-grow_horizontal = 0
 mouse_filter = 2
-theme_override_styles/panel = SubResource("StyleBoxFlat_badge")
 
-[node name="NoticeButton" type="Button" parent="Margin/Root/NavRow"]
-custom_minimum_size = Vector2(0, 160)
+[node name="CoinBox" type="HBoxContainer" parent="Margin/Root/TopBar/Row"]
 layout_mode = 2
-size_flags_horizontal = 3
-theme_override_font_sizes/font_size = 48
-text = "お知らせ"
+size_flags_vertical = 4
+theme_override_constants/separation = 8
 
-[node name="NoticeBadge" type="PanelContainer" parent="Margin/Root/NavRow/NoticeButton"]
+[node name="CoinIcon" parent="Margin/Root/TopBar/Row/CoinBox" instance=ExtResource("5_icon")]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_vertical = 4
+
+[node name="CoinValueLabel" type="Label" parent="Margin/Root/TopBar/Row/CoinBox"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_vertical = 4
+theme_override_font_sizes/font_size = 36
+text = "-"
+
+[node name="DiamondBox" type="HBoxContainer" parent="Margin/Root/TopBar/Row"]
+layout_mode = 2
+size_flags_vertical = 4
+theme_override_constants/separation = 8
+
+[node name="DiamondIcon" parent="Margin/Root/TopBar/Row/DiamondBox" instance=ExtResource("5_icon")]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_vertical = 4
+
+[node name="DiamondValueLabel" type="Label" parent="Margin/Root/TopBar/Row/DiamondBox"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_vertical = 4
+theme_override_font_sizes/font_size = 36
+text = "-"
+
+[node name="Middle" type="HBoxContainer" parent="Margin/Root"]
+layout_mode = 2
+
+[node name="LeftNav" type="VBoxContainer" parent="Margin/Root/Middle"]
+layout_mode = 2
+theme_override_constants/separation = 16
+
+[node name="NoticeButton" type="Button" parent="Margin/Root/Middle/LeftNav"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(144, 144)
+layout_mode = 2
+theme_override_styles/focus = SubResource("StyleBoxFlat_nav_focus")
+theme_override_styles/disabled = SubResource("StyleBoxFlat_nav_disabled")
+theme_override_styles/hover = SubResource("StyleBoxFlat_nav_hover")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_nav_pressed")
+theme_override_styles/normal = SubResource("StyleBoxFlat_nav")
+icon_alignment = 1
+expand_icon = true
+
+[node name="NoticeBadge" type="PanelContainer" parent="Margin/Root/Middle/LeftNav/NoticeButton"]
+unique_name_in_owner = true
 visible = false
-custom_minimum_size = Vector2(48, 48)
+custom_minimum_size = Vector2(36, 36)
 layout_mode = 1
 anchors_preset = 1
 anchor_left = 1.0
 anchor_right = 1.0
-offset_left = -60.0
-offset_top = -12.0
-offset_right = -12.0
-offset_bottom = 36.0
+offset_left = -44.0
+offset_top = 8.0
+offset_right = -8.0
+offset_bottom = 44.0
 grow_horizontal = 0
 mouse_filter = 2
 theme_override_styles/panel = SubResource("StyleBoxFlat_notice_badge")
 
-[node name="LoginBonusButton" type="Button" parent="Margin/Root/NavRow"]
-custom_minimum_size = Vector2(0, 160)
+[node name="NotificationButton" type="Button" parent="Margin/Root/Middle/LeftNav"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(144, 144)
+layout_mode = 2
+theme_override_styles/focus = SubResource("StyleBoxFlat_nav_focus")
+theme_override_styles/disabled = SubResource("StyleBoxFlat_nav_disabled")
+theme_override_styles/hover = SubResource("StyleBoxFlat_nav_hover")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_nav_pressed")
+theme_override_styles/normal = SubResource("StyleBoxFlat_nav")
+icon_alignment = 1
+expand_icon = true
+
+[node name="NotificationBadge" type="PanelContainer" parent="Margin/Root/Middle/LeftNav/NotificationButton"]
+unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(36, 36)
+layout_mode = 1
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -44.0
+offset_top = 8.0
+offset_right = -8.0
+offset_bottom = 44.0
+grow_horizontal = 0
+mouse_filter = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_notice_badge")
+
+[node name="Spacer" type="Control" parent="Margin/Root/Middle"]
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_font_sizes/font_size = 44
-text = "ログイン\nボーナス"
-clip_text = true
+mouse_filter = 2
+
+[node name="RightNav" type="VBoxContainer" parent="Margin/Root/Middle"]
+layout_mode = 2
+theme_override_constants/separation = 16
+
+[node name="LoginBonusButton" type="Button" parent="Margin/Root/Middle/RightNav"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(144, 144)
+layout_mode = 2
+theme_override_styles/focus = SubResource("StyleBoxFlat_nav_focus")
+theme_override_styles/disabled = SubResource("StyleBoxFlat_nav_disabled")
+theme_override_styles/hover = SubResource("StyleBoxFlat_nav_hover")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_nav_pressed")
+theme_override_styles/normal = SubResource("StyleBoxFlat_nav")
+icon_alignment = 1
+expand_icon = true
+
+[node name="MailButton" type="Button" parent="Margin/Root/Middle/RightNav"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(144, 144)
+layout_mode = 2
+theme_override_styles/focus = SubResource("StyleBoxFlat_nav_focus")
+theme_override_styles/disabled = SubResource("StyleBoxFlat_nav_disabled")
+theme_override_styles/hover = SubResource("StyleBoxFlat_nav_hover")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_nav_pressed")
+theme_override_styles/normal = SubResource("StyleBoxFlat_nav")
+icon_alignment = 1
+expand_icon = true
+
+[node name="MailBadge" type="PanelContainer" parent="Margin/Root/Middle/RightNav/MailButton"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(36, 36)
+layout_mode = 1
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -44.0
+offset_top = 8.0
+offset_right = -8.0
+offset_bottom = 44.0
+grow_horizontal = 0
+mouse_filter = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_badge")
+
+[node name="Spacer" type="Control" parent="Margin/Root"]
+layout_mode = 2
+size_flags_vertical = 3
+mouse_filter = 2

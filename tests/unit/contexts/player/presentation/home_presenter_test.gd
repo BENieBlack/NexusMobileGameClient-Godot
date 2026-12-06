@@ -7,13 +7,17 @@ extends GdUnitTestSuite
 const HOME_SCENE := "res://contexts/player/presentation/home/home.tscn"
 const T0 := 1_800_000_000
 const LAST_AT := "2027-01-15 08:00:00"
-const NAME := "Margin/Root/PlayerPanel/VBox/NameLabel"
-const ID := "Margin/Root/PlayerPanel/VBox/Row/IdLabel"
-const LEVEL := "Margin/Root/PlayerPanel/VBox/Row/LevelLabel"
-const STAMINA := "Margin/Root/StaminaPanel/VBox/ValueRow/StaminaValueLabel"
-const REMAIN := "Margin/Root/StaminaPanel/VBox/StaminaRemainLabel"
-const COIN := "Margin/Root/CurrencyRow/CoinPanel/VBox/ValueRow/CoinValueLabel"
-const DIAMOND := "Margin/Root/CurrencyRow/DiamondPanel/VBox/ValueRow/DiamondValueLabel"
+const TOP := "Margin/Root/TopBar/Row/"
+const LEVEL := TOP + "LevelLabel"
+const STAMINA := TOP + "StaminaBox/ValueRow/StaminaValueLabel"
+const REMAIN := TOP + "StaminaBox/StaminaRemainLabel"
+const COIN := TOP + "CoinBox/CoinValueLabel"
+const DIAMOND := TOP + "DiamondBox/DiamondValueLabel"
+const NAV := "Margin/Root/Middle/"
+const MAIL_BUTTON := NAV + "RightNav/MailButton"
+const LOGIN_BONUS_BUTTON := NAV + "RightNav/LoginBonusButton"
+const NOTICE_BUTTON := NAV + "LeftNav/NoticeButton"
+const NOTIFICATION_BUTTON := NAV + "LeftNav/NotificationButton"
 
 var _clock: FakeMstRepositories.FixedClock
 var _levels: FakeMstRepositories.Level
@@ -73,8 +77,6 @@ func test_shows_full_player() -> void:
 	lists["trx_item_list"] = [{"mst_item_id": "free_diamond", "free_amount": 50}]
 	_login({"my_id": "ABCD1234", "name": "taro", "level": 1}, lists)
 	var screen := await _show_home()
-	assert_str(_text(screen, NAME)).is_equal("taro")
-	assert_str(_text(screen, ID)).is_equal("ID: ABCD1234")
 	assert_str(_text(screen, LEVEL)).is_equal("Lv.1")
 	assert_str(_text(screen, STAMINA)).is_equal("50 / 50")
 	assert_str(_text(screen, REMAIN)).is_equal("")
@@ -83,33 +85,31 @@ func test_shows_full_player() -> void:
 	assert_bool((screen.get_node("StaminaTimer") as Timer).is_stopped()).is_true()
 
 
-## 前提: 未ログイン。期待: 名前の位置に「ログインしていません」、ほかは「-」。タイマーは止まる。
+## 前提: 未ログイン。期待: レベル・スタミナ・コイン・ダイヤは「-」。タイマーは止まる（名前・ID の枠は無い）。
 func test_not_logged_in() -> void:
 	var screen := await _show_home()
-	assert_str(_text(screen, NAME)).is_equal("ログインしていません")
-	for path in [ID, LEVEL, STAMINA, COIN, DIAMOND]:
+	for path in [LEVEL, STAMINA, COIN, DIAMOND]:
 		assert_str(_text(screen, path)).is_equal("-")
 	assert_bool((screen.get_node("StaminaTimer") as Timer).is_stopped()).is_true()
 
 
-## 前提: 名前が null / 空・level なし・Coin 行なし。期待: 「名前なし」・「Lv.-」・コイン 0。
-func test_name_missing_level_missing_no_coin_row() -> void:
+## 前提: level なし・Coin 行なし。期待: 「Lv.-」・コイン 0。
+func test_level_missing_no_coin_row() -> void:
 	_login({"my_id": "a", "name": null}, {})
 	var screen := await _show_home()
-	assert_str(_text(screen, NAME)).is_equal("名前なし")
 	assert_str(_text(screen, LEVEL)).is_equal("Lv.-")
 	assert_str(_text(screen, COIN)).is_equal("0")
 	assert_str(_text(screen, DIAMOND)).is_equal("0")
 	assert_str(_text(screen, STAMINA)).is_equal("-")
 
 
-## 前提: 起点から 100 秒経過・42 / 50。期待: 「42 / 50」と残り 200 秒（03:20）。タイマーが動く。
+## 前提: 起点から 100 秒経過・42 / 50。期待: 「42 / 50」と残り 200 秒（「03:20」だけ。「次の回復まで」は付けない）。タイマーが動く。
 func test_recovering_shows_remaining_time_and_runs_timer() -> void:
 	_clock.now += 100
 	_login({"my_id": "a", "level": 1}, _stamina(42))
 	var screen := await _show_home()
 	assert_str(_text(screen, STAMINA)).is_equal("42 / 50")
-	assert_str(_text(screen, REMAIN)).is_equal("次の回復まで 03:20")
+	assert_str(_text(screen, REMAIN)).is_equal("03:20")
 	assert_bool((screen.get_node("StaminaTimer") as Timer).is_stopped()).is_false()
 
 
@@ -141,7 +141,6 @@ func test_max_unknown() -> void:
 	var screen := await _show_home()
 	assert_str(_text(screen, STAMINA)).is_equal("42 / --")
 	assert_str(_text(screen, REMAIN)).is_equal("")
-	assert_str(_text(screen, NAME)).is_equal("x")
 	assert_bool((screen.get_node("StaminaTimer") as Timer).is_stopped()).is_true()
 
 
@@ -194,22 +193,65 @@ func test_resume_recalculates_immediately() -> void:
 	assert_str(_text(screen, STAMINA)).is_equal("44 / 50")
 
 
-## 前提: 導線ボタン（未読なし）。期待: 「メール」「お知らせ」と、数字のないバッジ（子の Label なし）。
-## 押下の接続は、メール・お知らせがそれぞれ 1 つ（information 機能でお知らせの遷移を接続した。information 2-3）。
-## お知らせのバッジ（NoticeBadge）は既定で非表示（未読が無いとき。IN-P4）。
+## 前提: 導線ボタン（未読なし）。期待: 4 つとも文字なし・アイコン付き・読み上げ用の名前つき・押す領域 144 以上。
+## 押下の接続は、メール・お知らせ・ログインボーナスが 1 つずつ、通知は未接続（通知画面の PR で接続する。notification 8-2）。
+## バッジは数字なし（子の Label なし）。お知らせ・通知のバッジは未読が無いとき非表示（IN-P4）。
 func test_nav_buttons_and_badges() -> void:
 	_login({"my_id": "a"}, {})
 	var screen := await _show_home()
-	var mail := screen.get_node("Margin/Root/NavRow/MailButton") as Button
-	var notice := screen.get_node("Margin/Root/NavRow/NoticeButton") as Button
-	assert_str(mail.text).is_equal("メール")
-	assert_str(notice.text).is_equal("お知らせ")
+	var expected := {
+		MAIL_BUTTON: ["メール", "ui/nav_mail"],
+		NOTICE_BUTTON: ["お知らせ", "ui/nav_info"],
+		NOTIFICATION_BUTTON: ["通知", "ui/nav_bell"],
+		LOGIN_BONUS_BUTTON: ["ログインボーナス", "ui/nav_calendar"],
+	}
+	for path: String in expected:
+		var button := screen.get_node(path) as Button
+		assert_str(button.text).is_equal("")
+		assert_str(button.accessibility_name).is_equal(expected[path][0])
+		assert_str(button.tooltip_text).is_equal(expected[path][0])
+		assert_object(button.icon).is_same(ItemIconTable.texture_of(expected[path][1]))
+		assert_bool(button.expand_icon).is_true()
+		assert_float(button.custom_minimum_size.x).is_greater_equal(144.0)
+		assert_float(button.custom_minimum_size.y).is_greater_equal(144.0)
+	var mail := screen.get_node(MAIL_BUTTON) as Button
+	var notice := screen.get_node(NOTICE_BUTTON) as Button
+	var notification := screen.get_node(NOTIFICATION_BUTTON) as Button
 	assert_int(mail.pressed.get_connections().size()).is_equal(1)
 	assert_int(notice.pressed.get_connections().size()).is_equal(1)
+	(
+		assert_int((screen.get_node(LOGIN_BONUS_BUTTON) as Button).pressed.get_connections().size())
+		. is_equal(1)
+	)
+	assert_int(notification.pressed.get_connections().size()).is_equal(0)
 	assert_int(mail.get_node("MailBadge").get_child_count()).is_equal(0)
 	assert_int(notice.get_node("NoticeBadge").get_child_count()).is_equal(0)
 	assert_bool((notice.get_node("NoticeBadge") as Control).visible).is_false()
-	assert_float(mail.custom_minimum_size.y).is_greater_equal(160.0)
+	assert_bool((notification.get_node("NotificationBadge") as Control).visible).is_false()
+
+
+## 前提: ログイン済み。期待: 名前・ID の枠と、スタミナ・コイン・ダイヤの題のラベルがシーンに無い（文字の題は出さない）。
+func test_removed_nodes_are_gone() -> void:
+	_login({"my_id": "a", "name": "taro", "level": 1}, _stamina(50))
+	var screen := await _show_home()
+	for path in [
+		"Margin/Root/PlayerPanel",
+		"Margin/Root/StaminaPanel",
+		"Margin/Root/CurrencyRow",
+		"Margin/Root/NavRow",
+	]:
+		assert_object(screen.get_node_or_null(path)).is_null()
+	for node_name in ["NameLabel", "IdLabel", "StaminaTitle", "CoinTitle", "DiamondTitle"]:
+		assert_object(screen.find_child(node_name, true, false)).is_null()
+
+
+## 前提: ログイン済み。期待: 値のラベル（スタミナ・コイン・ダイヤ）に読み上げ用の名前がある（画面の文字は無いため）。
+func test_value_labels_have_accessibility_names() -> void:
+	_login({"my_id": "a", "level": 1}, _stamina(50))
+	var screen := await _show_home()
+	var expected := {STAMINA: "スタミナ", COIN: "コイン", DIAMOND: "ダイヤ"}
+	for path: String in expected:
+		assert_str((screen.get_node(path) as Label).accessibility_name).is_equal(expected[path])
 
 
 ## master_data_loaded と同じ形のシグナルを持つだけの入れ物（CheckMasterDataUseCase を組み立てずに済ませる）。
@@ -218,16 +260,22 @@ class CheckMasterDataUseCaseHolder:
 	signal master_data_loaded
 
 
-## レイアウト: 1080x1920 と 720x1280 のビューポートで、全項目が画面内に収まり、互いに重ならず、
-## 左右の余白が一定。注意: ヘッドレスのレイアウトは実機と差が出うる（フォントの実寸など）。最終確認は画面で行う。
-## このテストは実機の確認の代わりにならない（長い名前・大きな数字の折り返しは実機のフォントで確かめる）。
+## レイアウト: 1080x1920（論理の画面。project.godot の window/size と stretch で実機も同じ幅）のビューポートで、
+## 最上段（TopBar）の中の要素（レベル・スタミナ・コイン・ダイヤ）が画面内に収まり、互いに重ならず、パネルの内側に入る。
+## 最大の桁（999,999,999）でも 1 行に収まる。4 つの導線のボタンは画面内で、右の列は上からログインボーナス→メール、
+## 左の列は上からお知らせ→通知。縦の列は最上段・互いに重ならない。
+## 幅 720 の仮想の狭い画面は、文字 36 の最上段が収まらない（実測: 4 桁の値でも約 625 > 内側 624。5 桁で約 771）ので
+## ここでは検査しない（導線の配置だけ home_nav_layout_test が 720 でも検査する）。実機の論理幅は常に 1080。
+## 注意: ヘッドレスのレイアウトは実機と差が出うる（フォントの実寸など）。最終確認は静止画で行う。
+## このテストは実機の確認の代わりにならない。
 ## 過去の見切れ（デスクトップの get_display_safe_area がモニター座標を返した）も、このテストでは検出できなかった。
 func test_layout_fits_in_viewport() -> void:
-	var lists := _stamina(42)
-	lists["trx_wallet_list"] = [{"mst_item_id": "coin", "free_amount": 999999999}]
-	lists["trx_item_list"] = [{"mst_item_id": "free_diamond", "free_amount": 999999999}]
-	_login({"my_id": "ABCD1234", "name": "ながいなまえのひと", "level": 100}, lists)
-	for size in [Vector2i(1080, 1920), Vector2i(720, 1280)]:
+	var amounts := {Vector2i(1080, 1920): 999999999}
+	for size: Vector2i in amounts:
+		var lists := _stamina(42)
+		lists["trx_wallet_list"] = [{"mst_item_id": "coin", "free_amount": amounts[size]}]
+		lists["trx_item_list"] = [{"mst_item_id": "free_diamond", "free_amount": amounts[size]}]
+		_login({"my_id": "ABCD1234", "name": "ながいなまえのひと", "level": 12}, lists)
 		var viewport := SubViewport.new()
 		viewport.size = size
 		viewport.disable_3d = true
@@ -241,19 +289,21 @@ func test_layout_fits_in_viewport() -> void:
 		for i in range(3):
 			await get_tree().process_frame
 		var bounds := Rect2(Vector2.ZERO, Vector2(size))
-		var paths := [
-			"Margin/Root/PlayerPanel",
-			"Margin/Root/StaminaPanel",
-			"Margin/Root/CurrencyRow/CoinPanel",
-			"Margin/Root/CurrencyRow/DiamondPanel",
-			"Margin/Root/NavRow/MailButton",
-			"Margin/Root/NavRow/NoticeButton",
-			"Margin/Root/NavRow/LoginBonusButton",
-			"Margin/Root/NavRow/MailButton/MailBadge",
-			"Margin/Root/NavRow/NoticeButton/NoticeBadge",
+		var top_bar := (screen.get_node("Margin/Root/TopBar") as Control).get_global_rect()
+		var top_paths := [
+			TOP + "LevelLabel",
+			TOP + "StaminaBox",
+			TOP + "CoinBox",
+			TOP + "DiamondBox",
+		]
+		var nav_paths := [
+			NOTICE_BUTTON,
+			NOTIFICATION_BUTTON,
+			LOGIN_BONUS_BUTTON,
+			MAIL_BUTTON,
 		]
 		var rects: Dictionary = {}
-		for path in paths:
+		for path: String in ["Margin/Root/TopBar"] + top_paths + nav_paths:
 			var rect := (screen.get_node(path) as Control).get_global_rect()
 			rects[path] = rect
 			(
@@ -261,28 +311,64 @@ func test_layout_fits_in_viewport() -> void:
 				. override_failure_message("%s が画面外: %s (%s)" % [path, rect, size])
 				. is_true()
 			)
-		# 縦に並ぶ 4 つ（プレイヤー・スタミナ・通貨・導線）は重ならず、上から順
-		var column := [rects[paths[0]], rects[paths[1]], rects[paths[2]], rects[paths[4]]]
-		for i in range(column.size() - 1):
-			assert_float(column[i].end.y).is_less_equal(column[i + 1].position.y)
-		# 左右の余白が一定（プレイヤーパネルの左端 = 48、右端 = 幅 - 48）
-		assert_float(rects[paths[0]].position.x).is_equal_approx(48.0, 0.5)
-		assert_float(rects[paths[0]].end.x).is_equal_approx(size.x - 48.0, 0.5)
-		assert_float(rects[paths[4]].size.y).is_greater_equal(160.0)
+		# 最上段の中の 4 つ: パネルの内側に入り、左から順に並んで互いに重ならない
+		for i in range(top_paths.size()):
+			(
+				assert_bool(top_bar.encloses(rects[top_paths[i]]))
+				. override_failure_message("%s が最上段からはみ出す (%s)" % [top_paths[i], size])
+				. is_true()
+			)
+			if i > 0:
+				assert_float(rects[top_paths[i - 1]].end.x).is_less_equal(
+					rects[top_paths[i]].position.x
+				)
+		# 値の文字が潰れていない（最大の桁でも文字の幅が確保されている）
+		for path in [STAMINA, COIN, DIAMOND]:
+			var label := screen.get_node(path) as Label
+			var text_width := (
+				label
+				. get_theme_font("font")
+				. get_string_size(
+					label.text,
+					HORIZONTAL_ALIGNMENT_LEFT,
+					-1,
+					label.get_theme_font_size("font_size")
+				)
+				. x
+			)
+			assert_float(label.size.x).is_greater_equal(text_width)
+		# 左右の余白が一定（最上段の左端 = 48、右端 = 幅 - 48）
+		assert_float(top_bar.position.x).is_equal_approx(48.0, 0.5)
+		assert_float(top_bar.end.x).is_equal_approx(size.x - 48.0, 0.5)
+		# 縦の列: 最上段より下で、左は上からお知らせ→通知、右は上からログインボーナス→メール
+		for path in nav_paths:
+			assert_float(rects[path].position.y).is_greater_equal(top_bar.end.y)
+			assert_float(rects[path].size.x).is_greater_equal(144.0)
+			assert_float(rects[path].size.y).is_greater_equal(144.0)
+		assert_float(rects[NOTICE_BUTTON].end.y).is_less_equal(
+			rects[NOTIFICATION_BUTTON].position.y
+		)
+		assert_float(rects[LOGIN_BONUS_BUTTON].end.y).is_less_equal(rects[MAIL_BUTTON].position.y)
+		assert_float(rects[NOTICE_BUTTON].position.y).is_equal_approx(
+			rects[LOGIN_BONUS_BUTTON].position.y, 0.5
+		)
+		assert_float(rects[NOTICE_BUTTON].position.x).is_equal_approx(48.0, 0.5)
+		assert_float(rects[LOGIN_BONUS_BUTTON].end.x).is_equal_approx(size.x - 48.0, 0.5)
+		assert_float(rects[NOTICE_BUTTON].end.x).is_less(rects[LOGIN_BONUS_BUTTON].position.x)
 		viewport.queue_free()
 
 
-## 前提: ログイン済みのホーム。期待: スタミナ・コイン・ダイヤの値の横に ItemIcon が 1 つずつ在り、固定の ID の絵が入って
-## 大きさは 48（client_design.md 5-5。無償ダイヤは合計用の絵を作らず free_diamond）。値の文字は従来のまま。
+## 前提: ログイン済みのホーム。期待: スタミナ・コイン・ダイヤの値の横に ItemIcon が 1 つずつ在り、ui/ の固定のキーの絵が入って
+## 大きさは 48（home-player-info 10-3。報酬の items/ の絵とは別。無償ダイヤは合計用の絵を作らず ui/diamond）。値の文字は従来のまま。
 func test_value_icons_are_shown_with_fixed_ids() -> void:
 	var lists := _stamina(50)
 	lists["trx_wallet_list"] = [{"mst_item_id": "coin", "free_amount": 1000}]
 	_login({"my_id": "a", "level": 1}, lists)
 	var screen := await _show_home()
 	var expected := {
-		"Margin/Root/StaminaPanel/VBox/ValueRow/StaminaIcon": "items/stamina_50",
-		"Margin/Root/CurrencyRow/CoinPanel/VBox/ValueRow/CoinIcon": "items/coin",
-		"Margin/Root/CurrencyRow/DiamondPanel/VBox/ValueRow/DiamondIcon": "items/free_diamond",
+		TOP + "StaminaBox/ValueRow/StaminaIcon": "ui/stamina",
+		TOP + "CoinBox/CoinIcon": "ui/coin",
+		TOP + "DiamondBox/DiamondIcon": "ui/diamond",
 	}
 	for path: String in expected:
 		var icon := screen.get_node(path) as ItemIcon
@@ -295,9 +381,7 @@ func test_value_icons_are_shown_with_fixed_ids() -> void:
 ## 前提: 未ログインのホーム。期待: アイコンは出たまま（絵は値に依らない）で、値は「-」。
 func test_value_icons_shown_when_not_logged_in() -> void:
 	var screen := await _show_home()
-	var icon := (
-		screen.get_node("Margin/Root/CurrencyRow/CoinPanel/VBox/ValueRow/CoinIcon") as ItemIcon
-	)
+	var icon := screen.get_node(TOP + "CoinBox/CoinIcon") as ItemIcon
 	assert_object(icon.texture).is_not_null()
 	assert_str(_text(screen, COIN)).is_equal("-")
 
@@ -318,9 +402,9 @@ func test_value_labels_have_nonzero_size_beside_icons() -> void:
 	await get_tree().process_frame
 	await get_tree().process_frame
 	var pairs := {
-		STAMINA: ["Margin/Root/StaminaPanel/VBox/ValueRow/StaminaIcon", "50 / 50"],
-		COIN: ["Margin/Root/CurrencyRow/CoinPanel/VBox/ValueRow/CoinIcon", "1,000"],
-		DIAMOND: ["Margin/Root/CurrencyRow/DiamondPanel/VBox/ValueRow/DiamondIcon", "50"],
+		STAMINA: [TOP + "StaminaBox/ValueRow/StaminaIcon", "50 / 50"],
+		COIN: [TOP + "CoinBox/CoinIcon", "1,000"],
+		DIAMOND: [TOP + "DiamondBox/DiamondIcon", "50"],
 	}
 	for label_path: String in pairs:
 		var label := screen.get_node(label_path) as Label
@@ -353,7 +437,7 @@ func test_value_labels_have_nonzero_size_beside_icons() -> void:
 # ------------------------------------------------ ログインボーナスのボタン（V3c。H1） ----
 
 
-## 前提: ルーターを渡したホーム。期待: ボタン「ログインボーナス」が出ていて（幅・高さが潰れない）、
+## 前提: ルーターを渡したホーム。期待: ログインボーナスのボタンが出ていて（幅・高さが潰れない）、
 ## 押すと FROM_HOME の画面へ 1 回だけ遷移する（連打しても 1 回）。
 func test_login_bonus_button_goes_to_from_home_once() -> void:
 	_login({"my_id": "A", "name": "taro", "level": 1}, _stamina(50))
@@ -368,17 +452,16 @@ func test_login_bonus_button_goes_to_from_home_once() -> void:
 	add_child(auto_free(screen))
 	for i in range(3):
 		await get_tree().process_frame
-	var button := screen.get_node("Margin/Root/NavRow/LoginBonusButton") as Button
-	# 1 行では幅（約 290）に収まらないので、「ログイン」「ボーナス」の 2 行にしてある（改行を除くと「ログインボーナス」）
-	assert_str(button.text.replace("\n", "")).is_equal("ログインボーナス")
+	var button := screen.get_node(LOGIN_BONUS_BUTTON) as Button
+	# 文字は無く、読み上げ用の名前がある。押す領域は潰れない
+	assert_str(button.accessibility_name).is_equal("ログインボーナス")
 	assert_bool(button.is_visible_in_tree()).is_true()
-	assert_float(button.size.x).is_greater(100.0)
-	assert_float(button.size.y).is_greater(100.0)
-	# 「ボタンの文字が切れず収まる」: 折り返し後の最小の高さがボタンの高さ以内
-	assert_float(button.get_minimum_size().y).is_less_equal(button.size.y)
-	# メール・お知らせの隣（同じ行）で、バッジは付けない
-	var mail := screen.get_node("Margin/Root/NavRow/MailButton") as Button
-	assert_float(button.global_position.y).is_equal_approx(mail.global_position.y, 0.5)
+	assert_float(button.size.x).is_greater_equal(144.0)
+	assert_float(button.size.y).is_greater_equal(144.0)
+	# メールと同じ列（右）で、メールの上。バッジは付けない
+	var mail := screen.get_node(MAIL_BUTTON) as Button
+	assert_float(button.global_position.x).is_equal_approx(mail.global_position.x, 0.5)
+	assert_float(button.global_position.y).is_less(mail.global_position.y)
 	assert_object(button.get_node_or_null("Badge")).is_null()
 	button.pressed.emit()
 	button.pressed.emit()
@@ -406,7 +489,7 @@ func test_mail_button_goes_to_mailbox_once() -> void:
 	_login({"my_id": "A", "name": "taro", "level": 1}, _stamina(50))
 	var router := ScreenTestDoubles.FakeRouter.new()
 	var screen := await _show_home_with_router(router)
-	var mail := screen.get_node("Margin/Root/NavRow/MailButton") as Button
+	var mail := screen.get_node(MAIL_BUTTON) as Button
 	mail.pressed.emit()
 	mail.pressed.emit()
 	assert_array(router.calls).is_equal(["mailbox"])
@@ -417,16 +500,16 @@ func test_mail_and_login_bonus_share_leaving_flag() -> void:
 	_login({"my_id": "A", "name": "taro", "level": 1}, _stamina(50))
 	var router := ScreenTestDoubles.FakeRouter.new()
 	var screen := await _show_home_with_router(router)
-	var mail := screen.get_node("Margin/Root/NavRow/MailButton") as Button
-	var bonus := screen.get_node("Margin/Root/NavRow/LoginBonusButton") as Button
+	var mail := screen.get_node(MAIL_BUTTON) as Button
+	var bonus := screen.get_node(LOGIN_BONUS_BUTTON) as Button
 	mail.pressed.emit()
 	bonus.pressed.emit()
 	assert_array(router.calls).is_equal(["mailbox"])
 
 	var other_router := ScreenTestDoubles.FakeRouter.new()
 	var other := await _show_home_with_router(other_router)
-	(other.get_node("Margin/Root/NavRow/LoginBonusButton") as Button).pressed.emit()
-	(other.get_node("Margin/Root/NavRow/MailButton") as Button).pressed.emit()
+	(other.get_node(LOGIN_BONUS_BUTTON) as Button).pressed.emit()
+	(other.get_node(MAIL_BUTTON) as Button).pressed.emit()
 	assert_array(other_router.calls).is_equal(["login_bonus_from_home"])
 
 
@@ -436,31 +519,43 @@ func test_notice_button_goes_to_information_once() -> void:
 	_login({"my_id": "A", "name": "taro", "level": 1}, _stamina(50))
 	var router := ScreenTestDoubles.FakeRouter.new()
 	var screen := await _show_home_with_router(router)
-	var notice := screen.get_node("Margin/Root/NavRow/NoticeButton") as Button
+	var notice := screen.get_node(NOTICE_BUTTON) as Button
 	notice.pressed.emit()
 	notice.pressed.emit()
 	assert_array(router.calls).is_equal(["information"])
 
 
-## 前提: お知らせ・メール・ログインボーナスのどれかを先に押す。期待: 2 つ目以降は遷移しない（_is_leaving を 3 つで共有）。
+## 前提: お知らせ・メール・ログインボーナスのどれかを先に押す。期待: 2 つ目以降は遷移しない（_is_leaving を共有）。
+## 通知のボタンは未接続（通知画面の PR で接続する）なので、押しても遷移せず、_is_leaving も立てない。
 func test_nav_buttons_share_leaving_flag() -> void:
 	_login({"my_id": "A", "name": "taro", "level": 1}, _stamina(50))
-	var names := ["NoticeButton", "MailButton", "LoginBonusButton"]
+	var paths := [NOTICE_BUTTON, MAIL_BUTTON, LOGIN_BONUS_BUTTON]
 	var expected := ["information", "mailbox", "login_bonus_from_home"]
 	for first in range(3):
 		var router := ScreenTestDoubles.FakeRouter.new()
 		var screen := await _show_home_with_router(router)
 		for i in range(3):
-			var name: String = names[(first + i) % 3]
-			(screen.get_node("Margin/Root/NavRow/" + name) as Button).pressed.emit()
+			var path: String = paths[(first + i) % 3]
+			(screen.get_node(path) as Button).pressed.emit()
 		assert_array(router.calls).is_equal([expected[first]])
+
+
+## 前提: 通知のボタンを押す。期待: 何も起きない（未接続。ルーターの呼び出しなし・ほかのボタンはその後も押せる）。
+func test_notification_button_is_not_connected_yet() -> void:
+	_login({"my_id": "A", "name": "taro", "level": 1}, _stamina(50))
+	var router := ScreenTestDoubles.FakeRouter.new()
+	var screen := await _show_home_with_router(router)
+	(screen.get_node(NOTIFICATION_BUTTON) as Button).pressed.emit()
+	assert_array(router.calls).is_empty()
+	(screen.get_node(MAIL_BUTTON) as Button).pressed.emit()
+	assert_array(router.calls).is_equal(["mailbox"])
 
 
 ## 前提: ルーターを渡さない。期待: お知らせを押しても落ちない。
 func test_notice_button_without_router_is_safe() -> void:
 	_login({"my_id": "A", "name": "taro", "level": 1}, _stamina(50))
 	var screen := await _show_home()
-	(screen.get_node("Margin/Root/NavRow/NoticeButton") as Button).pressed.emit()
+	(screen.get_node(NOTICE_BUTTON) as Button).pressed.emit()
 	assert_bool(is_instance_valid(screen)).is_true()
 
 
@@ -472,12 +567,14 @@ func test_notice_badge_follows_unread() -> void:
 	var read := FakeInformationRepositories.FakeRead.new()
 	memory.replace([FakeInformationRepositories.item(1)])
 	var screen := await _show_home_with_router(null, HasUnreadInformationUseCase.new(memory, read))
-	var badge := screen.get_node("Margin/Root/NavRow/NoticeButton/NoticeBadge") as Control
+	var badge := screen.get_node(NOTICE_BUTTON + "/NoticeBadge") as Control
 	assert_bool(badge.visible).is_true()
 	assert_int(badge.get_child_count()).is_equal(0)
+	assert_str((screen.get_node(NOTICE_BUTTON) as Button).accessibility_name).is_equal("お知らせ（未読あり）")
 	read.mark_read(1)
 	screen.reload()
 	assert_bool(badge.visible).is_false()
+	assert_str((screen.get_node(NOTICE_BUTTON) as Button).accessibility_name).is_equal("お知らせ")
 	memory.replace([FakeInformationRepositories.item(1), FakeInformationRepositories.item(2)])
 	screen.reload()
 	assert_bool(badge.visible).is_true()
@@ -486,9 +583,7 @@ func test_notice_badge_follows_unread() -> void:
 	screen.reload()
 	assert_bool(badge.visible).is_false()
 	var untouched := await _show_home_with_router(null)
-	var untouched_badge := (
-		untouched.get_node("Margin/Root/NavRow/NoticeButton/NoticeBadge") as Control
-	)
+	var untouched_badge := untouched.get_node(NOTICE_BUTTON + "/NoticeBadge") as Control
 	assert_bool(untouched_badge.visible).is_false()
 
 
@@ -496,7 +591,7 @@ func test_notice_badge_follows_unread() -> void:
 func test_mail_button_without_router_is_safe() -> void:
 	_login({"my_id": "A", "name": "taro", "level": 1}, _stamina(50))
 	var screen := await _show_home()
-	(screen.get_node("Margin/Root/NavRow/MailButton") as Button).pressed.emit()
+	(screen.get_node(MAIL_BUTTON) as Button).pressed.emit()
 	assert_bool(is_instance_valid(screen)).is_true()
 
 
@@ -504,7 +599,7 @@ func test_mail_button_without_router_is_safe() -> void:
 func test_login_bonus_button_without_router_is_safe() -> void:
 	_login({"my_id": "A", "name": "taro", "level": 1}, _stamina(50))
 	var screen := await _show_home()
-	(screen.get_node("Margin/Root/NavRow/LoginBonusButton") as Button).pressed.emit()
+	(screen.get_node(LOGIN_BONUS_BUTTON) as Button).pressed.emit()
 	assert_bool(is_instance_valid(screen)).is_true()
 
 

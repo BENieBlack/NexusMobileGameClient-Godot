@@ -107,7 +107,7 @@ const BONUS_RECEIVE_MESSAGE_PATH := BONUS_VBOX + "ReceiveSlot/ReceiveMessageLabe
 ## 「ボタンの無い位置」: 「タップして続ける」の枠（画面を閉じるタップを受ける。ボタンと重ならない）
 const BONUS_TAP_AREA_PATH := BONUS_VBOX + "TapBg"
 ## ホームの「ログインボーナス」ボタン
-const HOME_LOGIN_BONUS_BUTTON_PATH := "Margin/Root/NavRow/LoginBonusButton"
+const HOME_LOGIN_BONUS_BUTTON_PATH := "Margin/Root/Middle/RightNav/LoginBonusButton"
 ## 受け取りボタンの結果を待つ最長（秒）。失敗の文が出ない・ボタンも消えない異常でも、閉じる操作へ進む
 const RECEIVE_WAIT_MAX := 8.0
 

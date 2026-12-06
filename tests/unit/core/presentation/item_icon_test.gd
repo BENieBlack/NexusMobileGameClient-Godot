@@ -53,3 +53,21 @@ func test_setup_again_replaces_texture() -> void:
 	icon.setup("item", "coin", "", 48)
 	icon.setup("item", "gold", "", 48)
 	assert_str(icon.resolved_key).is_equal("items/gold")
+
+
+## 前提: 表に在る ui/ のキー。操作: setup_key。期待: そのキーの絵が入り、大きさが反映される。
+func test_setup_key_shows_the_ui_icon() -> void:
+	var icon := _make()
+	icon.setup_key("ui/stamina", 48)
+	assert_str(icon.resolved_key).is_equal("ui/stamina")
+	assert_object(icon.texture).is_same(ItemIconTable.texture_of("ui/stamina"))
+	assert_vector(icon.custom_minimum_size).is_equal(Vector2(48, 48))
+
+
+## 前提: 表に無いキー・空文字。期待: unknown の絵（空表示にしない）。
+func test_setup_key_with_missing_key_shows_unknown() -> void:
+	var icon := _make()
+	for key in ["ui/no_such_icon", ""]:
+		icon.setup_key(key, 48)
+		assert_str(icon.resolved_key).is_equal("fallback/unknown")
+		assert_object(icon.texture).is_same(ItemIconTable.texture_of("fallback/unknown"))

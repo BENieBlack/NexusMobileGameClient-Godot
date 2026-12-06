@@ -2,14 +2,16 @@
 """アイテムのアイコン（SVG）と、読み込み表 item_icon_table.gd を生成する（自作。外部の素材は使わない）。
 
 目的:
-  `mst_item` の全行ぶんのアイコン、フォールバック（カテゴリ別・不明）、カレンダーのスタンプを、
+  `mst_item` の全行ぶんのアイコン、フォールバック（カテゴリ別・不明）、UI 用の絵（カレンダーのスタンプ・
+  ホームの導線 4 点・最上段のスタミナ/コイン/ダイヤ）を、
   図形のテンプレートと「ID ごとの差分の表」から機械的に作る（要件 I1・I7、client_design.md 5-1〜5-4）。
   1 つずつ描かないので、画風（フラット＋ごく控えめなグラデーション・柔らかい影・太い輪郭線なし）と
   色（夜空に合わせた限定パレット）が全アイコンで揃い、同じ入力から必ず同じ出力ができる（乱数なし）。
 
 使い方:
   python3 tools/icons/generate_icons.py [--root .]      （make icons）
-  出力: assets/icons/items/<mst_item.id>.svg、assets/icons/fallback/*.svg、assets/icons/ui/stamp_check.svg、
+  出力: assets/icons/items/<mst_item.id>.svg、assets/icons/fallback/*.svg、assets/icons/ui/<UI_SPECS のキー>.svg
+        （stamp_check・nav_mail・nav_info・nav_bell・nav_calendar・stamina・coin・diamond）、
         core/presentation/item_icon/item_icon_table.gd（キー → preload の表）
   Python 3.9 互換・標準ライブラリだけ。外部ファイル（フォント・画像）は読まない。
 
@@ -145,13 +147,27 @@ FALLBACK_SPECS = {
     "points": ("badge", {"color": "silver", "glyph": "dot"}),
 }
 
+# --- UI 用の絵（`ui/<名前>`）。ホームの導線と最上段の値の横の絵、カレンダーのスタンプ。
+#     報酬の `items/` とは別の絵（ホームのコインは金色。items/coin は橙のまま。home-player-info 10-3）。
+#     表の順 = ここの並びの順 ---
+UI_SPECS = {
+    "stamp_check": ("stamp_check", {}),
+    "nav_mail": ("envelope", {"color": "cream"}),
+    "nav_info": ("info", {"color": "sky"}),
+    "nav_bell": ("bell", {"color": "gold"}),
+    "nav_calendar": ("calendar", {"color": "rose"}),
+    "stamina": ("bolt", {"color": "lime"}),
+    "coin": ("coin", {"color": "gold"}),
+    "diamond": ("diamond", {"color": "sky"}),
+}
+
 # 出力先（--root からの相対）
 ITEMS_DIR = "assets/icons/items"
 FALLBACK_DIR = "assets/icons/fallback"
 UI_DIR = "assets/icons/ui"
 TABLE_PATH = "core/presentation/item_icon/item_icon_table.gd"
 # 表のキーに使う名前（クライアントの ItemIconResolver が返すキーと同じ。5-2）
-STAMP_KEY = "ui/stamp_check"
+UI_PREFIX = "ui/"
 UNKNOWN_KEY = "fallback/unknown"
 
 
@@ -499,7 +515,55 @@ def stamp_check(c, **_):
     c.poly([(32, 64), (44, 52), (56, 64), (84, 34), (96, 46), (56, 88)], "cream")
 
 
+def envelope(c, color="cream", **_):
+    """導線（メール）: 封筒。本体の上に、折り返しの三角（暗い色）を重ねる。"""
+    c.shadow(64, 44)
+    c.rect(14, 28, 100, 72, 12, color)
+    c.poly([(14, 40), (64, 78), (114, 40), (114, 28), (14, 28)], PALETTE[color][2], 0.45)
+    c.poly([(20, 34), (64, 70), (108, 34), (100, 28), (28, 28)], "#FFFFFF", 0.5)
+
+
+def info(c, color="sky", **_):
+    """導線（お知らせ）: 円の中に「i」（点と縦棒の図形。文字・フォントは使わない）。"""
+    c.shadow()
+    c.circle(64, 62, 48, color)
+    c.circle(64, 62, 38, PALETTE[color][2], 0.28)
+    c.circle(64, 38, 8, "cream")
+    c.rect(55, 52, 18, 42, 6, "cream")
+
+
+def bell(c, color="gold", **_):
+    """導線（通知）: 鈴（上に取っ手、本体は釣鐘形、下に舌の丸）。"""
+    c.shadow(64, 36)
+    c.circle(64, 18, 8, color)
+    c.path(
+        "M64 24 C40 24 34 46 34 66 L34 80 L24 92 L24 98 L104 98 L104 92 L94 80 L94 66 "
+        "C94 46 88 24 64 24 Z",
+        color,
+    )
+    c.rect(34, 90, 60, 8, 4, PALETTE[color][2], 0.5)
+    c.rect(42, 40, 8, 28, 4, "#FFFFFF", 0.45)  # 照り
+    c.circle(64, 108, 9, PALETTE[color][2])
+
+
+def calendar(c, color="rose", **_):
+    """導線（ログインボーナス）: カレンダー。上に 2 つの輪、見出しの帯、升目（数字・文字は入れない）。"""
+    c.shadow(64, 44)
+    c.rect(18, 22, 92, 90, 12, "cream")
+    c.path("M18 34 C18 27 23 22 30 22 L98 22 C105 22 110 27 110 34 L110 48 L18 48 Z", color)
+    c.rect(36, 12, 10, 22, 5, "navy")
+    c.rect(82, 12, 10, 22, 5, "navy")
+    for row in range(2):
+        for col in range(3):
+            c.rect(30 + col * 26, 58 + row * 22, 18, 14, 4, PALETTE[color][1], 0.8)
+
+
 TEMPLATES = {
+    "envelope": envelope,
+    "info": info,
+    "bell": bell,
+    "calendar": calendar,
+    "stamp_check": stamp_check,
     "bottle": bottle,
     "flask": flask,
     "crystal": crystal,
@@ -530,7 +594,7 @@ def draw(template, params):
 # ---------------------------------------------------------------------------
 def build_all():
     """全アイコンを作る。戻り値: {"キー": "SVG の文字列"} の辞書（キーは表のキーと同じ。例 items/coin）。
-    順序は固定（ITEMS の順 → カテゴリの順 → unknown → stamp）。"""
+    順序は固定（ITEMS の順 → カテゴリの順 → unknown → UI_SPECS の順）。"""
     icons = {}
     for item_id, _item_type in ITEMS:
         template, params = SPECS[item_id]
@@ -541,9 +605,8 @@ def build_all():
     canvas = Canvas()
     unknown(canvas)
     icons[UNKNOWN_KEY] = canvas.render()
-    canvas = Canvas()
-    stamp_check(canvas)
-    icons[STAMP_KEY] = canvas.render()
+    for name, (template, params) in UI_SPECS.items():
+        icons[UI_PREFIX + name] = draw(template, params)
     return icons
 
 
@@ -566,7 +629,8 @@ def build_table(keys):
         "class_name ItemIconTable",
         "extends RefCounted",
         "",
-        "## キー → 絵。キーは `items/<mst_item.id>`・`fallback/category_<type>`・`fallback/unknown`・`ui/stamp_check`",
+        "## キー → 絵。キーは `items/<mst_item.id>`・`fallback/category_<type>`・`fallback/unknown`・",
+        "## `ui/<名前>`（UI_SPECS。stamp_check・nav_*・stamina・coin・diamond）",
         "const TEXTURES := {",
     ]
     for key in keys:

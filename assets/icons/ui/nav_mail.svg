@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+<defs><linearGradient id="g_cream" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#FFF3CF"/></linearGradient></defs>
+<ellipse cx="64" cy="114" rx="44" ry="4" fill="#0B0B2A" fill-opacity="0.28"/>
+<rect x="14" y="28" width="100" height="72" rx="12" fill="url(#g_cream)"/>
+<path d="M14 40 L64 78 L114 40 L114 28 L14 28 Z" fill="#EBD9A6" fill-opacity="0.45"/>
+<path d="M20 34 L64 70 L108 34 L100 28 L28 28 Z" fill="#FFFFFF" fill-opacity="0.5"/>
+</svg>
