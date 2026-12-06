@@ -39,14 +39,19 @@ class GateSource:
 class FakePrepare:
 	extends PrepareLoginBonusMasterUseCase
 	var fixed: LoginBonusStageMasters
+	## 偽の窓口が持つ LoginBonusRepository（本物の UseCase と同じく、handle の呼び出しの時点で進捗を読む）
+	var repository: LoginBonusRepository
 	var received: Array[LoginBonusCalendars] = []
 	var gate: Signal
 
-	func _init(masters: LoginBonusStageMasters) -> void:
+	func _init(
+		masters: LoginBonusStageMasters, login_bonus_repository: LoginBonusRepository
+	) -> void:
 		fixed = masters
+		repository = login_bonus_repository
 
-	func handle(calendars: LoginBonusCalendars) -> PrepareLoginBonusMasterResult:
-		received.append(calendars)
+	func handle() -> PrepareLoginBonusMasterResult:
+		received.append(repository.calendars())
 		if not gate.is_null():
 			await gate
 		return PrepareLoginBonusMasterResult.new(fixed, true)
@@ -92,12 +97,10 @@ static func make(
 ) -> Array:
 	var items := FakeItems.new()
 	var displays := GetLoginBonusDisplaysUseCase.new(GetLoginBonusesUseCase.new(repository), items)
-	var prepare := FakePrepare.new(prepare_masters)
+	var prepare := FakePrepare.new(prepare_masters, repository)
 	prepare.gate = gate
 	var presenter: LoginBonusPresenter = load(PRESENTER_SCENE).instantiate()
-	presenter.setup(
-		repository, prepare, GetLoginBonusScreenUseCase.new(repository, displays), router
-	)
+	presenter.setup(prepare, GetLoginBonusScreenUseCase.new(repository, displays), router)
 	parent.add_child(presenter)
 	return [presenter, repository, prepare]
 
@@ -182,7 +185,8 @@ static func failed_fetch(kind: AppError.Kind) -> FetchLoginBonusCalendarsResult:
 
 
 ## 受け取りまで本物の UseCase でつないだ画面を作る（Prepare だけ偽。API は ScriptedCalendar）。
-## 戻り値: [presenter, player_repository]。ApplyUpdatedResourcesUseCase は本物で、PlayerRepository に反映される。
+## 戻り値: [presenter, player_repository, prepare（FakePrepare）]。
+## ApplyUpdatedResourcesUseCase は本物で、PlayerRepository に反映される。
 static func make_full(
 	parent: Node,
 	router: Object,
@@ -195,11 +199,12 @@ static func make_full(
 	var items := FakeItems.new()
 	var displays := GetLoginBonusDisplaysUseCase.new(GetLoginBonusesUseCase.new(repository), items)
 	var player := LocalPlayerRepository.new()
-	var prepare := FakePrepare.new(prepare_masters if prepare_masters != null else masters())
+	var prepare := FakePrepare.new(
+		prepare_masters if prepare_masters != null else masters(), repository
+	)
 	var scene := PRESENTER_FROM_HOME_SCENE if from_home else PRESENTER_SCENE
 	var presenter: LoginBonusPresenter = load(scene).instantiate()
 	presenter.setup(
-		repository,
 		prepare,
 		GetLoginBonusScreenUseCase.new(repository, displays),
 		router,
@@ -210,4 +215,4 @@ static func make_full(
 		toast
 	)
 	parent.add_child(presenter)
-	return [presenter, player]
+	return [presenter, player, prepare]

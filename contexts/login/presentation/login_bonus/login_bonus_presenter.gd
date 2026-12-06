@@ -60,7 +60,6 @@ var session_notice_sec: float = SESSION_NOTICE_SEC
 ## 最後に描いた画面の値（テストと確認用）
 var current_screen: LoginBonusScreen = null
 
-var _repository: LoginBonusRepository
 var _prepare_master: PrepareLoginBonusMasterUseCase
 var _get_screen: GetLoginBonusScreenUseCase
 var _fetch_calendars: FetchLoginBonusCalendarsUseCase
@@ -100,7 +99,6 @@ var _receive_key: String = ""
 ## fetch_calendars・receive_vip・toast は省略できる（FROM_LOGIN の表示だけを見るテスト用。省略時は null で、
 ## FROM_HOME の取得・受け取りボタンの押下は何もしない）。
 func setup(
-	repository: LoginBonusRepository,
 	prepare_master: PrepareLoginBonusMasterUseCase,
 	get_screen: GetLoginBonusScreenUseCase,
 	router: Object,
@@ -108,7 +106,6 @@ func setup(
 	receive_vip: ReceiveVipLoginBonusUseCase = null,
 	toast: Object = null
 ) -> void:
-	_repository = repository
 	_prepare_master = prepare_master
 	_get_screen = get_screen
 	_router = router
@@ -121,7 +118,6 @@ func setup(
 func _ready() -> void:
 	if not _is_configured:
 		setup(
-			AppContext.login_bonus_repository(),
 			AppContext.prepare_login_bonus_master_use_case(),
 			AppContext.get_login_bonus_screen_use_case(),
 			SceneRouter,
@@ -153,7 +149,7 @@ func _load_screen() -> void:
 			await _show_load_error(fetched.error)
 			return
 	# --- 3. マスターを引く（古ければ 1 回だけ再取得。名前・絵の引きは画面を開くとき 1 回だけ） ---
-	var prepared := await _prepare_master.handle(_repository.calendars())
+	var prepared := await _prepare_master.handle()
 	if _is_leaving or not is_inside_tree():
 		return
 	_masters = prepared.masters
@@ -382,7 +378,7 @@ func _refresh_after_business_error() -> void:
 		_render_receive_slot()
 		return
 	# 取り直した進捗の段の ID（VIP のレベルが変わると ID も変わる）でマスターを引き直す
-	var prepared := await _prepare_master.handle(_repository.calendars())
+	var prepared := await _prepare_master.handle()
 	if _is_leaving or not is_inside_tree():
 		return
 	_is_receiving = false

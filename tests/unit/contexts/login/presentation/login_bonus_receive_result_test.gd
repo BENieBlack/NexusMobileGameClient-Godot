@@ -203,6 +203,26 @@ func test_business_error_refreshes_and_hides_button() -> void:
 	assert_array(_router.calls).is_equal(["home"])
 
 
+## 前提: 開いたとき handle() 1 回、業務エラー後の取り直し（list）で進捗が置き換わる。
+## 期待: 引き直しでもう 1 回 handle() を呼び（計 2 回）、2 回目は取り直した最新の進捗を読む（古い進捗ではない）。
+func test_business_error_refetch_prepares_again_with_latest_calendars() -> void:
+	_repository.replace_calendars(FX.offer_calendars(true))
+	var first := _repository.calendars()
+	var latest := FX.offer_calendars(false)
+	_calendar.receive_results = [FX.failed_receive(AppError.Kind.BUSINESS, 26001)]
+	_calendar.fetch_results = [FX.fetched(latest)]
+	var made := await _open(false)
+	var prepare: LoginBonusScreenFixtures.FakePrepare = made[2]
+	assert_int(prepare.received.size()).is_equal(1)
+	assert_object(prepare.received[0]).is_same(first)
+	_button(made[0]).pressed.emit()
+	await get_tree().process_frame
+	await get_tree().process_frame
+	assert_int(prepare.received.size()).is_equal(2)
+	assert_object(prepare.received[1]).is_same(latest)
+	assert_object(prepare.received[1]).is_not_same(first)
+
+
 ## 前提: 業務エラーの後、取り直しでも can_re_receive が真（別レベルの分など）。
 ## 期待: ボタンが出し直され、次の送信は前と違う冪等キー（299 は保存されるので同じキーでは古いエラーが返り続ける。3-4）。
 func test_business_error_then_resend_uses_new_key() -> void:
