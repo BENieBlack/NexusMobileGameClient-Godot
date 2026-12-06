@@ -14,6 +14,7 @@
 - 設計は Nexus リポジトリ（`docs/requirements/` と `docs/design/`）と、サーバーの `docs/design/<機能>/` が正本。クライアントの設計は `docs/design/<機能>/client_design.md` に置き、仕様を複製しない
 - マージ済みの設計と食い違う実装が要るときは、実装で吸収せず設計の修正を先に出す
 - 仕上げに `make check-quiet`（依存方向 → lint → format → テスト）を通す。実装中は関係するテストだけ回す。全文のログは `.make-logs/` を必要な部分だけ読む
+- リポジトリ直下にファイル・ディレクトリ（`README.md` などの md を含む）を足したら、同じ PR で `tools/prepare_release_project.py` の `INCLUDE` / `EXCLUDE` に分類する（詳細は下の「製品ビルド（書き出し）の手順」の節の「新しいトップレベルのディレクトリ・ファイル・アドオンを足したら…」の段落）。分類が無いと `make check-release` が落ちる（README の追加で main の CI が落ちた: このリポジトリの #34 → #36）。md だけの PR でも、出す直前に上の `make check-quiet` を 1 回通す
 - 接続先は `ApiConfig`（`core/data/config/`）の 1 か所で、環境変数 → `project.godot` の `[nexus]` → 既定値の順に決まる: `NEXUS_API_BASE_URL` / `NEXUS_MASTER_BASE_URL`、Reverb は `NEXUS_REVERB_HOST` / `_PORT` / `_SCHEME` / `_APP_KEY`（`[nexus]` は `api_base_url` `master_base_url` `reverb_host` `reverb_port` `reverb_scheme` `reverb_app_key`）。`X-Platform` の値は `NEXUS_PLATFORM` → `[nexus]` の `platform` → OS の既定（iOS → Apple、Android → Google、それ以外 → Apple。許可値は `Apple` / `Google`）。言語は `ApiConfig.language()` の固定 `ja`（上書きなし。全 `request()` に `Accept-Language: ja` を付け、`mst_item` の名前の引きにも使う）。Reverb のアプリキーの既定値は `nexus-local-key`（ローカル開発用。製品・他環境では `NEXUS_REVERB_APP_KEY` か `[nexus]` で上書き）。`NEXUS_MASTER_BASE_URL`（`master_base_url`）は、サーバーが version 応答で基準 URL（`master.base_url`）を返さない・不正なときの前置（サーバーの有効な値が優先）。URL を直書きしない（[api.md](.claude/api.md)）
 
 ## コマンド（初回は `make setup-tools`。Godot は PATH 上の `godot`、別の場所なら `GODOT_BIN=/path/to/godot make ...`）
