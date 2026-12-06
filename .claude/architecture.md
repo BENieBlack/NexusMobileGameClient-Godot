@@ -32,7 +32,7 @@ res://
 │   │   └── data/                 #   api/（呼び出しと応答の型）, local/（保存）, repositories/（契約の実装）
 │   ├── agreement/                # 規約の取得・同意・本文の閲覧、規約画面と閲覧画面
 │   ├── login/                    # POST /auth/login、ログインボーナス（カレンダー画面・状態取得・VIP の再受け取り）
-│   ├── information/              # お知らせ（login の一覧の取り込み・一覧の取り直し・本文の取得・端末の既読。S5-1 は domain・data まで。他コンテキストからは login が `ApplyLoginInformationUseCase`、player のホームが `HasUnreadInformationUseCase` を呼ぶ）
+│   ├── information/              # お知らせ（login の一覧の取り込み・一覧の取り直し・本文の取得・端末の既読・お知らせ画面。他コンテキストからは login が `ApplyLoginInformationUseCase`、player のホームが `HasUnreadInformationUseCase` を呼ぶ）
 │   ├── mailbox/                  # メールボックス（一覧・既読・受け取り・一括受け取り・ロック、メール画面。player の公開 UseCase と master_data の mst_item だけを使う）
 │   ├── player/                   # プレイヤーと所持データの読み取りモデル、ホーム画面（domain/services/ に表示専用の計算）
 │   └── （今後: gacha / unit / equipment …）
@@ -275,9 +275,10 @@ func sign_in(_device_id: String) -> Result:
 | ログインボーナス | `contexts/login/presentation/login_bonus/login_bonus.tscn`（login 直後の入口）・`login_bonus_from_home.tscn`（ホームのボタンから。継承シーンで `entry` だけ変える） | カレンダー（通常の段・VIP の段）と今日の報酬を表示する。login 直後は通信しない。ホームから開くときは `POST /login_bonus/list` で状態を取り、VIP の再受け取りボタン（`POST /login_bonus/receive`）を持つ |
 | ホーム | `contexts/player/presentation/home/home.tscn` | メインメニュー |
 | メール | `contexts/mailbox/presentation/mailbox/mailbox.tscn` | ホームの「メール」ボタンから開く（`SceneRouter.goto_mailbox()`）。一覧・カテゴリのタブ・絞り込み・一括受け取り。詳細・受け取り結果・一括の確認は同じシーンの上に重ねる部品（別シーンへ遷移しない）。開くたびに `POST /mailbox/list` |
+| お知らせ | `contexts/information/presentation/information/information.tscn` | ホームの「お知らせ」ボタンから開く（`SceneRouter.goto_information()`）。カテゴリのタブ（クライアントで絞り込み。未読のあるタブに「●」）・一覧（行は `information_row.tscn`）・取り直しの失敗の帯。本文（`information_body.tscn`。`HtmlToBbcode` で描画）は同じシーンの上に重ねる全面のパネル（別シーンへ遷移しない）。開くたびに login の一覧をすぐ出し、`POST /information/list` で取り直す。本文が表示できたときに既読にする |
 | API テスト | `debug/api_test/api_test.tscn` | デバッグ用（タイトル・ホームからは開けない。直接開く） |
 
-遷移: タイトル → 規約 → ログインボーナス → ホーム ⇄ メール（ホームの「メール」ボタン → メール画面 →「戻る」でホーム）。login が成功するまで先へ進まない（詳細は `docs/design/title-to-home/client_design.md`）。
+遷移: タイトル → 規約 → ログインボーナス → ホーム ⇄ メール（ホームの「メール」ボタン → メール画面 →「戻る」でホーム）・ホーム ⇄ お知らせ（ホームの「お知らせ」ボタン → お知らせ画面 →「戻る」でホーム）。login が成功するまで先へ進まない（詳細は `docs/design/title-to-home/client_design.md`）。
 
 ## 11. API 通信と認証（要点）
 

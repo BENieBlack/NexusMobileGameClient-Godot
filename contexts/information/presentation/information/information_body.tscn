@@ -1,0 +1,109 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://contexts/information/presentation/information/information_body.gd" id="1_body"]
+
+[node name="InformationBody" type="MarginContainer"]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/margin_left = 48
+theme_override_constants/margin_top = 48
+theme_override_constants/margin_right = 48
+theme_override_constants/margin_bottom = 48
+script = ExtResource("1_body")
+
+[node name="VBox" type="VBoxContainer" parent="."]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="Header" type="PanelContainer" parent="VBox"]
+custom_minimum_size = Vector2(0, 96)
+layout_mode = 2
+
+[node name="HeaderRow" type="HBoxContainer" parent="VBox/Header"]
+layout_mode = 2
+
+[node name="BackButton" type="Button" parent="VBox/Header/HeaderRow"]
+custom_minimum_size = Vector2(160, 68)
+layout_mode = 2
+size_flags_vertical = 4
+theme_override_font_sizes/font_size = 34
+text = "戻る"
+
+[node name="Panel" type="PanelContainer" parent="VBox"]
+layout_mode = 2
+size_flags_vertical = 3
+
+[node name="Content" type="VBoxContainer" parent="VBox/Panel"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="TitleLabel" type="Label" parent="VBox/Panel/Content"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_font_sizes/font_size = 44
+autowrap_mode = 3
+
+[node name="MetaLabel" type="Label" parent="VBox/Panel/Content"]
+modulate = Color(1, 1, 1, 0.75)
+layout_mode = 2
+mouse_filter = 2
+theme_override_font_sizes/font_size = 30
+
+[node name="Separator" type="HSeparator" parent="VBox/Panel/Content"]
+layout_mode = 2
+mouse_filter = 2
+
+[node name="BodyArea" type="Control" parent="VBox/Panel/Content"]
+layout_mode = 2
+size_flags_vertical = 3
+
+[node name="BodyScroll" type="ScrollContainer" parent="VBox/Panel/Content/BodyArea"]
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+horizontal_scroll_mode = 0
+
+[node name="BodyLabel" type="RichTextLabel" parent="VBox/Panel/Content/BodyArea/BodyScroll"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/line_separation = 8
+theme_override_font_sizes/normal_font_size = 30
+theme_override_font_sizes/bold_font_size = 30
+theme_override_font_sizes/italics_font_size = 30
+theme_override_font_sizes/bold_italics_font_size = 30
+bbcode_enabled = true
+fit_content = true
+scroll_active = false
+
+[node name="StatusBox" type="VBoxContainer" parent="VBox/Panel/Content/BodyArea"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme_override_constants/separation = 24
+alignment = 1
+
+[node name="StatusLabel" type="Label" parent="VBox/Panel/Content/BodyArea/StatusBox"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_font_sizes/font_size = 36
+horizontal_alignment = 1
+autowrap_mode = 3
+
+[node name="RetryButton" type="Button" parent="VBox/Panel/Content/BodyArea/StatusBox"]
+visible = false
+custom_minimum_size = Vector2(360, 96)
+layout_mode = 2
+size_flags_horizontal = 4
+theme_override_font_sizes/font_size = 40
+text = "再試行"

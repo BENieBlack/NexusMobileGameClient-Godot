@@ -14,7 +14,9 @@
 ## 導線ボタン: 「ログインボーナス」（幅に収まらないので 2 行の文字）は押すと FROM_HOME の画面へ遷移する（バッジなし。H1・1-1。連打しても 1 回）。
 ##   「メール」は押すとメール画面へ遷移する（mailbox 機能。SceneRouter.goto_mailbox()。連打しても 1 回で、
 ##   ログインボーナスのボタンと _is_leaving を共有する。バッジの数字は触らない）。
-##   お知らせは枠だけで、押しても何も起きない（pressed を接続しない。P3）。
+##   「お知らせ」は押すとお知らせ画面へ遷移する（information 機能。SceneRouter.goto_information()。3 つのボタンで
+##   _is_leaving を共有）。バッジ（NoticeBadge）は reload() のたびに、login の一覧と端末の既読から「未読があるか」だけを
+##   HasUnreadInformationUseCase で決める（赤い丸・数字なし・通信しない）。MailBadge は枠のまま。
 ## セーフエリア: 端末のセーフエリアを SafeAreaMargins でビューポート座標へ直し、Margin の余白に足す。
 ## 依存: UseCase 2 つと遷移（ルーター）。テストは setup で渡す。
 class_name HomePresenter
@@ -31,7 +33,9 @@ var _get_home_summary: GetHomeSummaryUseCase
 var _get_stamina_display: GetStaminaDisplayUseCase
 var _master_data_loaded: Signal
 var _router: Object
-## ログインボーナス画面・メール画面へ遷移済みか（連打しても 1 回だけ遷移する。2 つのボタンで共有）
+## ホームのバッジ用。null なら NoticeBadge を触らない（既存のテストの setup はそのまま動く）
+var _has_unread_information: HasUnreadInformationUseCase
+## ログインボーナス・メール・お知らせの画面へ遷移済みか（連打しても 1 回だけ遷移する。3 つのボタンで共有）
 var _is_leaving: bool = false
 var _is_configured: bool = false
 var _summary: HomeSummary = HomeSummary.new()
@@ -50,6 +54,8 @@ var _diamond_label: Label = $Margin/Root/CurrencyRow/DiamondPanel/VBox/ValueRow/
 @onready
 var _diamond_icon: ItemIcon = $Margin/Root/CurrencyRow/DiamondPanel/VBox/ValueRow/DiamondIcon
 @onready var _mail_button: Button = $Margin/Root/NavRow/MailButton
+@onready var _notice_button: Button = $Margin/Root/NavRow/NoticeButton
+@onready var _notice_badge: Control = $Margin/Root/NavRow/NoticeButton/NoticeBadge
 @onready var _login_bonus_button: Button = $Margin/Root/NavRow/LoginBonusButton
 @onready var _timer: Timer = $StaminaTimer
 
@@ -60,12 +66,14 @@ func setup(
 	get_home_summary: GetHomeSummaryUseCase,
 	get_stamina_display: GetStaminaDisplayUseCase,
 	master_data_loaded: Signal = Signal(),
-	router: Object = null
+	router: Object = null,
+	has_unread_information: HasUnreadInformationUseCase = null
 ) -> void:
 	_get_home_summary = get_home_summary
 	_get_stamina_display = get_stamina_display
 	_master_data_loaded = master_data_loaded
 	_router = router
+	_has_unread_information = has_unread_information
 	_is_configured = true
 
 
@@ -75,9 +83,11 @@ func _ready() -> void:
 			AppContext.get_home_summary_use_case(),
 			AppContext.get_stamina_display_use_case(),
 			AppContext.check_master_data_use_case().master_data_loaded,
-			SceneRouter
+			SceneRouter,
+			AppContext.has_unread_information_use_case()
 		)
 	_mail_button.pressed.connect(_on_mail_pressed)
+	_notice_button.pressed.connect(_on_notice_pressed)
 	_login_bonus_button.pressed.connect(_on_login_bonus_pressed)
 	_timer.wait_time = 1.0
 	_timer.one_shot = false
@@ -116,6 +126,9 @@ func reload() -> void:
 	_level_label.text = HomeText.level_text(_summary)
 	_coin_label.text = HomeText.coin_text(_summary)
 	_diamond_label.text = HomeText.diamond_text(_summary)
+	# お知らせのバッジ: 未読があるときだけ出す（メモリの一覧と端末の既読を見るだけで、通信しない）
+	if _has_unread_information != null:
+		_notice_badge.visible = _has_unread_information.handle()
 	refresh_stamina()
 
 
@@ -155,6 +168,14 @@ func _on_mail_pressed() -> void:
 		return
 	_is_leaving = true
 	_router.goto_mailbox()
+
+
+## 「お知らせ」ボタン。お知らせ画面へ遷移する（_on_mail_pressed と同じ形。_is_leaving を共有する）。
+func _on_notice_pressed() -> void:
+	if _is_leaving or _router == null:
+		return
+	_is_leaving = true
+	_router.goto_information()
 
 
 func _on_timer_timeout() -> void:

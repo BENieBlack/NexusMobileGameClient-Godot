@@ -1,4 +1,4 @@
-[gd_scene load_steps=8 format=3 uid="uid://c3x7y9k2n5h8p"]
+[gd_scene load_steps=9 format=3 uid="uid://c3x7y9k2n5h8p"]
 
 [ext_resource type="Script" path="res://contexts/player/presentation/home/home_presenter.gd" id="1_home"]
 [ext_resource type="Theme" path="res://assets/ui/casual_theme.tres" id="2_theme"]
@@ -24,6 +24,18 @@ content_margin_bottom = 20.0
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_badge"]
 bg_color = Color(0, 0, 0, 0)
+corner_radius_top_left = 28
+corner_radius_top_right = 28
+corner_radius_bottom_right = 28
+corner_radius_bottom_left = 28
+border_width_left = 4
+border_width_top = 4
+border_width_right = 4
+border_width_bottom = 4
+border_color = Color(1, 1, 1, 0.9)
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_notice_badge"]
+bg_color = Color(0.9, 0.2, 0.2, 1)
 corner_radius_top_left = 28
 corner_radius_top_right = 28
 corner_radius_bottom_right = 28
@@ -241,6 +253,7 @@ theme_override_font_sizes/font_size = 48
 text = "お知らせ"
 
 [node name="NoticeBadge" type="PanelContainer" parent="Margin/Root/NavRow/NoticeButton"]
+visible = false
 custom_minimum_size = Vector2(48, 48)
 layout_mode = 1
 anchors_preset = 1
@@ -252,7 +265,7 @@ offset_right = -12.0
 offset_bottom = 36.0
 grow_horizontal = 0
 mouse_filter = 2
-theme_override_styles/panel = SubResource("StyleBoxFlat_badge")
+theme_override_styles/panel = SubResource("StyleBoxFlat_notice_badge")
 
 [node name="LoginBonusButton" type="Button" parent="Margin/Root/NavRow"]
 custom_minimum_size = Vector2(0, 160)

@@ -299,6 +299,12 @@ func debug_moon_override() -> MoonOverride:
 	return _moon_override
 
 
+## 端末の既読（お知らせ）の窓口。e2e の --e2e-information-reset-read が retain_only([]) で空にする。
+## 製品の画面は使わない（既読の操作は MarkInformationReadUseCase だけ）。debug_auth_token_repository() と同じ形。
+func debug_information_read_repository() -> InformationReadRepository:
+	return _information_read_repository
+
+
 ## 保持中のプレイヤー状態（サーバー時刻のオフセットなどを e2e の出力に出すため。読み取り専用で使う）。
 ## 製品の画面は使わない（値は UseCase が返す）。
 func debug_player_state() -> PlayerState:
