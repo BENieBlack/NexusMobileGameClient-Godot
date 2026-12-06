@@ -154,11 +154,43 @@ func _run_master_stage() -> void:
 	_master_failed = result.status == CheckMasterDataResult.Status.FAILED
 	if not _master_failed:
 		return
-	var notice := "マスターデータを更新できませんでした。保存済みのデータで続行します"
-	_status_label.text = notice
-	_toast.show_toast("マスターデータ", "更新できませんでした。保存済みのデータで続行します")
+	var texts := master_failure_texts(result.failure_reason)
+	_status_label.text = texts["label"]
+	_toast.show_toast("マスターデータ", texts["toast"])
 	if master_notice_sec > 0.0:
 		await get_tree().create_timer(master_notice_sec).timeout
+
+
+## マスター更新失敗の原因ごとの文（設計 5 節の表）。原因 → status_label の文と Toast の短い文。
+## 未知の値・NONE は従来文に落とす。文の対応はここ 1 か所に置く。
+static func master_failure_texts(reason: int) -> Dictionary:
+	const CONTINUE := "保存済みのデータで続行します"
+	match reason:
+		CheckMasterDataResult.FailureReason.VERSION_UNAVAILABLE:
+			return {
+				"label": "マスターデータの更新を確認できませんでした。" + CONTINUE,
+				"toast": "更新を確認できませんでした。" + CONTINUE,
+			}
+		CheckMasterDataResult.FailureReason.INVALID_DISTRIBUTION:
+			return {
+				"label": "マスターデータの配信内容が正しくありません。" + CONTINUE,
+				"toast": "配信内容が正しくありません。" + CONTINUE,
+			}
+		CheckMasterDataResult.FailureReason.DOWNLOAD_FAILED:
+			return {
+				"label": "マスターデータを取得できませんでした。" + CONTINUE,
+				"toast": "取得できませんでした。" + CONTINUE,
+			}
+		CheckMasterDataResult.FailureReason.LOCAL_FAILED:
+			return {
+				"label": "マスターデータを保存できませんでした。" + CONTINUE,
+				"toast": "保存できませんでした。" + CONTINUE,
+			}
+		_:
+			return {
+				"label": "マスターデータを更新できませんでした。" + CONTINUE,
+				"toast": "更新できませんでした。" + CONTINUE,
+			}
 
 
 ## AUTH 段階。成功なら null、失敗なら AppError を返す。

@@ -17,6 +17,8 @@ var _toast: ScreenTestDoubles.FakeToast
 var _reverb_endpoint: ReverbEndpoint
 var _tokens: FakeApiClient.FakeAuth
 var _title: TitlePresenter
+## マスター更新失敗の通知を出しておく秒数。既定は 0（待たない）。文を確かめるテストだけ長くする
+var _master_notice_sec: float = 0.0
 
 
 ## login API の偽物。results を先頭から消費し、渡された冪等キーを記録する。
@@ -33,6 +35,7 @@ class SequencedLogin:
 
 
 func before_test() -> void:
+	_master_notice_sec = 0.0
 	_remote = FakeMasterRepositories.FakeRemote.new()
 	_remote.version = FakeMasterRepositories.make_version(false)
 	_auth_repository = FakeAuthRepository.new()
@@ -47,17 +50,21 @@ func before_test() -> void:
 
 
 ## 偽の依存でタイトルを作って画面に載せる（_ready で自動開始する）。待ち時間は 0 にする。
-func _start_title(tokens: FakeApiClient.FakeAuth = null) -> void:
+func _start_title(
+	tokens: FakeApiClient.FakeAuth = null, check_master: CheckMasterDataUseCase = null
+) -> void:
 	if tokens == null:
 		tokens = _tokens
+	if check_master == null:
+		check_master = CheckMasterDataUseCase.new(_remote, FakeMasterRepositories.FakeStorage.new())
 	var players := LocalPlayerRepository.new()
 	var apply := ApplyLoginDataUseCase.new(players)
 	_title = load(TITLE_SCENE).instantiate()
 	_title.start_delay_sec = 0.0
-	_title.master_notice_sec = 0.0
+	_title.master_notice_sec = _master_notice_sec
 	_title.success_hold_sec = 0.0
 	_title.setup(
-		CheckMasterDataUseCase.new(_remote, FakeMasterRepositories.FakeStorage.new()),
+		check_master,
 		AuthenticateUseCase.new(_auth_repository, tokens),
 		LoginUseCase.new(
 			_login,
@@ -126,6 +133,98 @@ func test_master_failure_continues_with_notice() -> void:
 	await _start_title()
 	assert_array(_toast.toasts).contains_exactly(["マスターデータ"])
 	assert_array(_router.calls).contains_exactly(["agreement"])
+
+
+## マスターの確認の結果を固定で返す偽の UseCase（原因ごとの文を確かめるため）。
+class FixedMasterCheck:
+	extends CheckMasterDataUseCase
+	var result: CheckMasterDataResult
+
+	func _init(p_result: CheckMasterDataResult) -> void:
+		super(null, null)
+		result = p_result
+
+	func handle() -> CheckMasterDataResult:
+		return result
+
+
+## 前提: マスターの確認が、原因 reason の FAILED を返す（偽の UseCase）。通知を出している間で止める。
+## 操作: 起動。期待: status_label が label、Toast の本文が toast と一致する。
+func _assert_master_failure(reason: int, label: String, toast: String) -> void:
+	_master_notice_sec = 5.0
+	var failed := CheckMasterDataResult.new(
+		CheckMasterDataResult.Status.FAILED, "", AppError.new(AppError.Kind.NETWORK), reason
+	)
+	await _start_title(null, FixedMasterCheck.new(failed))
+	assert_str(_status()).is_equal(label)
+	assert_array(_toast.bodies).contains_exactly([toast])
+
+
+func test_master_failure_version_unavailable_text() -> void:
+	await _assert_master_failure(
+		CheckMasterDataResult.FailureReason.VERSION_UNAVAILABLE,
+		"マスターデータの更新を確認できませんでした。保存済みのデータで続行します",
+		"更新を確認できませんでした。保存済みのデータで続行します"
+	)
+
+
+func test_master_failure_invalid_distribution_text() -> void:
+	await _assert_master_failure(
+		CheckMasterDataResult.FailureReason.INVALID_DISTRIBUTION,
+		"マスターデータの配信内容が正しくありません。保存済みのデータで続行します",
+		"配信内容が正しくありません。保存済みのデータで続行します"
+	)
+
+
+func test_master_failure_download_failed_text() -> void:
+	await _assert_master_failure(
+		CheckMasterDataResult.FailureReason.DOWNLOAD_FAILED,
+		"マスターデータを取得できませんでした。保存済みのデータで続行します",
+		"取得できませんでした。保存済みのデータで続行します"
+	)
+
+
+func test_master_failure_local_failed_text() -> void:
+	await _assert_master_failure(
+		CheckMasterDataResult.FailureReason.LOCAL_FAILED,
+		"マスターデータを保存できませんでした。保存済みのデータで続行します",
+		"保存できませんでした。保存済みのデータで続行します"
+	)
+
+
+## 前提: 原因なしの FAILED、または未知の原因の値。期待: 従来文に落ちる。
+func test_master_failure_none_and_unknown_use_legacy_text() -> void:
+	await _assert_master_failure(
+		CheckMasterDataResult.FailureReason.NONE,
+		"マスターデータを更新できませんでした。保存済みのデータで続行します",
+		"更新できませんでした。保存済みのデータで続行します"
+	)
+	# 未知の値の分岐も、純粋関数で確かめる
+	assert_str(TitlePresenter.master_failure_texts(999)["label"]).is_equal(
+		"マスターデータを更新できませんでした。保存済みのデータで続行します"
+	)
+	assert_str(TitlePresenter.master_failure_texts(999)["toast"]).is_equal(
+		"更新できませんでした。保存済みのデータで続行します"
+	)
+
+
+## 前提: 原因つきの FAILED（待ち 0）。期待: 通知のあとも止めず、AUTH 段階を経て規約画面へ進む。
+func test_master_failure_with_reason_still_proceeds_to_auth() -> void:
+	var failed := CheckMasterDataResult.new(
+		CheckMasterDataResult.Status.FAILED,
+		"",
+		AppError.new(AppError.Kind.NETWORK),
+		CheckMasterDataResult.FailureReason.DOWNLOAD_FAILED
+	)
+	await _start_title(null, FixedMasterCheck.new(failed))
+	assert_array(_auth_repository.calls).contains_exactly(["sign_up"])
+	assert_array(_router.calls).contains_exactly(["agreement"])
+
+
+## 前提: マスターが更新不要（UP_TO_DATE）。期待: 通知（Toast）は出ない。
+func test_master_up_to_date_shows_no_notice() -> void:
+	await _start_title()
+	assert_array(_toast.bodies).is_empty()
 
 
 ## 前提: 認証が通信断（NETWORK）で失敗。期待: 進行を止め、エラー文と再試行ボタンを出す（login は呼ばない）。

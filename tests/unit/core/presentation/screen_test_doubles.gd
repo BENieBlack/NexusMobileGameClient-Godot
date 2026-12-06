@@ -42,11 +42,13 @@ class FakeRouter:
 class FakeToast:
 	extends RefCounted
 	var toasts: Array[String] = []
+	var bodies: Array[String] = []
 	var reverb_connects: Array[String] = []
 	var reverb_endpoints: Array[ReverbEndpoint] = []
 
-	func show_toast(title: String, _body: String, _type: String = "") -> void:
+	func show_toast(title: String, body: String, _type: String = "") -> void:
 		toasts.append(title)
+		bodies.append(body)
 
 	func connect_to_reverb(
 		user_id: String, _access_token: String, endpoint: ReverbEndpoint
