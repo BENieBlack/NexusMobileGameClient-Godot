@@ -28,6 +28,9 @@
 ##                          本文を数回スクロールして下を見せる → 「閉じる」を押す → 既存どおり同意ボタンへ（動画用）
 ##   --e2e-home-hold=<秒>   ホームで止まる秒数。HOME_QUIT_DELAY（2 秒）+ --e2e-dwell に加算する（置き換えない。既定 0。
 ##                          スタミナの回復を画面に出し続けて撮るため。--e2e-dwell は全画面に効くので別にする）
+##   --e2e-stamina-popup[=auto|outside|toggle|repeat]
+##                          ホームでスタミナをタップして回復タイマーのポップアップを開く（詳細は debug/e2e_stamina_popup.gd。
+##                          不正なら `E2E_RESULT: FAIL bad-stamina-popup-arg …`）。--e2e-home-hold と併用できる
 ##   --e2e-clock-skew=<秒>  端末時計のずれ（AppContext.debug_clock().skew_seconds）。正なら端末が進んでいる
 ##                          （サーバー時刻のオフセット補正の確認）
 ##   --e2e-moon-date=<日付> 背景の月をその時刻の月にする（YYYY-MM-DD または YYYY-MM-DDTHH:MM。UTC・末尾に Z は付けない。
@@ -163,8 +166,7 @@ var _probed_scenes: Dictionary = {}
 ## ホームで止まる追加の秒数（--e2e-home-hold）
 var _home_hold: float = 0.0
 ## ホームに入った最初の値（login_stamina・open_stamina の出力用）。入るまでは null
-var _home_open_summary: HomeSummary = null
-var _home_open_stamina: int = -1
+var _home: E2eHomeRecord = E2eHomeRecord.new()
 ## 偽の失敗（--e2e-fail-bonus）の種別と残り回数
 var _bonus_fail_kind: String = ""
 var _bonus_fail_remaining: int = 0
@@ -187,6 +189,8 @@ var _bonus_home_loaded: bool = false
 var _mailbox: E2eMailboxDriver = null
 ## お知らせ画面の操作・既読の操作・偽の失敗（debug/e2e_information_driver.gd）
 var _information: E2eInformationDriver = null
+## スタミナのポップアップの操作（--e2e-stamina-popup。引数が無ければ null）
+var _stamina_popup: E2eStaminaPopup = null
 ## 「画面が進まない」の検出（_ready で引数から作る）。同じ画面で押し続けても遷移しないと FAIL にする
 var _stall: RefCounted = StallDetector.new()
 
@@ -233,6 +237,16 @@ func _ready() -> void:
 	)
 	if _information.plan_error() != "":
 		print("E2E_RESULT: FAIL bad-information-arg ", _information.plan_error())
+		_quit(1)
+		return
+	_stamina_popup = E2eStaminaPopup.create(
+		_args,
+		_dwell,
+		func(p: Vector2) -> void: _click_at(p, false),
+		func() -> bool: return _is_clicking
+	)
+	if _stamina_popup != null and _stamina_popup.plan_error() != "":
+		print("E2E_RESULT: FAIL bad-stamina-popup-arg ", _stamina_popup.plan_error())
 		_quit(1)
 		return
 	_information.reset_read_if_needed()
@@ -328,7 +342,7 @@ func _process(delta: float) -> void:
 ## ホーム: 写真を撮り、--e2e-open-login-bonus なら「ログインボーナス」ボタンを押して FROM_HOME へ進む（1 回だけ）。
 ## それ以外（または FROM_HOME から戻った後）は、従来どおり一定時間後にホームの値を出して終了する。
 func _drive_home(scene: Node) -> void:
-	_record_home_open()
+	_home.record_open()
 	_maybe_shot("home_after_bonus" if _bonus_opened else "home", SHOT_DELAY, "home")
 	if _mailbox.open_pending():
 		if _mailbox.open_from_home(scene, _scene_time):
@@ -351,13 +365,23 @@ func _drive_home(scene: Node) -> void:
 		_scene_time = 0.0
 		_click_at(button.get_global_rect().get_center())
 		return
-	if _scene_time > HOME_QUIT_DELAY + _dwell + _home_hold:
+	var quit_time := HOME_QUIT_DELAY + _dwell + _home_hold
+	if _stamina_popup != null:
+		_stamina_popup.drive(scene, _scene_time, quit_time, ACTION_DELAY + _dwell)
+		if _stamina_popup.is_open():
+			_maybe_shot(
+				"stamina_popup_open", ACTION_DELAY + _dwell + SHOT_DELAY, "home_stamina_popup"
+			)
+		if not _stamina_popup.is_finished(_scene_time, quit_time):
+			return
+	if _scene_time > quit_time:
 		print(
 			(
-				_home_result_line()
+				_home.result_line(format_home_result)
 				+ E2eBonusFormat.bonus_result_suffix(_bonus_states, _receive_outcome)
 				+ _mailbox.result_suffix()
 				+ _information.result_suffix(scene)
+				+ E2eStaminaPopup.suffix_of(_stamina_popup)
 			)
 		)
 		_quit(0)
@@ -370,7 +394,7 @@ func _drive_mailbox(scene: Node) -> void:
 	if not shot.is_empty():
 		_maybe_shot(shot[1], SHOT_DELAY, shot[0])
 	if _mailbox.drive(scene, _error_delta):
-		print(_home_result_line() + _mailbox.result_suffix())
+		print(_home.result_line(format_home_result) + _mailbox.result_suffix())
 		_quit(0)
 
 
@@ -381,7 +405,7 @@ func _drive_information(scene: Node) -> void:
 	if not shot.is_empty():
 		_maybe_shot(shot[1], SHOT_DELAY, shot[0])
 	if _information.drive(scene, _error_delta):
-		print(_home_result_line())
+		print(_home.result_line(format_home_result))
 		_quit(0)
 
 
@@ -574,38 +598,6 @@ func _run_probe(delta: float) -> bool:
 
 
 # --- ホームの値 ---
-
-
-## ホームに入った最初のフレームで、login 時点の値とホームの最初の表示値を記録する（1 回だけ）。
-## 二重加算の確認（open_stamina が login_stamina と一致するか）に使う。
-func _record_home_open() -> void:
-	if _home_open_summary != null:
-		return
-	_home_open_summary = AppContext.get_home_summary_use_case().handle()
-	var display := AppContext.get_stamina_display_use_case().handle(
-		_home_open_summary.stamina_source
-	)
-	_home_open_stamina = display.current
-
-
-## 終了時に出す E2E_RESULT の行。画面の文字ではなく、UseCase の結果を出す（目視と照合する）。
-func _home_result_line() -> String:
-	var summary := AppContext.get_home_summary_use_case().handle()
-	var display := AppContext.get_stamina_display_use_case().handle(summary.stamina_source)
-	var login_stamina := summary.stamina_source.current
-	if _home_open_summary != null:
-		login_stamina = _home_open_summary.stamina_source.current
-	return format_home_result(
-		summary, display, login_stamina, _home_open_stamina, _server_time_offset_text()
-	)
-
-
-## サーバー時刻のオフセット（秒）。Date が読めていなければ "none"。
-func _server_time_offset_text() -> String:
-	var state := AppContext.debug_player_state()
-	if not state.has_server_time:
-		return "none"
-	return str(state.server_time_offset_seconds)
 
 
 ## --e2e-home-hold の値（秒）。無い・数値でない・負は 0。
