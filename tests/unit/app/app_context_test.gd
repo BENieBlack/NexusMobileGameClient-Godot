@@ -60,6 +60,12 @@ func test_builds_dependencies() -> void:
 	assert_object(_context.has_unread_information_use_case()).is_not_null()
 	assert_object(_context.fetch_information_body_use_case()).is_not_null()
 	assert_object(_context.mark_information_read_use_case()).is_not_null()
+	assert_object(_context.fetch_notification_list_use_case()).is_not_null()
+	assert_object(_context.read_notification_use_case()).is_not_null()
+	assert_object(_context.read_all_notifications_use_case()).is_not_null()
+	assert_object(_context.has_unread_notification_use_case()).is_not_null()
+	assert_object(_context.ensure_notification_badge_use_case()).is_not_null()
+	assert_object(_context.debug_notification_unread_repository()).is_not_null()
 	assert_object(_context.apply_updated_resources_use_case()).is_not_null()
 	assert_object(_context.mst_unit_repository()).is_not_null()
 	assert_object(_context.mst_equipment_repository()).is_not_null()
@@ -123,6 +129,33 @@ func test_session_expired_clears_information_list_but_keeps_read() -> void:
 
 	assert_array(_context.get_information_list_use_case().handle()).is_empty()
 	assert_bool(_new_context()._information_read_repository.is_read(1)).is_true()
+
+
+## 前提: 通知の未読の状態（未読数・取得済み）を持つ。操作: session_expired。
+## 期待: メモリの未読の状態が空になり（未読数 -1・has_fetched が偽）、世代が進む。
+func test_session_expired_clears_notification_memory() -> void:
+	var memory: NotificationUnreadRepository = _context.debug_notification_unread_repository()
+	memory.set_unread_count(3)
+	memory.set_has_fetched(true)
+	var generation: int = memory.generation()
+
+	_context.api_client().session_expired.emit()
+
+	assert_int(memory.unread_count()).is_equal(-1)
+	assert_bool(memory.has_fetched()).is_false()
+	assert_bool(_context.has_unread_notification_use_case().handle()).is_false()
+	assert_int(memory.generation()).is_equal(generation + 1)
+
+
+## 前提: 未読数が 0（-1）。操作: EventBus.notification_received（トーストの受信）。
+## 期待: AppContext の受け手が MarkNotificationReceivedUseCase を呼び、点が付く（未読数 1）。
+func test_notification_received_marks_unread() -> void:
+	assert_bool(_context.has_unread_notification_use_case().handle()).is_false()
+
+	EventBus.notification_received.emit("friend_apply_received")
+
+	assert_bool(_context.has_unread_notification_use_case().handle()).is_true()
+	assert_int(_context.debug_notification_unread_repository().unread_count()).is_equal(1)
 
 
 ## 前提: マスターの deploy_id を持つ端末（保存の状態を直接書く）。操作: session_expired。

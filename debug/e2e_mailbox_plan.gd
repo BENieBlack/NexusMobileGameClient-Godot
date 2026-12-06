@@ -89,11 +89,13 @@ static func format_suffix(last_action: Dictionary) -> String:
 
 
 static func _parse_fail(args: Dictionary, plan: Dictionary) -> String:
-	# --e2e-fail-skip はお知らせの偽の失敗（--e2e-information-fail）とも共有する。どちらも無ければ誤り
+	# --e2e-fail-skip はお知らせ・通知の偽の失敗（--e2e-information-fail・--e2e-notification-fail）とも共有する。
+	# どれも無ければ誤り
 	if (
 		args.has("e2e-fail-skip")
 		and not args.has("e2e-mailbox-fail")
 		and not args.has("e2e-information-fail")
+		and not args.has("e2e-notification-fail")
 	):
 		return "fail-skip-without-mailbox-fail"
 	if args.has("e2e-mailbox-fail") and args.has("e2e-fail-count"):

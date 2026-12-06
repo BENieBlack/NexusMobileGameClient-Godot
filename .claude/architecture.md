@@ -34,6 +34,7 @@ res://
 │   ├── login/                    # POST /auth/login、ログインボーナス（カレンダー画面・状態取得・VIP の再受け取り）
 │   ├── information/              # お知らせ（login の一覧の取り込み・一覧の取り直し・本文の取得・端末の既読・お知らせ画面。他コンテキストからは login が `ApplyLoginInformationUseCase`、player のホームが `HasUnreadInformationUseCase` を呼ぶ）
 │   ├── mailbox/                  # メールボックス（一覧・既読・受け取り・一括受け取り・ロック、メール画面。player の公開 UseCase と master_data の mst_item だけを使う）
+│   ├── notification/             # 通知（個人宛の通知の一覧・既読・すべて既読・通知画面。未読の状態はメモリだけ〔ファイルなし〕。player のホームが `HasUnreadNotificationUseCase`・`EnsureNotificationBadgeUseCase` を呼ぶ）
 │   ├── player/                   # プレイヤーと所持データの読み取りモデル、ホーム画面（domain/services/ に表示専用の計算）
 │   └── （今後: gacha / unit / equipment …）
 ├── tests/                        # contexts/・master_data/・core/ をミラー（unit / integration / e2e）
@@ -161,6 +162,8 @@ HTTP          core/data/http/api_client.gd               分類・401 の refres
 6. 段階 3 で `login_use_case.handle(idempotency_key)`。`login_api_repository` が `POST /auth/login` を送り、`login_response` に変換する。UseCase は、プレイヤー・所持データを `player` コンテキストの公開 UseCase（`apply_login_data_use_case`）に渡し、ログインボーナスの受取結果（`login_bonus_list`）と段の進捗（`login_bonus_calendar`・`vip_login_bonus_calendar`）は自コンテキストの `LoginBonusRepository` に保持する（`replace` / `replace_calendars`。list・receive の応答でも段の進捗を置き換える。`clear` でセッション破棄時に両方消す）
 7. presenter は `Result` の成否で、エラー文と「再試行」を出す（`core/presentation` の共通表示を使う）か、オートロード名 `SceneRouter` で次の画面へ進む（presenter が UseCase を受け取る `AppContext`、`SceneRouter` は、presentation にだけ許すオートロード名での参照。2 節）
 8. refresh が失敗してセッションを破棄するときは、`ApiClient` が自分のシグナル `session_expired` を出し、`AppContext` がそれを `EventBus.session_expired` に中継する（`core/data` はオートロード名を参照しない。依存チェック A1）。`auth`（トークン）・`player`（所持データ）・`login`（ログインボーナス）が受け手になり、状態を空にする（受け手の登録は `AppContext`）。`master_data` は `session_expired` を受けない（マスターは端末のもので残す）。受けるのは `master_update_required` だけ。`ApiClient` はこれらを直接呼ばない
+
+**例外（`EventBus` へ直接出すもの）**: `core/data` のシグナルを載せ替えるときは上のとおり `AppContext` が中継するが、`Toast`（`core/presentation`）が受けた個人宛の通知は、オートロード名の参照が許される presentation なので `EventBus.notification_received(type)` を**直接出す**（中継は要らない）。受け手は `AppContext`（`notification` のメモリを「未読あり」にする）と `HomePresenter`（点を付け直す。`AppContext` の購読が先）。
 
 マスターデータの更新要求（`X-Master-Update-Required`）も同じ形で、`ApiClient` が自分のシグナル `master_update_required` を出し、`AppContext` が `EventBus.master_update_required` に中継して、`master_data` が受ける。
 

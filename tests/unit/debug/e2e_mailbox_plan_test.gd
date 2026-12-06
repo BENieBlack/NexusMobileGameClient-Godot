@@ -116,6 +116,11 @@ func test_fail_arg() -> void:
 ## 前提: --e2e-fail-skip だけ・不正な値。期待: エラー。
 func test_fail_skip_validation() -> void:
 	assert_str(_parse({"e2e-fail-skip": "1"})["error"]).is_equal("fail-skip-without-mailbox-fail")
+	# お知らせ・通知の偽の失敗と併用するときは、メールの偽の失敗が無くても誤りにしない
+	(
+		assert_str(_parse({"e2e-notification-fail": "network@list", "e2e-fail-skip": "1"})["error"])
+		. is_empty()
+	)
 	assert_str(_parse({"e2e-mailbox-fail": "503@list", "e2e-fail-skip": "x"})["error"]).is_equal(
 		"bad-fail-skip x"
 	)
