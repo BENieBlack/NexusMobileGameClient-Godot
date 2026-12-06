@@ -9,6 +9,9 @@
   CleanTree : 正しい構成・対象外・除去処理で「違反が出ないこと」を守る（誤検出の防止）
   Rules     : ルール ID ごとに「違反が出ること」を守る（検出漏れの防止）。
               同じ Rules の中に、各ルールの「許可される側」のテストも置いて境界を固定する
+  Pending   : 許可リスト方式の規則（P3・U1・U2・H1・V1・V2・F1）と許可リストの読み込み。
+              各規則に「違反を検出する・件数が一致すれば通る・多ければ失敗・少なければ失敗・
+              コメントと文字列の中は誤検知しない」を置く
 
 実行: python3 -m unittest discover -s tools/tests（make check-deps が先に実行する）
 """
@@ -64,7 +67,7 @@ class CleanTree(Case):
         期待: 違反 0 件。許可される参照を誤って違反にしない（誤検出の防止）。
         この 1 本が通ることで、各ルールが「許可側」を壊していないことを広く確かめる。"""
         self.project('AppContext="*res://app/app_context.gd"\nEventBus="*res://core/domain/event_bus.gd"\n')
-        self.write("app/app_context.gd", "extends Node\nvar r = AuthApiRepository.new()\n")
+        self.write("app/app_context.gd", "extends Node\nvar r := AuthApiRepository.new()\n")
         self.write("core/domain/result.gd", "class_name Result\nextends RefCounted\n")
         self.write("core/domain/event_bus.gd", "extends Node\n")
         self.write("core/data/http/api_client.gd", "class_name ApiClient\nextends RefCounted\nvar r: Result\n")
@@ -104,8 +107,8 @@ class CleanTree(Case):
         期待: 違反 0 件。sanitize が除去できていないと、コメントを書いただけで誤検出になる。"""
         self.project()
         self.write("contexts/a/domain/x.gd",
-                   '# HTTPRequest get_tree() FileAccess\nvar s = "HTTPRequest AuthApiRepository"\n'
-                   'var t = """\nSceneTree\n"""\n')
+                   '# HTTPRequest get_tree() FileAccess\nvar s := "HTTPRequest AuthApiRepository"\n'
+                   'var t := """\nSceneTree\n"""\n')
         self.assert_rules([])
 
     def test_main_exit_codes(self):
@@ -172,7 +175,7 @@ class Rules(Case):
     def test_d2_engine_identifiers_and_get_tree(self):
         """前提: master_data/domain が HTTPRequest を使い、get_tree() も呼ぶ。
         期待: D2 が 2 件（型の使用と get_tree() を別々に報告する）。"""
-        self.write("master_data/domain/x.gd", "extends RefCounted\nvar h = HTTPRequest.new()\nfunc f():\n\tget_tree()\n")
+        self.write("master_data/domain/x.gd", "extends RefCounted\nvar h := HTTPRequest.new()\nfunc f():\n\tget_tree()\n")
         report = cd.run_check(self.root)
         self.assertEqual(["D2", "D2"], [v.rule for v in report.violations])
 
@@ -183,9 +186,11 @@ class Rules(Case):
         self.assertIn("D2", self.rules())
 
     def test_p1_presentation_refs_data(self):
-        """前提: 同じコンテキストの presentation が data の Repository 実装を参照する。 期待: P1。"""
+        """前提: 同じコンテキストの presentation が data の型（Repository の付かない名前）を参照する。
+        期待: P1 だけ（P3 は Repository の型名の規則で別。重なりはここで固定しない）。"""
+        self.write("contexts/a/data/a_api.gd", "class_name AApi\nextends RefCounted\n")
         self.write("contexts/a/presentation/p/q_presenter.gd",
-                   "class_name QPresenter\nextends Control\nvar r: AApiRepository\n")
+                   "class_name QPresenter\nextends Control\nvar r: AApi\n")
         self.assert_rules(["P1"])
 
     def test_p1_presentation_refs_core_data(self):
@@ -271,17 +276,17 @@ class Rules(Case):
     def test_a1_autoload_name_from_domain_and_data(self):
         """前提: contexts の domain・data、core の data がオートロード名を使う。
         期待: A1 が 3 件。オートロード名は presentation だけの特権であること。"""
-        self.write("contexts/a/domain/x.gd", "extends RefCounted\nvar a = AppContext\n")
-        self.write("contexts/a/data/y.gd", "extends RefCounted\nvar a = Toast\n")
-        self.write("core/data/z.gd", "extends RefCounted\nvar a = EventBus\n")
+        self.write("contexts/a/domain/x.gd", "extends RefCounted\nvar a := AppContext\n")
+        self.write("contexts/a/data/y.gd", "extends RefCounted\nvar a := Toast\n")
+        self.write("core/data/z.gd", "extends RefCounted\nvar a := EventBus\n")
         report = cd.run_check(self.root)
         self.assertEqual(["A1", "A1", "A1"], [v.rule for v in report.violations])
 
     def test_autoload_name_from_presentation_ok(self):
         """前提: contexts と core の presentation がオートロード名を使う。 期待: 違反なし。"""
         self.write("contexts/a/presentation/p/q_presenter.gd",
-                   "class_name QPresenter\nextends Control\nvar a = AppContext\nvar b = SceneRouter\n")
-        self.write("core/presentation/t.gd", "extends Node\nvar a = EventBus\n")
+                   "class_name QPresenter\nextends Control\nvar a := AppContext\nvar b := SceneRouter\n")
+        self.write("core/presentation/t.gd", "extends Node\nvar a := EventBus\n")
         self.assert_rules([])
 
     def test_l1_autoload_with_class_name(self):
@@ -350,6 +355,349 @@ class Rules(Case):
         self.write("tests/helper.gd", "class_name Helper\nextends RefCounted\n")
         self.write("core/domain/x.gd", "extends RefCounted\nvar a: Helper\n")
         self.assert_rules(["T1"])
+
+
+PENDING_PATH = "tools/dependency_pending.txt"
+HEADER = "# コメント\n\n"
+
+# 規則ごとの「違反が 1 行ある最小のファイル」: (規則 ID, パス, 違反の行, 違反のない行)
+SAMPLES = {
+    "P3": ("contexts/a/presentation/x/x_presenter.gd", "var _r: AuthRepository\n", "var _r: AuthUseCase\n"),
+    "U1": ("contexts/a/domain/use_cases/x_use_case.gd", "func f(d: Dictionary) -> void:\n\tpass\n",
+           "func f(d: String) -> void:\n\tpass\n"),
+    "U2": ("contexts/a/domain/entities/x_result.gd", "var d: Dictionary\n", "var d: String\n"),
+    "H1": ("core/presentation/x.gd", "var h: HTTPRequest\n", "var h: Node\n"),
+    "V1": ("core/presentation/x.gd", "static var count: int = 0\n", "var count: int = 0\n"),
+    "V2": ("core/presentation/x.gd", "var x = 1\n", "var x := 1\n"),
+}
+
+
+class Pending(Case):
+    """許可リスト方式の規則（3-1・3-2）。行単位の検出と、許可リストの 3 つの約束を守る。"""
+
+    def pending(self, *rows):
+        """許可リストを書く。rows は (規則ID, パス, 件数, 理由) のタプル。"""
+        self.write(PENDING_PATH, HEADER + "".join("\t".join(str(c) for c in r) + "\n" for r in rows))
+
+    def check(self):
+        return cd.run_check(self.root)
+
+    def rules_of(self, report):
+        return sorted(set(v.rule for v in report.violations))
+
+    # --- 各規則: 検出・一致・多い・少ない（表で回す） ---
+    def test_each_rule_detected_without_pending(self):
+        """前提: 規則ごとの最小の違反ファイル（許可リストなし）。 期待: その規則だけが出る。"""
+        for rule, (path, bad, _ok) in SAMPLES.items():
+            with self.subTest(rule=rule):
+                self.write(path, bad)
+                self.assertEqual([rule], self.rules_of(self.check()))
+                os.remove(os.path.join(self.root, path))
+
+    def test_each_rule_passes_when_clean(self):
+        """前提: 違反のない行だけのファイル。 期待: 違反なし（誤検知しない）。"""
+        for rule, (path, _bad, ok) in SAMPLES.items():
+            with self.subTest(rule=rule):
+                self.write(path, ok)
+                self.assertEqual([], self.check().violations)
+                os.remove(os.path.join(self.root, path))
+
+    def test_each_rule_passes_when_count_matches(self):
+        """前提: 違反 1 行を許可リストに 1 件で載せる。 期待: 通り、許容件数に数えられる。"""
+        for rule, (path, bad, _ok) in SAMPLES.items():
+            with self.subTest(rule=rule):
+                self.write(path, bad)
+                self.pending((rule, path, 1, "テスト"))
+                report = self.check()
+                self.assertEqual([], report.violations)
+                self.assertEqual({rule: 1}, report.allowed)
+                os.remove(os.path.join(self.root, path))
+
+    def test_each_rule_fails_when_more_than_allowed(self):
+        """前提: 違反 2 行、許可リストは 1 件。 期待: その規則が失敗（件数を超えた分は新しい違反）。"""
+        for rule, (path, bad, _ok) in SAMPLES.items():
+            with self.subTest(rule=rule):
+                self.write(path, bad + bad)
+                self.pending((rule, path, 1, "テスト"))
+                self.assertEqual([rule], self.rules_of(self.check()))
+                os.remove(os.path.join(self.root, path))
+
+    def test_each_rule_fails_when_fewer_than_allowed(self):
+        """前提: 違反 1 行、許可リストは 2 件。 期待: その規則が失敗（件数を減らす・縮める）。"""
+        for rule, (path, bad, _ok) in SAMPLES.items():
+            with self.subTest(rule=rule):
+                self.write(path, bad)
+                self.pending((rule, path, 2, "テスト"))
+                report = self.check()
+                self.assertEqual([rule], self.rules_of(report))
+                self.assertEqual(PENDING_PATH, report.violations[0].path)
+                os.remove(os.path.join(self.root, path))
+
+    def test_each_rule_fails_when_resolved_but_still_listed(self):
+        """前提: 違反が 0 になったのに許可リストに行が残っている。 期待: 失敗（行の削除を促す）。"""
+        for rule, (path, _bad, ok) in SAMPLES.items():
+            with self.subTest(rule=rule):
+                self.write(path, ok)
+                self.pending((rule, path, 1, "テスト"))
+                report = self.check()
+                self.assertEqual([rule], self.rules_of(report))
+                self.assertIn("削除", report.violations[0].message)
+                os.remove(os.path.join(self.root, path))
+
+    def test_pending_is_per_file(self):
+        """前提: 許可リストにあるのは別のファイル。 期待: 違反ファイルは許されず失敗。"""
+        self.write("core/presentation/x.gd", "var h: HTTPRequest\n")
+        self.write("core/presentation/y.gd", "var h: HTTPRequest\n")
+        self.pending(("H1", "core/presentation/x.gd", 1, "テスト"))
+        report = self.check()
+        self.assertEqual([("core/presentation/y.gd", "H1")], [(v.path, v.rule) for v in report.violations])
+
+    # --- コメント・文字列・複数行（誤検知しない / 取りこぼさない） ---
+    def test_comment_and_string_do_not_trigger(self):
+        """前提: コメントと文字列（1 行・三連引用符）の中にだけ、各規則の語を書く。 期待: 違反なし。"""
+        self.write("contexts/a/presentation/x/x_presenter.gd",
+                   '# AuthRepository を持たない。HTTPRequest も使わない\n'
+                   'var a := "AuthRepository HTTPRequest static var x = 1"\n'
+                   'var b := """\nvar_c: LoginBonusRepository\nHTTPRequest\n"""\n')
+        self.write("contexts/a/domain/use_cases/x_use_case.gd",
+                   '# Dictionary と Array を返さない\nvar a := "Dictionary Array"\n')
+        self.write("contexts/a/domain/entities/x_result.gd", 'var a := "Dictionary"  # Dictionary\n')
+        self.write("core/presentation/x.gd", '# static var x = 1\n# var y = 2\nvar a := "var z = 3"\n')
+        self.assertEqual([], self.check().violations)
+
+    def test_multiline_argument_list_is_detected(self):
+        """前提: U1 の Dictionary が、複数行に分かれた引数リストの途中の行にある。 期待: U1（行単位で拾える）。"""
+        self.write("contexts/a/domain/use_cases/x_use_case.gd",
+                   "func handle(\n\t\tid: String,\n\t\tdata: Dictionary,\n\t) -> void:\n\tpass\n")
+        report = self.check()
+        self.assertEqual([("U1", 3)], [(v.rule, v.line) for v in report.violations])
+
+    # --- P3 ---
+    def test_p3_variants(self):
+        """P3: 型・変数名（接頭辞なし含む）・AppContext の取得メソッドを拾う。1 行 1 件。 UseCase 名は拾わない。"""
+        self.write("contexts/a/presentation/x/x_presenter.gd",
+                   "var _repository: FooRepository\n"      # 1 行に 2 つあっても 1 件
+                   "var p := _repository.calendars()\n"
+                   "var q := AppContext.foo_repository()\n"
+                   "var u := AppContext.foo_use_case()\n"
+                   "var w: RepositoryHelperUseCase\n")
+        report = self.check()
+        self.assertEqual([("P3", 1), ("P3", 2), ("P3", 3)], [(v.rule, v.line) for v in report.violations])
+
+    def test_p3_only_presentation(self):
+        """P3: presentation の外（data・domain）の Repository は対象外。"""
+        self.write("contexts/a/domain/use_cases/x_use_case.gd", "var _r: AuthRepository\n")
+        self.write("contexts/a/data/repositories/local_x_repository.gd", "var _r: AuthRepository\n")
+        self.assertEqual([], self.check().violations)
+
+    # --- U1 ---
+    def test_u1_array_rules(self):
+        """U1: 型なし Array は違反。Array[...]・PackedStringArray は可。Dictionary は違反。"""
+        self.write("contexts/a/domain/use_cases/x_use_case.gd",
+                   "var a: Array\nvar b: Array[String]\nvar c: PackedStringArray\nvar d: Array[Dictionary]\n"
+                   "var e := {}\nvar f: Array = []\n")
+        report = self.check()
+        self.assertEqual([("U1", 1), ("U1", 4), ("U1", 6)], [(v.rule, v.line) for v in report.violations])
+
+    def test_u1_only_use_cases(self):
+        """U1: use_cases の外（entities）の Dictionary は対象外。"""
+        self.write("contexts/a/domain/entities/x.gd", "var a: Dictionary\n")
+        self.assertEqual([], self.check().violations)
+
+    # --- U2 ---
+    def test_u2_targets(self):
+        """U2: domain の *_result.gd と domain/repositories/ の契約が対象。data の *_result.gd と entities は対象外。"""
+        self.write("contexts/a/domain/repositories/x_repository.gd", "func f() -> Dictionary:\n\treturn {}\n")
+        self.write("contexts/a/data/api/y_result.gd", "var a: Dictionary\n")
+        self.write("contexts/a/domain/entities/z.gd", "var a: Dictionary\n")
+        report = self.check()
+        self.assertEqual([("contexts/a/domain/repositories/x_repository.gd", "U2")],
+                         [(v.path, v.rule) for v in report.violations])
+
+    # --- H1 ---
+    def test_h1_names(self):
+        """H1: HTTPRequest・WebSocketPeer・FileAccess・DirAccess を拾う。別の語の一部（MyHTTPRequest）は拾わない。"""
+        self.write("contexts/a/presentation/x/x_presenter.gd",
+                   "var a: HTTPRequest\nvar b := WebSocketPeer.new()\nvar c := FileAccess.open()\n"
+                   "var d := DirAccess.open()\nvar e: MyHTTPRequest\n")
+        report = self.check()
+        self.assertEqual([1, 2, 3, 4], [v.line for v in report.violations])
+
+    def test_h1_only_presentation(self):
+        """H1: data 層の HTTPRequest は対象外（presentation の規則）。"""
+        self.write("contexts/a/data/api/x.gd", "var a: HTTPRequest\n")
+        self.assertEqual([], self.check().violations)
+
+    # --- V1 ---
+    def test_v1_regex_cache_allowed(self):
+        """V1: `static var _名前: RegEx`（型つき・:= の両方）は許可。名前が _ で始まらない・型が違うものは違反。"""
+        self.write("core/presentation/x.gd",
+                   "static var _a: RegEx = null\n"
+                   "static var _b := RegEx.new()\n"
+                   "static var c: RegEx = null\n"
+                   "static var _d: int = 0\n"
+                   "static var tick := 1.0\n")
+        report = self.check()
+        self.assertEqual([3, 4, 5], [v.line for v in report.violations])
+
+    # --- V2 ---
+    def test_v2_forms(self):
+        """V2: `var x = 1`・初期値なしの `var x`・注釈つき・static つきは違反。型つきは通る。"""
+        self.write("core/presentation/x.gd",
+                   "var a = 1\n"
+                   "var b\n"
+                   "@onready var c = $Node\n"
+                   "static var _d = null\n"
+                   "var e: int = 1\n"
+                   "var f := 1\n"
+                   "@onready var g: Label = $Label\n"
+                   "\tvar h = 2\n"
+                   "for i in range(3):\n\tpass\n"
+                   "var j: Callable = func(k): return k\n")
+        report = self.check()
+        self.assertEqual([("V2", 1), ("V2", 2), ("V2", 3), ("V2", 4), ("V2", 8)],
+                         sorted((v.rule, v.line) for v in report.violations if v.rule == "V2"))
+
+    def test_v2_not_in_tests_or_debug(self):
+        """V2: tests/・debug/ は対象外（本番コードだけ）。"""
+        self.write("tests/unit/x_test.gd", "var a = 1\n")
+        self.write("debug/x.gd", "var a = 1\n")
+        self.assertEqual([], self.check().violations)
+
+    # --- F1 ---
+    def big(self, path, lines):
+        self.write(path, "var a: int = 0\n" * lines)
+
+    def test_f1_detect_and_targets(self):
+        """F1: presenter・app/・core/presentation/ の 400 行超が対象。400 行ちょうど・他の場所は対象外。"""
+        self.big("contexts/a/presentation/x/x_presenter.gd", 401)
+        self.big("app/app_context.gd", 401)
+        self.big("core/presentation/big.gd", 401)
+        self.big("contexts/a/presentation/x/ok_presenter.gd", 400)
+        self.big("contexts/a/domain/entities/big.gd", 900)
+        report = self.check()
+        self.assertEqual(["F1"] * 3, [v.rule for v in report.violations])
+        self.assertEqual(["app/app_context.gd", "contexts/a/presentation/x/x_presenter.gd", "core/presentation/big.gd"],
+                         [v.path for v in report.violations])
+
+    def test_f1_same_lines_pass(self):
+        """F1: 許可リストの行数と同じなら通る。"""
+        self.big("app/app_context.gd", 450)
+        self.pending(("F1", "app/app_context.gd", 450, "テスト"))
+        report = self.check()
+        self.assertEqual([], report.violations)
+        self.assertEqual({"F1": 1}, report.allowed)
+
+    def test_f1_increase_fails(self):
+        """F1: 行数が許可リストより増えたら失敗。"""
+        self.big("app/app_context.gd", 451)
+        self.pending(("F1", "app/app_context.gd", 450, "テスト"))
+        self.assertEqual(["F1"], self.rules_of(self.check()))
+
+    def test_f1_decrease_only_warns(self):
+        """F1: 400 行を超えたまま減っただけなら、失敗にせず警告（1 行の変更で上下するため）。"""
+        self.big("app/app_context.gd", 449)
+        self.pending(("F1", "app/app_context.gd", 450, "テスト"))
+        report = self.check()
+        self.assertEqual([], report.violations)
+        self.assertEqual(1, len(report.warnings))
+
+    def test_f1_at_limit_fails_until_removed(self):
+        """F1: 400 行以下になったのに行が残っていたら失敗（削除を促す）。"""
+        self.big("app/app_context.gd", 400)
+        self.pending(("F1", "app/app_context.gd", 450, "テスト"))
+        report = self.check()
+        self.assertEqual([("F1", PENDING_PATH)], [(v.rule, v.path) for v in report.violations])
+
+    def test_f1_missing_file_fails(self):
+        """F1: 許可リストのファイルが無くなったら失敗（行の削除を促す）。"""
+        self.pending(("F1", "app/gone.gd", 450, "テスト"))
+        self.assertEqual(["F1"], self.rules_of(self.check()))
+
+    def test_f1_comment_lines_count(self):
+        """F1: 行数はコメント・空行も含む（ファイルの行数）。"""
+        self.write("app/app_context.gd", "# c\n" * 401)
+        self.assertEqual(["F1"], self.rules_of(self.check()))
+
+    # --- 許可リストの読み込み ---
+    def test_loader_skips_comments_and_blank_lines(self):
+        """読み込み: # 始まりと空行は無視する。理由にタブが含まれてもよい。"""
+        self.write("core/presentation/x.gd", "var h: HTTPRequest\n")
+        self.write(PENDING_PATH, "# c\n\n   \n# d\nH1\tcore/presentation/x.gd\t1\t理由\tにタブ\n")
+        self.assertEqual([], self.check().violations)
+
+    def test_loader_rejects_bad_rows(self):
+        """読み込み: 列が足りない・件数が整数でない・0・理由が空・未知の規則・既存の規則・重複は PL1 で失敗。"""
+        rows = [
+            "H1\tcore/presentation/x.gd\t1",             # 列が足りない
+            "H1\tcore/presentation/x.gd\tabc\t理由",    # 件数が整数でない
+            "H1\tcore/presentation/x.gd\t0\t理由",      # 0
+            "H1\tcore/presentation/x.gd\t1\t",          # 理由が空
+            "ZZ\tcore/presentation/x.gd\t1\t理由",      # 未知の規則
+            "D1\tcore/presentation/x.gd\t1\t理由",      # 既存の規則には使えない
+        ]
+        for row in rows:
+            with self.subTest(row=row):
+                self.write(PENDING_PATH, row + "\n")
+                report = self.check()
+                self.assertEqual(["PL1"], self.rules_of(report))
+                self.assertEqual(PENDING_PATH, report.violations[0].path)
+                self.assertEqual(1, report.violations[0].line)
+
+    def test_loader_rejects_duplicate(self):
+        """読み込み: 同じ規則・パスの重複は PL1。"""
+        self.write("core/presentation/x.gd", "var h: HTTPRequest\n")
+        self.pending(("H1", "core/presentation/x.gd", 1, "a"), ("H1", "core/presentation/x.gd", 1, "b"))
+        self.assertEqual(["PL1"], self.rules_of(self.check()))
+
+    def test_missing_pending_file_means_no_allowance(self):
+        """許可リストが無ければ棚上げなし（違反はそのまま出る）。"""
+        self.write("core/presentation/x.gd", "var h: HTTPRequest\n")
+        self.assertEqual(["H1"], self.rules_of(self.check()))
+
+    def test_permanent_row_is_shrink_checked_too(self):
+        """恒久の行（理由が「恒久:」）も縮みの判定は同じ。違反が減れば失敗。"""
+        self.write("contexts/a/domain/repositories/x_repository.gd", "var a: String\n")
+        self.pending(("U2", "contexts/a/domain/repositories/x_repository.gd", 1, "恒久: 対応表"))
+        self.assertEqual(["U2"], self.rules_of(self.check()))
+
+    def test_existing_rules_ignore_pending(self):
+        """既存の規則（A1 など）の違反は、許可リストに別の規則の行を書いても消えない（違反ゼロを保つ）。"""
+        self.write("core/domain/x.gd", "extends RefCounted\nvar a: Toast\n")
+        self.pending(("P3", "core/domain/x.gd", 1, "無関係の行"))
+        report = self.check()
+        self.assertIn("A1", self.rules_of(report))
+        # A1 の違反は 1 件のまま（許可リストの行は P3 の縮みの失敗を別に出すだけ）
+        self.assertEqual(1, len([v for v in report.violations if v.rule == "A1"]))
+
+    def test_f1_missing_file_message_says_no_file(self):
+        """F1: 対象ファイルが消えたときは「ファイルが無い」旨の文言（400 行以下になった、とは別）。"""
+        self.pending(("F1", "app/gone.gd", 450, "テスト"))
+        msg = self.check().violations[0].message
+        self.assertIn("ファイルが無い", msg)
+        self.assertNotIn("行以下", msg)
+
+    def test_explicit_missing_pending_path_fails(self):
+        """--pending で明示したパスが無ければ失敗（PL1）。既定のパスが無いときだけ空として扱う。"""
+        self.write("core/presentation/x.gd", "var h: HTTPRequest\n")
+        report = cd.run_check(self.root, os.path.join(self.root, "tools/typo.txt"))
+        self.assertIn("PL1", self.rules_of(report))
+        self.assertEqual(1, cd.main(["--root", self.root, "--pending", os.path.join(self.root, "tools/typo.txt")]))
+
+    def test_main_prints_allowed_and_warning(self):
+        """main: 許容件数の行と警告の行を出し、違反が無ければ 0 を返す。"""
+        self.write("core/presentation/x.gd", "var h: HTTPRequest\n")
+        self.big("app/app_context.gd", 449)
+        self.pending(("H1", "core/presentation/x.gd", 1, "テスト"), ("F1", "app/app_context.gd", 450, "テスト"))
+        import io
+        from contextlib import redirect_stdout
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            code = cd.main(["--root", self.root])
+        out = buf.getvalue()
+        self.assertEqual(0, code)
+        self.assertIn("警告:", out)
+        self.assertIn("許可リストで許容 2 件（F1 1 ファイル・H1 1）", out)
 
 
 if __name__ == "__main__":
