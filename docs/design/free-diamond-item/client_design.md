@@ -260,7 +260,7 @@ login の `login_bonus_list` の無償ダイヤの要素が `type: diamond` → 
 | 8 | 桁数: `free_diamond` = 999,999,999 | 起動 | はみ出し・切れがない（省略記号。home-player-info 1-2）。桁区切りあり。ログインボーナス画面は受け取り済みの文言 |
 | 10 | **名前がマスターから出る**: 新規ユーザー。サーバーの `mst_item__l10n` の `free_diamond`（`ja`）の `name` を、区別できる文字（例「無償ダイヤ（確認用）」）に更新して再エクスポートする（**確認後に元へ戻して再エクスポート**） | 起動 → タイトルでマスターの更新 → ログインボーナス画面 | 行が **「無償ダイヤ（確認用） x100」**（フォールバックの「無償ダイヤ」ではない）。マスターを引いている証拠 |
 | 11 | **`MstItem` に名前の行が無い**: 新規ユーザー。`mst_item__l10n` の `free_diamond` の行を削除して再エクスポート（`mst_item` の行は残す）。**元に戻して再エクスポート** | 起動 → ログインボーナス画面 | **クラッシュせず「無償ダイヤ x100」**（フォールバック）。`item_name` 空の経路。ホームのダイヤは 150 のまま |
-| 12 | **マスターが取得できない**（home-player-info のケース 7 と同じ再現）: 新規ユーザー。端末の `user://master/`・`master_state.json` を消し、`NEXUS_MASTER_BASE_URL=http://localhost:9` で起動する | 起動 → ログインボーナス画面 | タイトルで「マスターデータを更新できませんでした…」（既知）。同梱 DB に `mst_item` が無いので、**クラッシュせず「無償ダイヤ x100」**（フォールバック）。ホームのダイヤは 150 |
+| 12 | **マスターが取得できない**（home-player-info のケース 7 と同じ再現）: 新規ユーザー。端末の `user://master/`・`master_state.json` を消し、`NEXUS_MASTER_BASE_URL=http://localhost:9` で起動する | 起動 → ログインボーナス画面 | タイトルで「マスターデータを取得できませんでした…」（既知。`DOWNLOAD_FAILED`）。同梱 DB に `mst_item` が無いので、**クラッシュせず「無償ダイヤ x100」**（フォールバック）。ホームのダイヤは 150 |
 | 9 | **旧形式の応答の無視**（単体テストで確かめ、動画には撮らない）: `trx_diamond` に `free_amount` が付いた応答 | 単体テスト | 合計に足されない（6 節 ④） |
 
 単体テスト（6 節）で確かめるもの: `DiamondTotal` の各状態、`LoginBonus.is_free_diamond()`、`LoginBonusPresenter` の表示文字（名前あり・なし・他の `item`）、`LocalMstItemRepository`（行あり・l10n なし・テーブルなし）、`GetLoginBonusDisplaysUseCase`。名前が `free_diamond` 以外の `item`（Q-C6）に出るかは、サーバーに他のアイテムの l10n 行が入っていれば動画に足し、無ければ単体テストだけにする。

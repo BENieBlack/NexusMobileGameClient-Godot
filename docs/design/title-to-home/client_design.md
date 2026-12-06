@@ -300,9 +300,25 @@ overview の「保存済みトークンの有無で最初に呼ぶ API を決め
 | 起動時の DB | 保存済みの更新 DB が全部そろっていればそちらを開く。同梱 DB は初回、または更新 DB のファイルが欠けたとき（欠けたときは `deploy_id` と `master_hash` を未取得に戻し、次の version 確認で取り直す）。旧実装は起動のたびに同梱 DB から始まっていた |
 | マスターの状態 | `user://master_state.json` の 1 ファイル（`deploy_id`・`master_hash`・テーブルごとのハッシュ）。旧 `master_hashes.json` と `UserDataManager` 内の値は引き継がず、初回に 1 回再取得する |
 | 同時実行 | 実行中の呼び出しは `IN_PROGRESS` を返し、実行中の同期の終了後に 1 回だけ再実行する（起動後の更新通知を取りこぼさず、二重 DL もしない） |
-| 戻り値 | `CheckMasterDataUseCase.handle()` を、`CheckMasterDataResult`（`{status, message}`（`status` は `UP_TO_DATE` / `UPDATED` / `FAILED`））を返す形にする。呼び出し元（title の presenter）が失敗を知る |
-| **更新失敗時（D8）** | **止めずに続行する**（同梱 DB または前回取得済みの DB で。サーバーが応答できなければ、続く認証でも失敗するので、そちらのエラー表示が出る）。続行するときは**通知する**: タイトルの `status_label` に「マスターデータを更新できませんでした。保存済みのデータで続行します」を 2 秒間出し、`Toast.show_toast("マスターデータ", "更新できませんでした。保存済みのデータで続行します")` も出す。タイトルでほかの段階が失敗して再試行するときは MASTER 段階から再試行する（3-2）。**すべて成功してホームへ進んだ場合は再試行ボタンが出ないので、初回（`master_hash` が空）の更新失敗は、次回起動までは同梱 DB のまま**（以降は `X-Master-Hash` が付かず更新要求も来ない）。更新済みの端末は、起動後に `X-Master-Update-Required` が付く応答で再び更新を試みる。仮置き |
-| 失敗の種類 | version の通信失敗・200 以外・本文不正、`master.tables` が空、ダウンロード失敗（HTTP 200 以外、書き込み失敗）はすべて `FAILED`。`needs_update` が偽なら `UP_TO_DATE` |
+| 戻り値 | `CheckMasterDataUseCase.handle()` を、`CheckMasterDataResult`（`{status, message}`（`status` は `UP_TO_DATE` / `UPDATED` / `FAILED`））を返す形にする。呼び出し元（title の presenter）が失敗を知る。**`FAILED` のときは失敗の原因 `failure_reason`（`CheckMasterDataResult.FailureReason`）も持つ**（下の「失敗の種類」。`Status`・`Kind` と同じく enum はクラスの中に置き、名前は大文字の SNAKE_CASE）。`FAILED` 以外では `FailureReason.NONE` |
+| **更新失敗時（D8）** | **止めずに続行する**（同梱 DB または前回取得済みの DB で。サーバーが応答できなければ、続く認証でも失敗するので、そちらのエラー表示が出る）。続行するときは**通知する**: タイトルの `status_label` に**失敗の原因ごとの文**（下の「失敗の種類」の表。例: 取得に失敗したときは「マスターデータを取得できませんでした。保存済みのデータで続行します」）を 2 秒間出し、`Toast.show_toast("マスターデータ", <原因ごとの短い文>)` も出す（2 秒出す・Toast を出す動きは変えない）。タイトルでほかの段階が失敗して再試行するときは MASTER 段階から再試行する（3-2）。**すべて成功してホームへ進んだ場合は再試行ボタンが出ないので、初回（`master_hash` が空）の更新失敗は、次回起動までは同梱 DB のまま**（以降は `X-Master-Hash` が付かず更新要求も来ない）。更新済みの端末は、起動後に `X-Master-Update-Required` が付く応答で再び更新を試みる。仮置き |
+| 失敗の種類 | version の通信失敗・200 以外・本文不正、`master.tables` が空、ダウンロード失敗（HTTP 200 以外）、保存失敗、切り替え失敗は、すべて `status = FAILED`。`needs_update` が偽なら `UP_TO_DATE`（通知は出さない）。**`FAILED` は原因を 4 つに分けて `failure_reason` に入れ、タイトルが原因ごとの文を出す**（下の表）。人が「何が起きたか」を区別できるようにするため（原因が違っても同じ「更新できませんでした」だったのを分ける）。ログ（`push_warning`）の文言は今のまま |
+
+**失敗の原因（`CheckMasterDataResult.FailureReason`）と表示の文言**（文言は `NotificationText` と同じく固定の日本語。仮置き。未解決点 14）:
+
+| `FailureReason` | 付く場所（`CheckMasterDataUseCase._run`） | `status_label`（2 秒） | Toast（タイトル「マスターデータ」の本文） |
+| --- | --- | --- | --- |
+| `VERSION_UNAVAILABLE` | 手順 2: version API の通信失敗・200 以外・本文不正。**更新があるか分からない** | 「マスターデータの更新を確認できませんでした。保存済みのデータで続行します」 | 「更新を確認できませんでした。保存済みのデータで続行します」 |
+| `INVALID_DISTRIBUTION` | 手順 4: `needs_update` が真なのに `master.tables` が空（配信内容の異常） | 「マスターデータの配信内容が正しくありません。保存済みのデータで続行します」 | 「配信内容が正しくありません。保存済みのデータで続行します」 |
+| `DOWNLOAD_FAILED` | 手順 5: テーブルのダウンロード失敗（通信・HTTP 200 以外）。**更新があることは分かっている** | 「マスターデータを取得できませんでした。保存済みのデータで続行します」 | 「取得できませんでした。保存済みのデータで続行します」 |
+| `LOCAL_FAILED` | 手順 5 の保存失敗、手順 6 の切り替え失敗（必須グループが揃わず同梱 DB へ戻した）。**端末側の失敗** | 「マスターデータを保存できませんでした。保存済みのデータで続行します」 | 「保存できませんでした。保存済みのデータで続行します」 |
+| `NONE`（原因なしの `FAILED`） | 通常は付かない（`FAILED` を作る箇所は必ず原因を渡す）。防御として従来文を残す | 「マスターデータを更新できませんでした。保存済みのデータで続行します」 | 「更新できませんでした。保存済みのデータで続行します」 |
+
+- **契約（署名レベル）**: `CheckMasterDataResult._init(p_status, p_message, p_error, p_reason: FailureReason = FailureReason.NONE)`（第 4 引数。既定は `NONE`）。UseCase の `_failed(message, error, reason)` は **`reason` を必須の引数**にし（既定値を付けない）、`FAILED` を作る箇所が原因を渡し忘れないようにする。`FAILED` を作る箇所は必ず原因を渡す。
+- 原因は `AppError.Kind` から導かず、**呼んだ段階で決める**。ダウンロードの失敗は `Kind` を問わず `DOWNLOAD_FAILED`（`NETWORK`・`SERVER_ERROR`、URL が解決できないときの `PARSE`「配信 URL が不正です」）。`download_table` の中に `LOCAL` になる経路は無い。保存の失敗は `_download_changed_tables` の `save_table_file` 側、切り替えの失敗は `commit_update` 側で、どちらも `LOCAL_FAILED`。`INVALID_DISTRIBUTION` は「更新ありで `tables` が空」のときだけ。
+- 文の対応は presenter の中の 1 か所（原因 → 2 つの文を返す純粋関数）に置く。`failure_reason` が未知の値でも `NONE` の従来文に落とす。
+- 件数・テーブル名・HTTP ステータスなどの詳細は画面に出さない（ログのみ）。
+- **テストの観点**（単体。実装 PR で足す）: ① `check_master_data_use_case_test.gd`: version 失敗 → `VERSION_UNAVAILABLE`、`needs_update` 真で `tables` が空 → `INVALID_DISTRIBUTION`、ダウンロード失敗 → `DOWNLOAD_FAILED`（1 つ目で失敗・2 つ目で失敗の両方。旧 DB のまま）、`save_table_file` 失敗 → `LOCAL_FAILED`、`commit_update` 失敗 → `LOCAL_FAILED`、`UP_TO_DATE` / `UPDATED` / `IN_PROGRESS` は `NONE`。② `title_presenter_test.gd`: 原因ごとに `status_label` と Toast の文が上の表のとおりになる（偽の UseCase に原因を返させる）、`NONE` で従来文、`UP_TO_DATE` では通知が出ない、通知のあとも AUTH 段階へ進む（既存の観点）。
 | 進捗表示 | **要る**（要件「進行状況が文字で見える」）。既存の `download_progress(current, total, table_name)` を使い、タイトルの `status_label` に「マスターデータを更新中 (n/m)」と出す。バーは作らない。更新が 1 テーブルだけでも出る |
 | 必須グループが揃わないとき | 現行の「同梱 DB へ戻す」処理を残す（`_reload_downloaded_databases`）。これは `FAILED` 扱いにして通知する |
 
@@ -341,6 +357,7 @@ overview の「保存済みトークンの有無で最初に呼ぶ API を決め
   - `--e2e-corrupt-token`: login 成功後、規約画面に入る前に `auth` のトークン Repository のアクセストークンを不正値にする（401 → refresh の確認）。
 - **レート制限（撮影の順序に影響）**: sign_up は IP あたり 10 回/時間・device あたり 3 回/時間、sign_in は IP あたり 30 回/15 分・device あたり 10 回/15 分。**成否にかかわらず数える**（ケース 11・13 で sign_up が 10004 を返す分も数に入る。ケース 10 の sign_up も同様）。連続で撮ると 429 になるため、ケースを時間を空けて撮るか、撮影の前に Redis のカウンターを消す（キー名は未確認）。ケース 1 を何度も撮るときは `--e2e-reset` で `device_id` が変わるので device 側は数が増えない（IP 側は増える）。
 - 保存データの場所（手動で消すとき）: macOS は `~/Library/Application Support/Godot/app_userdata/NexusGodotMobileGameClient/`（`user_data.save`、`device_id.save`、`master/`、`master_hashes.json`）。
+- 動画用シードは配信ファイルを持たないので、起動時に取得失敗（`DOWNLOAD_FAILED`。配信内容が空なら `INVALID_DISTRIBUTION`）のトーストが**既知の事象として出る**（マスターを用意する方法は login-bonus-calendar の設計 U-12）。
 - 期待結果は画面の文言で確認する（動画から 1 枚ずつ抜いて見る）。
 
 ### 7-2. ケース
@@ -352,7 +369,7 @@ overview の「保存済みトークンの有無で最初に呼ぶ API を決め
 | 3 | 新規ユーザー、必須規約が 1 件ある（`sys_agreement` に `is_required=1`、`published_at` が過去を投入） | 起動 → 規約画面の同意ボタンをクリック | 規約画面にタイトル・版・「確認する」・同意ボタン → 同意後にログインボーナス画面 → ホーム |
 | 4 | 3 の続き（同意済み）、2 回目の起動 | 起動 | 規約画面は**見えない** |
 | 5 | 既存ユーザー（保存あり）、`sys_player.last_login_at` を前日にしてある | 起動 | ログインボーナス画面に 2 日目の受取内容（受取済みなら空の文言）。サーバーの日付基準に依存するため、投入の仕方は S5 で確認 |
-| 6 | **サーバー停止**（`make down`）。保存あり | 起動 | 「通信できませんでした...」と「再試行」ボタン。**ホームへ進まない**。`make up` 後に再試行 → **MASTER 段階から**再開し、認証・login と進んでホームまで進む |
+| 6 | **サーバー停止**（`make down`）。保存あり | 起動 | 先にタイトルで「マスターデータの更新を確認できませんでした。保存済みのデータで続行します」（`VERSION_UNAVAILABLE`。トーストは「更新を確認できませんでした。…」）が 2 秒出て、続く認証の失敗で「通信できませんでした...」と「再試行」ボタン。**ホームへ進まない**。`make up` 後に再試行 → **MASTER 段階から**再開し、認証・login と進んでホームまで進む |
 | 7 | **login だけ失敗**（認証は成功し login が失敗） | 起動 | エラー文と再試行。認証は繰り返されず LOGIN 段階から再開（再試行は同じ冪等キー）。再現は 2 段: ① e2e ドライバーに login の応答を差し替えるスイッチ（`--e2e-fail-login=503` など。`ApiClient` が login へのリクエストだけ偽の結果を返す。S5 で足す）で、メンテ・409・ネットワークの各表示を撮る。② 本物のサーバーでは、**プレイヤーロックを保持した状態で login を送り、5 秒待った後の 409(40900)** を確認する（ロックの置き方は未確認。S5 で確認）。①は必須、②は取れたら |
 | 8 | **メンテナンス 503**: `sys_maintenance` に有効な行を投入（`start_at` 過去、`end_at` 未来、`is_active=1`） | 起動 | バージョン確認（GET /auth/version）はメンテ中も通り（「マスターデータを確認中...」は進む）、**認証（sign_in / sign_up）で 503** になる。タイトルにメンテナンスの `title` / `message`（`end_at` があれば終了予定）と「再試行」。投入を消して再試行 → 成功してホームまで進む |
 | 9 | **レート超過 429**: `device_id` あたり sign_in を 10 回超えるまで事前に curl で打つ（15 分窓） | 起動 | 「アクセスが集中しています...」。`retry_after` の間「再試行」が無効 |
@@ -360,8 +377,10 @@ overview の「保存済みトークンの有無で最初に呼ぶ API を決め
 | 11 | `user_data.save` だけ削除し、`device_id.save` は残す（サーバーには登録済み） | 起動 | sign_up が 10004 → sign_in に切り替わり、同じプレイヤー ID でホームまで進む（D10） |
 | 12 | `--e2e-corrupt-token`（アクセストークンを不正値に）。規約が 1 件ある | 起動 → 規約画面 | pending が 401 → refresh → 再送で成功し、規約が表示される（利用者には見えない）。ログに refresh 成功 |
 | 13 | 12 のうえで保存の `refresh_token` も不正値にする | 起動 → 規約画面 | refresh が 10003 → セッション破棄（マスター情報は残す）→ 「ログイン情報が無効になりました...」→ タイトルへ戻り、AUTH から再開。トークンが無いので sign_up が **10004 → sign_in に切り替わり**（ケース 11 と同じ経路）、ホームまで進む。同日 2 回目の login なので、ログインボーナス画面は「受け取り済み」の文言になる |
-| 14 | マスター更新失敗: 配信ホストだけ使えなくする。`NEXUS_MASTER_BASE_URL=http://localhost:9` を付けて起動する（API は通る）。`sys_deploy` に未取得の版がある（初回は `master_hash` が空で、`master_deploy_id` も 0） | 起動 | 「更新中 (n/m)」の後、「マスターデータを更新できませんでした。保存済みのデータで続行します」とトースト。認証以降は進み、ホームまで進む（再試行ボタンは出ない。同梱 DB のまま。次回起動で再確認）。別手順: 同条件で API も不調にして認証を失敗させると、再試行が MASTER 段階から再実行される |
+| 14 | マスター更新失敗（**`DOWNLOAD_FAILED`**）: 配信ホストだけ使えなくする。`NEXUS_MASTER_BASE_URL=http://localhost:9` を付けて起動する（API は通る）。version の `table.url` が `/` 始まり（絶対 URL だと環境変数の配信ホストは効かない）。`sys_deploy` に未取得の版がある（初回は `master_hash` が空で、`master_deploy_id` も 0） | 起動 | 「更新中 (n/m)」の後、`status_label` に「マスターデータを取得できませんでした。保存済みのデータで続行します」、トーストに「取得できませんでした。保存済みのデータで続行します」（version は API から取れて `needs_update` が真になり、配信ホストへのダウンロードだけが失敗するため。`VERSION_UNAVAILABLE` ではない。サーバーが `master.base_url` を返す環境では、そちらが優先されて失敗しないので、返さないローカルで行う）。認証以降は進み、ホームまで進む（再試行ボタンは出ない。同梱 DB のまま。次回起動で再確認）。別手順: 同条件で API も不調にして認証を失敗させると、再試行が MASTER 段階から再実行される |
 | 15 | 二重送信の冪等: consent 送信中に同じボタンを 2 回クリック（無効化で 2 回目は送られないことの確認） | 規約画面 | ボタンが「送信中」で無効になり、サーバーの `trx_agreement` が 1 行のまま |
+| 16 | マスター更新失敗（**`INVALID_DISTRIBUTION`**） | — | **単体テストで確認**（`needs_update` が真で `tables` が空の応答は、サーバーの `sys_deploy` を壊さないと作れず、現実的でない） |
+| 17 | マスター更新失敗（**`LOCAL_FAILED`**） | — | **単体テストで確認**（保存・切り替えの失敗は、端末のディスクの空き・権限を壊さないと起こせない。必須グループが揃わない配信の再現も現実的でない） |
 
 ## 8. 未解決点
 
@@ -380,3 +399,4 @@ overview の「保存済みトークンの有無で最初に呼ぶ API を決め
 | 11 | CLIENT_SECRET の保護・ログへのトークン出力（先頭 20 文字）の削除（overview 7 節、Q4） | 別機能（鍵の保護は [client-secret-protection](../client-secret-protection/client_design.md)）。ただし `ApiClient` の書き直しのときにトークンのログ出力は**行わない**（リクエストボディも sign_up 以外は出さない） |
 | 12 | login で `sys_player` が無いとき 299 / 99999（INTERNAL_ERROR）になる。汎用の `BUSINESS` 表示で足りるかは overview の確認済み項目のとおり | 汎用表示で仮置き |
 | 13 | 初回（`master_hash` が空）にマスター更新が失敗したままホームへ進む場合の再試行手段が無い（同梱 DB のまま次回起動まで） | 5 節のとおり明記。ホーム内でのバナー・再取得は別機能 |
+| 14 | **マスター更新失敗の原因ごとの文言**（5 節の表）。人の指示は「原因を区別して表示する」。4 つの原因（確認できない／配信内容が不正／取得できない／保存できない）への分け方と、各文言・Toast の短い文、`NONE` に従来文を残すこと | 5 節の表の文言で仮置き（人が直す）。実装は本設計のマージ後に別 PR |
