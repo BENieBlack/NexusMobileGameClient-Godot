@@ -240,7 +240,7 @@ LoginBonus (Control, login_bonus_presenter.gd)         … 入口 entry を @exp
 4. **失敗**: `AppError.kind` で分ける。
    - `BUSINESS`（HTTP 299 の `error_code` 26001〜26003。26001 = 今日の段でない・既に受け取り済み、26002 = 今のレベルのボーナスが無い・ID 不一致、26003 = マスターに報酬行が無い。**クライアントはコードで分岐しない**。サーバー api.md 6 節）: **状態を取り直す**（`FetchLoginBonusCalendarsUseCase`）→ 画面を更新（アニメーションなし。ボタンは取得結果で出し直し）→ 短いメッセージ（Toast「状態を更新しました」）。`_receive_key` は**新しく作り直す**（業務エラー 299 も 24 時間保存され、同じキーで再送すると状態が変わっても古いエラーが返り続ける。3-4）。再取得の結果でボタンが出たときだけ、新しいキーで送れる。26003 はマスターの設定ミスで、再取得すると `can_re_receive` が偽になりボタンが消える
    - `NETWORK`・`SERVER_BUSY`・`CONFLICT`・`SERVER_ERROR` など再試行できるもの: ボタンの下に `ErrorMessages.text(error)` を出し、ボタンを有効に戻す。再タップは**同じ `_receive_key`** で送る（`IdempotencyKey.can_reuse`。サーバーが先に処理していても同じ応答が返る）
-   - `RATE_LIMITED`: `ErrorView` の待ち（`retry_after` の間ボタンを無効）
+   - `RATE_LIMITED`: `ErrorView` の待ち（`retry_after` の間ボタンを無効にし、文の N を 1 秒ごとに減らす。受け取りの失敗も `_receive_message`・`_receive_button` を `ErrorView` に渡して同じ動きにする。[title-to-home 1-3](../title-to-home/client_design.md)）
    - `SESSION_EXPIRED`: メッセージを見せてタイトルへ（agreement と同じ）
    - `MAINTENANCE`: メンテナンスの文言（`ErrorMessages`）
 5. 受け取り中に画面を離れた（ホームへ戻った）場合も、応答後に画面を触らない（1-5 の 4）。**受け取り中は、タップで閉じない**（`_is_receiving` の間は `TapCatcher` の閉じる処理を無効にする。ボタンの二重タップが画面を閉じて所持数の反映前にホームへ戻るのを防ぐ）。通信は `ApiClient` のタイムアウトで終わり、失敗の表示のあとは閉じられる
