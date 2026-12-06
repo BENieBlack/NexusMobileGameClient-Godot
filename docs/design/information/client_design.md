@@ -205,6 +205,8 @@ Information (Control, information_presenter.gd)
 
 ## 2. ホームのボタンの接続と未読バッジ・home-player-info への追記
 
+> 追記（通知 S4）: 以下のホームの導線（文字のボタン・画面の下の `NavRow`）は、**アイコンだけのボタンを画面の左右の縦の列に置く形**に変わる（右: 上からログインボーナス→メール、左: 上からお知らせ→通知。[home-player-info 10 節](../home-player-info/client_design.md)）。**`NavRow` は無くなり、ボタンのパスは `Margin/Root/Middle/LeftNav/…`・`…/RightNav/…` に変わる**（ノード名は同じ）。実装後に本節を現状に合わせる。
+
 ### 2-1. 実装での変更（S5。この文書では変えない）
 
 | 場所 | 変更 |

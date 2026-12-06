@@ -6,6 +6,8 @@
 - 前提: [title-to-home のクライアント設計](../title-to-home/client_design.md)（`ApiClient`・login・`master_data` の仕組み。ここには複製せず、差分だけ書く）
 - 決定: `Nexus/docs/adr/0002-client-clean-architecture-ddd-lite.md`（3 層・master_data 共有モジュール）
 
+> 改訂（2026-12-06、design-change）: **ホームは、最上段に [レベル][スタミナ（左寄せ）] … [コイン][ダイヤ（右寄せ）]（名前・ID は表示しない）、左右に導線の縦の列（右: 上からログインボーナス→メール、左: 上からお知らせ→通知）、スタミナ・コイン・ダイヤはアイコン＋数値だけ（文字ラベルなし）、導線はアイコンだけ、という形に変わる**（決定: 人の指示。配置の未決部分・ノードのパス・既存テストと e2e への影響は **10 節**）。**1-2 の図・1-3 の各行・K2・8-3 のケース 1 の「縦に積む 3 つの枠・下に文字の導線 3 つ」の記述は 10 節が置き換える**（実装 PR で本文も直す）。
+
 > 改訂（2026-11-14、人の指示）: login 応答のダイヤ（有償）は `trx_diamond_list`（一覧）ではなく **`trx_diamond`（X-Platform の platform の 1 行のオブジェクト）**。行が無いときは `null`（サーバー設計の更新 PR に従う。仮置き）。このため「端末の platform の行を選ぶ処理」と「全行の合計」は無く、platform はダイヤの行の選択には使わない（`X-Platform` ヘッダー用にだけ決める）。
 
 ## 0. 現状の確認結果（設計の前提）
@@ -393,7 +395,187 @@ login の応答（api.md 2 節・4 節）を `LoginResponse` で型付きにし�
 | `.claude/implementation-history.md` | この機能の実装を追記 |
 | `CLAUDE.md` | `[nexus]` の設定に `platform` / `NEXUS_PLATFORM` を追記 |
 
+## 10. ホームの再配置（左右の縦の導線・最上段の情報帯・アイコン化）（design-change。通知機能 S4 で追記）
+
+- 出どころ: `Nexus/docs/design/home-player-info/overview.md`（I1・I3・N8）、`Nexus/docs/design/notification/overview.md` 6 節、台帳 `Nexus/docs/progress/notification/progress.md`（C5・C5b・C6）、人の指示 2026-12-06（導線のアイコン化・情報枠のアイコン化・左右の縦の列・最上段の並び・レベルを最上段の一番左に）。通知のクライアント設計 [notification](../notification/client_design.md)
+- **この節は 1〜9 節の「縦に積む 3 つの枠（プレイヤー・スタミナ・通貨）と、下に文字の導線 3 つ」の記述を置き換える**（1-2 の図・1-3 の各行・K2・8-3 のケース 1 は、実装 PR〔S5〕で現状に合わせて直す。実装までは、この節が新しい正）。コードは変えない
+- **前の版（右上に横一列・配置の案 A・B・C）は、人の指示で置き換わった。A・B・C は削除した**
+- 実コードで確かめた（現状）: `Margin/Root`（`VBoxContainer`、間隔 32）の子が上から `PlayerPanel`（名前・ID・Lv）、`StaminaPanel`（「スタミナ」の題・値 72・残り時間の行）、`CurrencyRow`（`CoinPanel`・`DiamondPanel`。それぞれ題 36・値 56）、`Spacer`、`NavRow`（文字のボタン 3 つ・高さ 160）（`home.tscn`）。スタミナの残り時間は `StaminaRemainLabel`（最小高さ 48 で固定。`HomeText.remain_text` が「次の回復まで mm:ss」。残り時間が無いときは空文字で高さだけ残す）。値の横の絵は `ItemIcon.setup("item", id, "", 48)`。`HomePresenter` はこれらを `@onready` のパスで取る（`home_presenter.gd`）
+
+### 10-0. 決定と仮置きの区分
+
+| 項目 | 区分 | 内容・出どころ |
+| --- | --- | --- |
+| 導線は 4 つ（メール・お知らせ・通知・ログインボーナス）、**アイコンだけ・文字ラベルなし** | **決定** | 人の指示 2026-12-05/06（I1・C5） |
+| 図柄: メール＝メール、お知らせ＝i、通知＝鈴、ログインボーナス＝カレンダー。スタミナ＝雷、コイン＝金色のコイン、ダイヤ＝ダイヤ | **決定** | I1・C6 |
+| アイコンは外部素材を使わず簡易的に自作 | **決定** | C5b・I3 |
+| 未読バッジの位置は**アイコンの右上** | **決定** | N8 の回答 2026-12-06（再配置後も変更なし） |
+| スタミナ・コイン・ダイヤは**アイコン＋数値**。文字ラベル（スタミナ・コイン・ダイヤ）は消す | **決定** | 人の指示 2026-12-06 |
+| **最上段は左から [レベル][スタミナ（左寄せ）] … [コイン][ダイヤ（右寄せ）]** | **決定** | 人の指示 2026-12-06（レベルは最上段の一番左） |
+| 導線は左右の縦の列: **右側に上からログインボーナス→メール、左側に上からお知らせ→通知** | **決定** | 人の指示 2026-12-06 |
+| **名前・ID の枠はホーム画面に表示しない** | **決定** | 人の回答 2026-12-06（レベルだけが最上段の一番左に残る） |
+| 通知のボタンの位置（左の列の 2 番目＝お知らせの下） | **決定** | 人の回答 2026-12-06「通知のボタンの位置：OK」 |
+| 縦の列を置く高さ | **決定**（人が既定案を採用 2026-12-06） | 10-1。最上段の直下から上寄せ |
+| アイコンの大きさ（最上段の絵・導線のボタン） | **決定**（人が既定案を採用）。**実寸は S5 の実測・静止画で確かめる**（仮置きの値: 最上段 48・導線 144×144） | 10-2 |
+| スタミナの回復タイマー（残り時間）の表示の扱い | **決定**（人が既定案を採用）: 「mm:ss」だけをスタミナの値の下に小さく出す | 10-2 |
+| レベルの表記 | **決定**（人が既定案を採用）: 「Lv.N」の文字 | 10-2 |
+| 色・余白・バッジの大きさ・押下の見た目・読み上げの方法 | 仮置き | 10-2。数値はすべて静止画で直す |
+| アイコンの形式・置き場・作り方（SVG・`assets/icons/ui/`・生成器） | 仮置き | 10-3 |
+| 通知の点を出す条件・更新の契機 | **決定**（人が既定案を採用） | [notification 5 節](../notification/client_design.md)（NC-P1） |
+
+### 10-1. 配置
+
+決定済みの並び（最上段と左右の列。**名前・ID は表示しない**）と、人が既定案を採用した縦の列の高さ（最上段の直下から上寄せ）を足した配置。
+
+```
+ 0 ┌──────────────────────────────────────────┐
+   │ (安全領域の上 + 余白 96)                  │
+   │ ┌─ TopBar ─────────────────────────────┐ │ 高 約 96
+   │ │Lv.12 ⚡42/50        🪙1,000 💎50       │ │ 左から レベル・スタミナ（左寄せ）
+   │ │      04:32                            │ │ …（右寄せ）コイン・ダイヤ
+   │ └──────────────────────────────────────┘ │
+   │ [お知らせ]                      [ログボ] │ ← 縦の列は TopBar の下から
+   │  (左・上)                       (右・上) │
+   │ [ 通知  ]                      [メール] │
+   │  (左・下)                       (右・下) │
+   │                                          │
+   │            （空き。将来のメイン領域）       │
+1920└──────────────────────────────────────────┘
+```
+
+（図の絵文字は位置の説明用で、実物は 10-3 の自作の絵。左の列は上からお知らせ→通知、右の列は上からログインボーナス→メール。決定）
+
+ノード構成（既定案）:
+
+```
+Margin/Root (VBoxContainer, 間隔 32)
+├─ TopBar (PanelContainer)                       … 最上段。暗い紺のパネル 1 つ
+│  └─ Row (HBoxContainer)
+│     ├─ LevelLabel                              「Lv.12」（左端）
+│     ├─ StaminaBox (VBoxContainer)              スタミナ（左寄せ）
+│     │  ├─ ValueRow: StaminaIcon + StaminaValueLabel  「42 / 50」
+│     │  └─ StaminaRemainLabel                   残り時間（10-2）
+│     ├─ Spacer (expand)                         ここで左寄せと右寄せを分ける
+│     ├─ CoinBox: CoinIcon + CoinValueLabel
+│     └─ DiamondBox: DiamondIcon + DiamondValueLabel
+├─ Middle (HBoxContainer)                        … 左右の縦の列だけ（名前・ID の枠は無い）
+│  ├─ LeftNav (VBoxContainer, 上寄せ, 間隔 16)   NoticeButton（上）→ NotificationButton（下）
+│  ├─ Spacer (expand)                            左右の列を両端に分ける
+│  └─ RightNav (VBoxContainer, 上寄せ, 間隔 16)  LoginBonusButton（上）→ MailButton（下）
+└─ Spacer (expand)
+```
+
+| 項目 | 内容（決定した既定案と、S5 の実測で確かめる値） | 理由・代替 |
+| --- | --- | --- |
+| 名前・ID（**決定: 表示しない**） | ホーム画面に出さない。`PlayerPanel`・`NameLabel`・`IdLabel` は**シーンから外す**（空のノードも残さない）。presenter・テストからも外す（10-5・10-6）。ドメインの `HomeSummary`（`player_name`・`player_id`）・`GetHomeSummaryUseCase`・`GetPlayerIdUseCase` は変えない（e2e の `E2E_RESULT` とトーストの購読が使う）。**Q7 の「名前なし」・「ID: ＋ my_id」の表示、未ログイン時に名前の位置へ出す「ログインしていません」は画面から無くなる**（未ログインは、最上段が「Lv.-」「-」になるだけ。通常の経路では起きない。D4） | 左右の列の間は何も置かない（余白） |
+| 縦の列を置く高さ（**決定: 人が既定案を採用**） | 最上段（TopBar）の**すぐ下**から（上寄せ）。左右の列は同じ高さから始める | 人の指示は「右側・左側に縦に並べる」まで。上から続けると、名前・ID の枠が無くなったので、最上段の下から左右の端に 2 つずつ並ぶだけの形になる。代替: 画面の下半分に寄せる（親指が届きやすいが、上の空きが広がり、バッジ・文字の見え方が変わる）。静止画で決める |
+| 最上段の幅の収まり | 数値の文字を 36、絵 48、パネルの左右の余白 24、要素の間隔 16 にして、**最大の桁（999,999,999）でも 1 行に収める**見込み（コイン・ダイヤが最大 11 文字で約 280 ずつ、スタミナ約 200、レベル約 110、間隔 48 で約 918 ≦ パネル内側 936）。**実測は S5**（確認手順 13 のケース。収まらないときは省略記号ではなく文字の大きさを下げる案を人に出す） | 現行の値の文字（スタミナ 72・通貨 56）より小さくなる。見た目の大きさは静止画で直す |
+| 安全領域 | 最上段は `Margin` の中なので、上の余白（96＋端末の上の安全領域）の下に置かれる（既存の `_apply_safe_area` のまま）。左右の列も `Margin` の左右の余白（48＋安全領域）の内側 | |
+
+### 10-2. 各部の仕様
+
+**最上段（TopBar）**
+
+| 項目 | 既定案（仮置き） |
+| --- | --- |
+| レベル（**表記は決定: 「Lv.N」**） | 既定案: 「Lv.N」の文字（`HomeText.level_text` を流用。`level` が無いときは「Lv.-」）。最上段の一番左。文字ラベルを消すのは、スタミナ・コイン・ダイヤの題（カタカナ）が対象で、レベルは数値の表記なので文字のまま残す。代替: アイコン（星や盾など）＋数値にする（アイコンが 1 つ増え、図柄を人が決める必要がある） |
+| スタミナ・コイン・ダイヤ | **アイコン＋数値だけ**。題のラベル（`StaminaTitle`・`CoinTitle`・`DiamondTitle`）のノードは無くなる。絵は 48（既定案。**大きさは決定（既定案を採用）。実寸は S5 の実測で確かめる**。大きくすると 10-1 の幅の収まりが厳しくなる）。**読み上げ用の名前**: 値のノード（または箱）に `accessibility_name`「スタミナ」「コイン」「ダイヤ」を付ける（画面の文字は無いが読み上げは残る）。`tooltip_text` も同じ |
+| スタミナの回復タイマー（**決定: 「mm:ss」だけ**） | 現行は、値の下に別の行「次の回復まで mm:ss」を固定の高さで出している（残り時間が無いときは空文字で高さを保つ）。最上段は幅が足りないので、**既定案: 「次の回復まで 」の文字を外し、時刻の部分だけ（mm:ss。1 時間以上は h:mm:ss）を、スタミナの値の下に小さく（文字 28）出す**。行は残し、残り時間が無いときは空文字で高さを保つ（最上段の高さが変わらない）。`HomeText.remain_text` の戻り値を「mm:ss」だけにする変更で、既存のテスト（`REMAIN` が「次の回復まで 03:20」）を直す。タイマー（`StaminaTimer`）・計算・止める条件は変えない。代替: 残り時間を出さない（最大値以外のとき回復の様子が見えなくなる）／文字「次の回復まで」を残して最上段の高さを 2 行にする（スタミナの箱だけ幅が広がり、他が入らない） |
+| 並び・寄せ | HBox で、スタミナの箱の次に `Spacer`（`size_flags_horizontal = EXPAND`）を置き、左寄せ（レベル・スタミナ）と右寄せ（コイン・ダイヤ）に分ける。コイン・ダイヤの並び（コインが左、ダイヤが右）は人の指示の順（[コイン:右寄せ][ダイヤ:右寄せ]） |
+
+**導線のボタン（左右の縦の列）**
+
+| 項目 | 既定案（仮置き。静止画で直す） |
+| --- | --- |
+| ノード名 | **既存の名前を残す**: `MailButton`・`NoticeButton`・`LoginBonusButton`。**足す**: `NotificationButton`。バッジは `MailBadge`・`NoticeBadge`・**`NotificationBadge`（足す）**。**所属の親だけが変わる**: `NoticeButton`・`NotificationButton` は `Margin/Root/Middle/LeftNav`、`LoginBonusButton`・`MailButton` は `Margin/Root/Middle/RightNav`（`NavRow` は無くなる） |
+| 作り | `Button`（文字は空）。アイコンは `Button.icon`（`expand_icon = true`、`icon_alignment = CENTER`）に、`ItemIconTable.texture_of("ui/nav_mail")` などで入れる（presenter の `_setup_nav_icons()`。動的な `load` はしない） |
+| 大きさ（**決定: 既定案を採用。実寸は S5 の静止画・実測で確かめる**） | ボタン 144×144（押す領域。端末の約 48 dp 相当の下限）。絵は 88 程度で中央。間隔 16。縦の列は 4 つのボタンが縦に 2 つずつなので、小さくしても横幅への影響は小さい（横幅は、左右の列の間が空くだけで制約にならない）。実寸は静止画・実測で確かめる |
+| 見た目 | 暗い紺の角丸（既存のパネルと同系の色。通常・押下・無効で明るさを変える）。文字・ラベルなし。**数字は入れない** |
+| バッジ（**位置は決定: アイコンの右上**） | 赤い塗りの丸 36×36・縁 4 の白 0.9・**数字なし**。ボタンの**内側の右上**に固定（ボタンの外へはみ出さない。縦の列の隣のボタンとの間隔 16 に食い込まない）。子の `PanelContainer`・`mouse_filter = IGNORE`。出し入れは: お知らせ＝既存の `HasUnreadInformationUseCase`、**通知＝`HasUnreadNotificationUseCase`（notification 5 節）**、メールは下の注 |
+| 読み上げ・名前（N1。仮置き） | 各ボタンに **`accessibility_name`**（Godot 4.5 以降。この版は 4.7）として「メール」「お知らせ」「通知」「ログインボーナス」を付ける。未読の点があるときは「お知らせ（未読あり）」「通知（未読あり）」に切り替える。`tooltip_text` も同じ文字。文字列は `HomeText` の定数。**実際の読み上げ（VoiceOver・TalkBack）での動作は未確認**（S5 で実機。確かめられなければ PR に「未確認」と書く） |
+| 押下の接続 | 4 つとも `pressed` を接続し、**`_is_leaving` を 4 つで共有**（連打しても 1 回の遷移）。通知は `_router.goto_notification()` |
+| メールのバッジ（既存） | 今は輪郭だけの円が常時出ている（未読の取得経路が無い。mailbox の対象外・R4）。**既定案: 現状の輪郭の円のまま移す**（決定済みの Q10 を変えない）。**決定（人が既定案を採用）**: 残す（10-7 の H-U3） |
+
+### 10-3. アイコンの自作（形式・置き場・作り方）
+
+**既定案: 既存のアイコンの流儀に乗せる**（`docs/ASSETS.md`。自作の SVG を `tools/icons/generate_icons.py` が生成し、`ItemIconTable` に `preload` して引く）。理由: 外部素材を使わない決定（C5b）に合い、生成物の検査（`make check-icons`）・複製の検査（`make check-release`）・規格（128×128・限定パレット・4KB 以下）がそのまま使える。却下: ① コード（`_draw`）で描く（見た目の確認・差し替えがコードの変更になり、テーマの色と二重管理。規格の検査も効かない）② 実行時にテクスチャを生成する（毎回の生成コスト・テストが重い。SVG なら import 済み）。
+
+| 項目 | 内容 |
+| --- | --- |
+| 置き場 | `assets/icons/ui/<名前>.svg`（既存の `stamp_check` と同じ置き場）。表のキーは `ui/<名前>` |
+| 追加するアイコン（7 点） | `ui/nav_mail`（封筒）、`ui/nav_info`（円の中に「i」＝点と縦棒の図形。**文字・フォントは使わない**）、`ui/nav_bell`（鈴）、`ui/nav_calendar`（カレンダー。上に 2 つの輪、枠と升目。**数字・文字は入れない**）、`ui/stamina`（雷。既存の `bolt` テンプレート）、`ui/coin`（**金色**のコイン。既存の `coin` テンプレートの色を `gold` にする）、`ui/diamond`（ダイヤ。既存の `diamond` テンプレート） |
+| 色（仮置き） | 既存の限定パレット（`PALETTE`）から選ぶ。導線の 4 つは同じ系統の明るい色で統一（例: 封筒＝`cream` 系、i＝`sky`、鈴＝`gold`、カレンダー＝`rose` の見出し帯＋`cream`）。雷は既存のスタミナの色（`lime`）に揃える。コインは `gold`（**現行の `items/coin` は橙の `amber` で「金色」ではない**ので、UI 用に別のキーを作る）。ダイヤは `sky`（既存の `free_diamond` と同じ） |
+| 生成 | `generate_icons.py` に、新しいテンプレート `envelope`・`info`・`bell`・`calendar` の 4 つと、`UI_SPECS`（キー → テンプレートと引数）を足す。`build_all()` が出力に含め、`build_table()` が `ItemIconTable` に `ui/...` を足す。`make icons` で再生成し、`make check-icons` を通す。`tools/tests/test_check_icons.py` にキーの追加を反映する |
+| 引き方 | 導線: `ItemIconTable.texture_of("ui/nav_mail")` を `Button.icon` へ。最上段の 3 つ: 今の `ItemIcon.setup("item", id, ...)` を、**`ItemIcon.setup_key(key, size)`（足す。`items/` 以外のキーで直接引く。`resolved_key` も持つ）**に変えて `ui/stamina`・`ui/coin`・`ui/diamond` を引く。絵が無いキーは `fallback/unknown`（空表示にしない） |
+| 報酬の絵との分離 | 報酬・所持品の一覧は引き続き `items/<id>`（`stamina_50` は薬びん・`coin` は橙・`free_diamond`）。**ホームの最上段だけが `ui/` の絵を使う** |
+| 容量 | 追加 7 点で数 KB（既存 41,792 B の約 1 割未満の見込み。実測は S5 で `docs/ASSETS.md` の表に追記） |
+| 確認 | `godot --path . res://debug/icon_gallery.tscn` に新しいキーも並べる（静止画。見た目は人が静止画で確定する前提） |
+
+### 10-4. 通知の点（ホーム側）
+
+出す条件・取得の契機・トースト受信での更新は [notification 5 節](../notification/client_design.md)。ホームの presenter は、`HasUnreadNotificationUseCase`（メモリを見るだけ）と `EnsureNotificationBadgeUseCase`（login のあと 1 回だけ通信）を、`setup(...)` の**末尾の省略可能な引数**で受ける（`null` なら触らない。既存の `setup` の呼び方はそのまま動く）。`reload()` で点を決め、`EventBus.notification_received` と `EnsureNotificationBadgeUseCase.badge_updated`（Ensure の応答。通信中にホームが作り直されても最新のホームが受ける。`master_data_loaded` と同じ形）を購読して付け直し、`_exit_tree` で切る。Ensure は `_ready` の最後に **`await` せずに**呼ぶ。**ホームは開くたびには通信しない**という決定（Q2）は保つ（login のあと 1 回だけ。**人が既定案を採用 = 決定**）。
+
+### 10-5. 変更するファイル（実装 S5。ここでは一覧だけ）
+
+| 場所 | 変更 |
+| --- | --- |
+| `contexts/player/presentation/home/home.tscn` | **レイアウトの作り直し**: `PlayerPanel`（名前・ID）・`StaminaPanel`・`CurrencyRow`・`NavRow` を無くし、`TopBar`・`Middle`（`LeftNav`・`Spacer`・`RightNav`）を作る（10-1 の構成）。題のラベル 3 つを無くす。ボタン 4 つ（`NotificationButton` を足す。左の列の 2 番目）を 144×144・文字なしに。バッジ 3 つ（`NotificationBadge` を足す）を 36×36・内側の右上に。最上段の絵を `setup_key` に |
+| `home_presenter.gd` | `NameLabel`・`IdLabel` の `@onready` と、`reload()` の `_name_label.text`・`_id_label.text` の設定を**削る**。`@onready` のパスを新しい構成に（**シーン内の一意名 `%Name` を使うと、今後の再配置でパスが変わっても壊れない**。既定案: presenter は `%` で取る）。`_notification_button`・`_notification_badge` を取り、`pressed` を `_on_notification_pressed` に接続（`_is_leaving` 共有）。`_setup_nav_icons()`・`accessibility_name` の設定・点の出し入れ・`Ensure` の呼び出し・`EventBus` の購読と切断。`_setup_icons()` を `ui/` のキーに。残り時間のラベルは短い形（10-2） |
+| `home_text.gd` | **`name_text`・`id_text` を削る**（使う画面が無くなる。ほかの用途が無いことは S5 で検索して確かめる）。`remain_text` を「mm:ss」だけに（10-2 の既定案）。ボタン・最上段の名前（読み上げ用）の定数 |
+| `core/presentation/item_icon/item_icon.gd` | `setup_key(key, size)` を足す |
+| アイコン生成（10-3） | `tools/icons/generate_icons.py`: 新しいテンプレート 4 つ・`UI_SPECS`（ui 系のキーの表）を足し、**`STAMP_KEY` 1 つだけを前提にした `build_all()`・`expected_files()`・`build_table()` を ui 系の複数キーに一般化**する。**冒頭コメント（出力の一覧に `stamp_check` だけが書いてある）を直す**。`core/presentation/item_icon/item_icon_table.gd`（生成物。`ui/` のキーが 7 つ増え、キーの説明コメントも変わる。手で編集しない）。`tools/icons/check_icons.py`（「表と実在」の検査の説明が `stamp` 前提。`ui/` の複数キーに合うか確かめる）。`tools/tests/test_check_icons.py`（「items 29・fallback 9+1・stamp 1・表 1 = 41 ファイル」の期待が増える）。`tests/unit/core/presentation/item_icon_table_test.gd`（`ui/` の 7 点の存在）。`docs/ASSETS.md`（置き場・キー・容量の表） |
+| `app/scene_router.gd`・`app/app_context.gd` | 通知（notification 3-4） |
+
+### 10-6. 既存のホームのテスト・e2e ドライバーへの影響（洗い出し。配置の作り直しでパスが大きく変わる）
+
+**ノードのパスは、`NavRow`・`StaminaPanel`・`CurrencyRow`・`PlayerPanel` 内のレベルのすべてが変わり、`PlayerPanel`（名前・ID）は無くなる**（前の版の「パスは変わらない」は成り立たない）。変わるパスの対応:
+
+| 旧 | 新（既定案） |
+| --- | --- |
+| `Margin/Root/NavRow/NoticeButton`（と `/NoticeBadge`） | `Margin/Root/Middle/LeftNav/NoticeButton`（と `/NoticeBadge`。左の列の 1 番目） |
+| `Margin/Root/NavRow/MailButton`（と `/MailBadge`） | `Margin/Root/Middle/RightNav/MailButton`（と `/MailBadge`） |
+| `Margin/Root/NavRow/LoginBonusButton` | `Margin/Root/Middle/RightNav/LoginBonusButton` |
+| （無い） | `Margin/Root/Middle/LeftNav/NotificationButton`（と `/NotificationBadge`。左の列の 2 番目） |
+| `Margin/Root/PlayerPanel/VBox/Row/LevelLabel` | `Margin/Root/TopBar/Row/LevelLabel` |
+| `Margin/Root/PlayerPanel/VBox/NameLabel`・`.../Row/IdLabel`（`PlayerPanel` ごと） | **無くなる**（ホーム画面に表示しない。決定） |
+| `Margin/Root/StaminaPanel/VBox/ValueRow/StaminaIcon`・`.../StaminaValueLabel`・`.../StaminaRemainLabel` | `Margin/Root/TopBar/Row/StaminaBox/...`（10-1 の構成のとおり） |
+| `Margin/Root/CurrencyRow/CoinPanel/VBox/ValueRow/CoinIcon`・`CoinValueLabel` | `Margin/Root/TopBar/Row/CoinBox/CoinIcon`・`CoinValueLabel` |
+| `Margin/Root/CurrencyRow/DiamondPanel/VBox/ValueRow/DiamondIcon`・`DiamondValueLabel` | `Margin/Root/TopBar/Row/DiamondBox/DiamondIcon`・`DiamondValueLabel` |
+| `StaminaTitle`・`CoinTitle`・`DiamondTitle` | **無くなる** |
+
+| 場所 | 影響 | 直し方 |
+| --- | --- | --- |
+| `tests/unit/contexts/player/presentation/home_presenter_test.gd` の定数（`LEVEL`・`STAMINA`・`REMAIN`・`COIN`・`DIAMOND`。10〜16 行目付近） | **壊れる**（パスが変わる） | 新しいパスに更新 |
+| 同 `…_test.gd` の**名前・ID に触れるテスト**: 定数 `NAME`・`ID`（10・11 行目）、ログイン済みの表示（76・77 行目付近。名前「taro」・「ID: ABCD1234」）、未ログイン（86〜90 行目付近。名前の位置に「ログインしていません」、ほかは「-」）、名前が null・空・level なし（95〜99 行目付近。「名前なし」）、144 行目付近（名前「x」） | **壊れる／意味を失う**（ラベルが無い） | **名前・ID の assert を削る**。残す観点は、レベル（「Lv.N」「Lv.-」）・スタミナ・コイン・ダイヤの表示と、未ログインで「-」になること（名前の位置の文は無くなる）。名前の組み立て（null・空 → 「名前なし」）の観点は、`HomeText.name_text` を削るので不要。`HomeSummary` が名前・ID を持つこと（`home_use_cases_test.gd` の「名前・ID・レベル…が入る」）は**変えない**（ドメインはそのまま） |
+| 同 `…_test.gd` の導線のテスト（「メール」「お知らせ」の `text`・高さ 160 以上） | **壊れる**（文字が無い・大きさ 144） | `text` が空・`accessibility_name`・押す領域の大きさ（144 以上）・4 つのボタンに置き換える |
+| 同 `…_test.gd` のログインボーナスのボタンの `text`（「ログインボーナス」）と、「メール・お知らせの隣（同じ行）」の確認 | **壊れる**（文字が無い。並びが縦の列に変わる） | `accessibility_name`と、「ログインボーナスとメールが同じ列（右）、お知らせと通知が同じ列（左）で、上から決定の順」の確認に置き換える |
+| 同 `…_test.gd` のアイコンの検査（パスと `resolved_key` が `items/stamina_50`・`items/coin`・`items/free_diamond`） | **壊れる**（パスとキーが変わる） | 新しいパスと `ui/stamina`・`ui/coin`・`ui/diamond` に更新（大きさ 48 は同じ。未決のため確定後） |
+| 同 `…_test.gd` の画面内に収まる検査のパス一覧（`PlayerPanel`・`StaminaPanel`・`CurrencyRow/...`・`NavRow/...`、`size.y >= 160`）と、ラベルとアイコンが同じ行（値の幅が収まる）の検査（320〜345 行目付近） | **壊れる** | 新しいパス（`TopBar`・`Middle/...`）に更新。**最上段の中の要素が重ならず、パネルに収まる**（レベル・スタミナ・コイン・ダイヤ）、**縦の列が最上段・画面の端と重ならない**、4 つのボタンが画面内に収まることを足す。999,999,999 の桁でも最上段が収まる検査を足す |
+| 同 `…_test.gd` の残り時間のテスト（`REMAIN` が「次の回復まで 03:20」・最大値のとき空文字） | **壊れる**（10-2 の既定案で「03:20」だけになる） | 期待を「03:20」に更新（残り時間が無いとき空文字・タイマーの止まり方は変わらない） |
+| 同 `…_test.gd` の `_is_leaving` の共有のテスト（3 つ） | 4 つに広げる | 通知のボタンを足す |
+| `tests/unit/contexts/player/presentation/home_nav_layout_test.gd`（バッジがボタンの**文字**に重ならない） | **意味を失う**（文字が無い。`NavRow` も無い） | **書き換える**: 4 つのボタンが重ならない・画面外に出ない・バッジがボタンの内側に収まり隣のボタンに食い込まない・縦の列が最上段・画面の端と重ならない・1080x1920 と 720x1280 の両方、に置き換える |
+| `debug/e2e_driver.gd` の `HOME_LOGIN_BONUS_BUTTON_PATH`、`debug/e2e_mailbox_driver.gd` の `HOME_BUTTON`、`debug/e2e_information_driver.gd` の `HOME_BUTTON`・`HOME_BADGE`（いずれも `Margin/Root/NavRow/...`） | **壊れる**（`NavRow` が無い） | 新しいパス（上の表）に更新。ボタンの中心をクリックする作りは変えない。S5 で本物の画面で確かめる（未確認） |
+| `debug/e2e_driver.gd` の `E2E_RESULT` の `remain=`（`HomeText` を使う場合） | `remain_text` の戻り値の変更で値の形が変わる（「次の回復まで」が付かなくなる） | 確認手順（8-3）の期待の書き方を更新 |
+| `debug/e2e_information_plan.gd` の `info_badge`、ホームの `E2E_RESULT` | 変更なし（バッジの可視を返すだけ。パスだけ更新）。通知の ` notif_badge=on\|off` を足す（notification 7-2） | |
+| `tests/unit/core/presentation/item_icon_table_test.gd`・`item_icon_test.gd`、`tools/tests/test_check_icons.py` | アイコンの数・キーの期待が増える | `ui/` の 7 点の存在、`setup_key` のテストを足す |
+| 他の設計の md | mailbox・information の 2 節と、**login-bonus-calendar の 0 節 f・2 節の表（`NavRow`・値のノードのパス）**は、文字のボタン・下の配置・`NavRow` のパスを書いている | それぞれに、新しい配置（左右の縦の列）への注記を足した（実装後に実際のパスで確かめる） |
+
+### 10-7. 未解決点だったもの（人が既定案を採用して決定。2026-12-06「他は全て既定案で OK」）と、S5 の実測が要るもの
+
+| # | 内容 | 既定案 |
+| --- | --- | --- |
+| H-U1 | （解消）名前・ID の枠の置き場 | **決定: ホーム画面に表示しない**（人の回答 2026-12-06）。10-1・10-6 に反映 |
+| H-U2 | 縦の列を置く高さ | **決定（人が既定案を採用）**: 最上段の直下から上寄せ（代替の画面の下半分は採らない） |
+| H-U3 | メールの輪郭だけの円のバッジを、アイコン化後も残すか | **決定（人が既定案を採用）**: 残す（Q10・現状のまま） |
+| H-U4 | 通知の点の出し方（login のあと 1 回の取得） | **決定（人が既定案を採用）**: notification 5 節（NC-P1） |
+| H-U5 | 「コインは金色のコイン」: 新しい `ui/coin`（金）と、報酬の `items/coin`（橙）が別の色になる | **決定（人が既定案を採用）**: ホームだけ金色。報酬の絵も金に揃えるかは別の変更 |
+| H-U6 | アイコンの大きさ（最上段の絵 48・導線のボタン 144×144） | **決定（人が既定案を採用）**。最上段は幅が厳しい（10-1）。**実寸は S5 の実測・静止画で確かめる（仮置きの値）** |
+| H-U7 | スタミナの回復タイマー（残り時間）の扱い | **決定（人が既定案を採用）**: 「次の回復まで 」を外した「mm:ss」だけをスタミナの値の下に小さく出す（10-2） |
+| H-U8 | レベルの表記 | **決定（人が既定案を採用）**: 「Lv.N」の文字 |
+| H-U9 | 最大の桁（999,999,999）で最上段が 1 行に収まるか（文字 36 の見込み） | **仮置き（S5 で実測）**。収まらなければ文字の大きさを下げる案を人に出す |
+
 ## 変更履歴
 
+- notification（S4）で、10 節（最上段の再配置・左右の縦の導線・アイコン化・通知の点）を追記した（設計のみ。実装は S5）。
 - mailbox（S5）で、メールのボタンの押下を接続した（P3 の変更。`_is_leaving` はログインボーナスのボタンと共有。ホームの画面のテストも同時に変更）。
 - information（S5-2）で、お知らせのボタンの接続（`goto_information()`。`_is_leaving` は 3 つで共有）と未読バッジ（塗りの赤い丸・未読が無いとき非表示）を足した（P3 の変更。ホームの画面のテストも同時に変更）。
