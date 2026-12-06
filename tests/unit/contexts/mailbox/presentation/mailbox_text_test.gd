@@ -2,6 +2,11 @@
 extends GdUnitTestSuite
 
 
+func after_test() -> void:
+	# カウントダウンの待ちを短くしたテストの後始末（失敗しても必ず戻す）
+	ErrorView.tick_seconds = 1.0
+
+
 func _business(code: int) -> AppError:
 	var error := AppError.new(AppError.Kind.BUSINESS)
 	error.error_code = code
@@ -170,3 +175,27 @@ func test_show_error_controls_retry_button() -> void:
 		label, retry, AppError.new(AppError.Kind.SESSION_EXPIRED), MailboxText.Op.LIST
 	)
 	assert_bool(retry.visible).is_false()
+
+
+## 前提: 429 のカウントダウン中に、専用文の枝（20002・99999・SESSION_EXPIRED）で show_error する。
+## 期待: 直前のカウントダウンが止まり、専用文が上書きされない。
+func test_show_error_dedicated_branch_stops_countdown() -> void:
+	ErrorView.tick_seconds = 0.05
+	var limited := AppError.new(AppError.Kind.RATE_LIMITED)
+	limited.retry_after = 3
+	var cases := [
+		[_business(20002), "すでに受け取り済みです"],
+		[_business(99999), "受け取れませんでした。しばらくしてからお試しください"],
+		[AppError.new(AppError.Kind.SESSION_EXPIRED), "ログイン情報が無効になりました。最初からやり直します"],
+	]
+	for item in cases:
+		var label: Label = auto_free(Label.new())
+		var retry: Button = auto_free(Button.new())
+		add_child(label)
+		add_child(retry)
+		MailboxText.show_error(label, retry, limited, MailboxText.Op.LIST)
+		MailboxText.show_error(label, retry, item[0], MailboxText.Op.RECEIVE)
+		await await_millis(300)
+		assert_str(label.text).is_equal(item[1])
+		# セッション切れの枝は再試行ボタンを隠すだけ（無効のまま。見えないので害はない）
+		assert_bool(retry.disabled).is_equal(item[0].kind == AppError.Kind.SESSION_EXPIRED)

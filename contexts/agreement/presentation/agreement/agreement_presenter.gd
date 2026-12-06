@@ -213,6 +213,8 @@ func _fail(origin: Failed, error: AppError) -> void:
 	if error.kind == AppError.Kind.SESSION_EXPIRED:
 		# 規約の同意状態はサーバーにあるので、冪等キーは作り直す。タイトルへ戻れば画面ごと新しくなる
 		_consent_keys.clear()
+		# 先にボタンを隠して、動いている 429 のカウントダウンを止めてから文を書く
+		ErrorView.hide_retry(_retry_button)
 		_status_label.text = ErrorMessages.text(error)
 		if session_notice_sec > 0.0:
 			await get_tree().create_timer(session_notice_sec).timeout

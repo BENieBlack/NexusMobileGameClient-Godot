@@ -274,9 +274,9 @@ func _render() -> void:
 			_status_label.text = NotificationText.LOADING
 			ErrorView.hide_retry(_retry_button)
 		View.ERROR:
-			_show_error_text(_status_label, _retry_button, _list_error)
-			# 「…ください」の 1 文字だけが 2 行目に落ちないよう、「。」のあとで改行して 2 行にする（人の指示。共通の文言は変えない）
-			_status_label.text = _status_label.text.replace("。", "。\n")
+			# 「…ください」の 1 文字だけが 2 行目に落ちないよう、「。」のあとで改行して 2 行にする（人の指示。共通の文言は変えない）。
+			# 整形は ErrorView に渡し、カウントダウンの毎秒の書き換えにも効かせる（中央の失敗だけ。帯には渡さない）
+			_show_error_text(_status_label, _retry_button, _list_error, _break_after_period)
 	var banner_on := _banner_error != null and (_view == View.LIST or _view == View.EMPTY)
 	_banner.visible = banner_on
 	if banner_on:
@@ -301,13 +301,23 @@ func _can_read_all() -> bool:
 
 
 ## エラー文を label に出し、再試行ボタンを決める。セッション切れは文だけ（2 秒後にタイトルへ戻るので再試行なし）。
+## format は文の整形（空なら整形なし）。SESSION_EXPIRED の文にも ErrorView.show_error にも同じものを渡す。
 ## ErrorView.show_error は 429 の待ちで await するが、ここでは待たない（呼び出し側を止めない）。
-func _show_error_text(label: Label, retry_button: Button, error: AppError) -> void:
+func _show_error_text(
+	label: Label, retry_button: Button, error: AppError, format: Callable = Callable()
+) -> void:
 	if error.kind == AppError.Kind.SESSION_EXPIRED:
-		label.text = ErrorMessages.text(error)
+		# 先に hide_retry して、動いている 429 のカウントダウンを止めてから文を書く
 		ErrorView.hide_retry(retry_button)
+		var text := ErrorMessages.text(error)
+		label.text = format.call(text) if format.is_valid() else text
 		return
-	ErrorView.show_error(label, retry_button, error)
+	ErrorView.show_error(label, retry_button, error, format)
+
+
+## 「。」のあとに改行を入れる（中央の失敗の文の整形）。
+func _break_after_period(text: String) -> String:
+	return text.replace("。", "。\n")
 
 
 # --- 戻る・セッション切れ ---

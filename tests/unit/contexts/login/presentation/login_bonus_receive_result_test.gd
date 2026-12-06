@@ -24,6 +24,11 @@ func before_test() -> void:
 	_calendar = LoginBonusScreenFixtures.ScriptedCalendar.new()
 
 
+func after_test() -> void:
+	# カウントダウンの待ちを短くしたテストの後始末（失敗しても必ず戻す）
+	ErrorView.tick_seconds = 1.0
+
+
 ## 画面を作って描画まで進める。戻り値: [presenter, player_repository]。
 func _open(from_home: bool) -> Array:
 	var made := FX.make_full(self, _router, _toast, _repository, _calendar, from_home)
@@ -327,9 +332,10 @@ func _rate_limited(seconds: int) -> ReceiveVipLoginBonusResult:
 	return ReceiveVipLoginBonusResult.new(error)
 
 
-## 429（retry_after 1 秒）。期待: ボタンが待ち時間だけ無効（文が出る）・その間に signal を直接出しても送らない・
-## 待った後は有効に戻り、同じ冪等キーで再送できる（受け取り中のフラグとは競合しない）。
+## 429（retry_after 1 秒・待ちの 1 刻みを 0.1 秒にする）。期待: ボタンが待ち時間だけ無効（文が出る）・
+## その間に signal を直接出しても送らない・待った後は有効に戻り、同じ冪等キーで再送できる（受け取り中のフラグとは競合しない）。
 func test_rate_limit_locks_button_then_unlocks() -> void:
+	ErrorView.tick_seconds = 0.1
 	_repository.replace_calendars(FX.offer_calendars(true))
 	_calendar.receive_results = [_rate_limited(1), FX.received()]
 	var made := await _open(false)
@@ -342,7 +348,8 @@ func test_rate_limit_locks_button_then_unlocks() -> void:
 	assert_str((_node(p, "ReceiveSlot/ReceiveMessageLabel") as Label).text).is_not_empty()
 	_button(p).pressed.emit()
 	assert_int(_calendar.receive_calls.size()).is_equal(1)
-	await await_millis(1300)
+	# 1 刻みの中間より後（境界を避ける）
+	await await_millis(150)
 	assert_bool(_button(p).disabled).is_false()
 	_button(p).pressed.emit()
 	await get_tree().process_frame
@@ -352,6 +359,7 @@ func test_rate_limit_locks_button_then_unlocks() -> void:
 
 ## 429 のロック中に画面を離れる（解放）。期待: タイマーが切れても何も触らず落ちない。
 func test_leaving_during_rate_limit_lock_is_safe() -> void:
+	ErrorView.tick_seconds = 0.1
 	_repository.replace_calendars(FX.offer_calendars(true))
 	_calendar.receive_results = [_rate_limited(1)]
 	var made := await _open(false)
@@ -361,5 +369,54 @@ func test_leaving_during_rate_limit_lock_is_safe() -> void:
 	await get_tree().process_frame
 	remove_child(p)
 	p.queue_free()
-	await await_millis(1300)
+	await await_millis(250)
+	assert_int(_calendar.receive_calls.size()).is_equal(1)
+
+
+## 429（retry_after 3 秒・1 刻み 0.2 秒）。期待: 文の N が減り、0 で「もう一度」の文になってボタンが有効になる。
+## そのあと受け取りに成功すると文が消え、古いカウントダウンは文を書かない。
+func test_rate_limit_message_counts_down_then_success_clears() -> void:
+	ErrorView.tick_seconds = 0.2
+	_repository.replace_calendars(FX.offer_calendars(true))
+	_calendar.receive_results = [_rate_limited(3), FX.received()]
+	var made := await _open(false)
+	var p: LoginBonusPresenter = made[0]
+	var message := _node(p, "ReceiveSlot/ReceiveMessageLabel") as Label
+	_button(p).pressed.emit()
+	await get_tree().process_frame
+	await get_tree().process_frame
+	assert_str(message.text).contains("あと約 3 秒後")
+	assert_bool(_button(p).disabled).is_true()
+	# 1 刻み 0.2 秒。各確認は刻みの中間（0.3・0.5・0.7 秒付近）で見る
+	await await_millis(250)
+	assert_str(message.text).contains("あと約 2 秒後")
+	await await_millis(200)
+	assert_str(message.text).contains("あと約 1 秒後")
+	await await_millis(200)
+	assert_str(message.text).contains("もう一度お試しください")
+	assert_bool(_button(p).disabled).is_false()
+	# 成功: 文が消え、ボタンも消える（カウントダウンは終わっているが、番号が新しくなっても安全）
+	_button(p).pressed.emit()
+	await get_tree().process_frame
+	await get_tree().process_frame
+	assert_int(_calendar.receive_calls.size()).is_equal(2)
+	assert_bool(message.visible).is_false()
+	assert_bool(_button(p).visible).is_false()
+	await await_millis(300)
+	assert_str(message.text).is_empty()
+
+
+## 429 のカウントダウン中に（1 刻み 0.1 秒にして）画面を離れる。期待: 待ちが残っても落ちない。
+func test_leaving_during_countdown_is_safe() -> void:
+	ErrorView.tick_seconds = 0.1
+	_repository.replace_calendars(FX.offer_calendars(true))
+	_calendar.receive_results = [_rate_limited(3)]
+	var made := await _open(false)
+	var p: LoginBonusPresenter = made[0]
+	_button(p).pressed.emit()
+	await get_tree().process_frame
+	await get_tree().process_frame
+	remove_child(p)
+	p.queue_free()
+	await await_millis(450)
 	assert_int(_calendar.receive_calls.size()).is_equal(1)

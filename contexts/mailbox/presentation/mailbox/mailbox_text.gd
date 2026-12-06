@@ -220,15 +220,18 @@ static func can_retry(error: AppError) -> bool:
 
 ## エラーを label に出し、再試行ボタンの表示を決める（一覧・詳細・確認で共通）。
 ## メール固有の 5 つは専用の文（4 つは再試行なし・99999 は再試行あり）。それ以外は ErrorView（429 の待ちつき）。
+## 専用文の枝は ErrorView を通らず label を直接書くので、先に invalidate して直前の 429 のカウントダウンを止める。
 static func show_error(label: Label, retry_button: Button, error: AppError, op: Op) -> void:
 	# セッション切れは文だけ（2 秒後にタイトルへ戻るので再試行は出さない）
 	if error != null and error.kind == AppError.Kind.SESSION_EXPIRED:
+		ErrorView.invalidate(retry_button)
 		label.text = ErrorMessages.text(error)
 		retry_button.visible = false
 		return
 	if MailboxError.classify(error) == MailboxError.Type.OTHER:
 		ErrorView.show_error(label, retry_button, error)
 		return
+	ErrorView.invalidate(retry_button)
 	label.text = error_text(error, op)
 	retry_button.visible = can_retry(error)
 	retry_button.disabled = false
