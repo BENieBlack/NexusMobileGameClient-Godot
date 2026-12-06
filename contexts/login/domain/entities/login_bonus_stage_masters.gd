@@ -8,8 +8,8 @@ extends RefCounted
 
 var normal: LoginBonusStageMaster = null
 var vip: LoginBonusStageMaster = null
-var normal_status: MstLookupStatus.Status = MstLookupStatus.Status.UNREADABLE
-var vip_status: MstLookupStatus.Status = MstLookupStatus.Status.UNREADABLE
+var normal_status: LookupStatus.Status = LookupStatus.Status.UNREADABLE
+var vip_status: LookupStatus.Status = LookupStatus.Status.UNREADABLE
 ## その段のマスターを実際に引いたか（進捗の段があったときだけ引く）
 var has_normal_lookup: bool = false
 var has_vip_lookup: bool = false

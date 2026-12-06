@@ -5,9 +5,9 @@ extends RefCounted
 
 
 ## id の本体と報酬行を引き、結果の種別（見つかった／行が無い／読めない）つきで返す。例外にしない。
-func find_by_id(_id: String) -> MstVipLoginBonusLookup:
+func find_by_id(_id: String) -> VipLoginBonusLookup:
 	push_error("未実装: MstVipLoginBonusRepository.find_by_id")
-	return MstVipLoginBonusLookup.new()
+	return VipLoginBonusLookup.new()
 
 
 ## 見つかったときだけ本体を返す。引けないときは null。

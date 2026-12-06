@@ -4,7 +4,7 @@ extends GdUnitTestSuite
 var _normal: FakeLoginRepositories.FakeMstNormal
 var _vip: FakeLoginRepositories.FakeMstVip
 var _check: FakeLoginRepositories.FakeCheckMaster
-var _repository: LocalLoginBonusRepository
+var _repository: LocalLoginBonusStateRepository
 var _use_case: PrepareLoginBonusMasterUseCase
 
 var _calendars := LoginBonusCalendars.new(
@@ -16,7 +16,7 @@ func before_test() -> void:
 	_normal = FakeLoginRepositories.FakeMstNormal.new()
 	_vip = FakeLoginRepositories.FakeMstVip.new()
 	_check = FakeLoginRepositories.FakeCheckMaster.new()
-	_repository = LocalLoginBonusRepository.new()
+	_repository = LocalLoginBonusStateRepository.new()
 	_use_case = PrepareLoginBonusMasterUseCase.new(
 		LoginBonusStageMasterReader.new(_normal, _vip), _check, _repository
 	)
@@ -88,15 +88,15 @@ func test_failed_in_progress_up_to_date_do_not_read_again() -> void:
 ## 期待: どちらも同じ再取得の対象（1 回）。種別は結果の masters に残る。
 func test_unreadable_and_not_found_both_trigger_refetch() -> void:
 	_put_vip()
-	_normal.lookups["lb1"] = MstLoginBonusLookup.new(MstLookupStatus.Status.UNREADABLE)
+	_normal.lookups["lb1"] = LoginBonusLookup.new(LookupStatus.Status.UNREADABLE)
 	var unreadable := await _use_case.handle()
 	assert_int(_check.call_count).is_equal(1)
-	assert_int(unreadable.masters.normal_status).is_equal(MstLookupStatus.Status.UNREADABLE)
+	assert_int(unreadable.masters.normal_status).is_equal(LookupStatus.Status.UNREADABLE)
 
-	_normal.lookups["lb1"] = MstLoginBonusLookup.new(MstLookupStatus.Status.NOT_FOUND)
+	_normal.lookups["lb1"] = LoginBonusLookup.new(LookupStatus.Status.NOT_FOUND)
 	var not_found := await _use_case.handle()
 	assert_int(_check.call_count).is_equal(2)
-	assert_int(not_found.masters.normal_status).is_equal(MstLookupStatus.Status.NOT_FOUND)
+	assert_int(not_found.masters.normal_status).is_equal(LookupStatus.Status.NOT_FOUND)
 
 
 ## 前提: 進捗の段が無い（両方 null）。期待: 引くものが無いので再取得しない。covers は真。

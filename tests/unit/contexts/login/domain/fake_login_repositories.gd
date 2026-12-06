@@ -32,15 +32,15 @@ class FakeCalendar:
 		return receive_result
 
 
-## 偽の通常ログインボーナスのマスター。lookups は ID → MstLoginBonusLookup（無い ID は UNREADABLE）。
+## 偽の通常ログインボーナスのマスター。lookups は ID → LoginBonusLookup（無い ID は UNREADABLE）。
 class FakeMstNormal:
 	extends MstLoginBonusRepository
 	var lookups: Dictionary = {}
 	var asked: Array[String] = []
 
-	func find_by_id(id: String) -> MstLoginBonusLookup:
+	func find_by_id(id: String) -> LoginBonusLookup:
 		asked.append(id)
-		return lookups.get(id, MstLoginBonusLookup.new())
+		return lookups.get(id, LoginBonusLookup.new())
 
 
 ## 偽の VIP ログインボーナスのマスター。
@@ -49,9 +49,9 @@ class FakeMstVip:
 	var lookups: Dictionary = {}
 	var asked: Array[String] = []
 
-	func find_by_id(id: String) -> MstVipLoginBonusLookup:
+	func find_by_id(id: String) -> VipLoginBonusLookup:
 		asked.append(id)
-		return lookups.get(id, MstVipLoginBonusLookup.new())
+		return lookups.get(id, VipLoginBonusLookup.new())
 
 
 ## 偽のマスター同期。handle() の呼び出し回数を数え、結果の status を差し替えられる。
@@ -74,7 +74,7 @@ class FakeCheckMaster:
 
 ## 本体（loop_days）と報酬行から、見つかった結果を作る（通常）。
 ## rows は {day, type, id, qty, amount, sort_desc, is_paid（任意）} の配列。
-static func normal_lookup(id: String, loop_days: int, rows: Array = []) -> MstLoginBonusLookup:
+static func normal_lookup(id: String, loop_days: int, rows: Array = []) -> LoginBonusLookup:
 	var bonus := MstLoginBonus.new()
 	bonus.id = id
 	bonus.loop_days = loop_days
@@ -89,11 +89,11 @@ static func normal_lookup(id: String, loop_days: int, rows: Array = []) -> MstLo
 		content.is_paid = row.get("is_paid", false)
 		content.sort_desc = row.get("sort_desc", 0)
 		bonus.contents.append(content)
-	return MstLoginBonusLookup.new(MstLookupStatus.Status.FOUND, bonus)
+	return LoginBonusLookup.new(LookupStatus.Status.FOUND, bonus)
 
 
 ## VIP 版（is_paid は無い）。
-static func vip_lookup(id: String, loop_days: int, rows: Array = []) -> MstVipLoginBonusLookup:
+static func vip_lookup(id: String, loop_days: int, rows: Array = []) -> VipLoginBonusLookup:
 	var bonus := MstVipLoginBonus.new()
 	bonus.id = id
 	bonus.loop_days = loop_days
@@ -107,4 +107,4 @@ static func vip_lookup(id: String, loop_days: int, rows: Array = []) -> MstVipLo
 		content.amount = row.get("amount", 1)
 		content.sort_desc = row.get("sort_desc", 0)
 		bonus.contents.append(content)
-	return MstVipLoginBonusLookup.new(MstLookupStatus.Status.FOUND, bonus)
+	return VipLoginBonusLookup.new(LookupStatus.Status.FOUND, bonus)

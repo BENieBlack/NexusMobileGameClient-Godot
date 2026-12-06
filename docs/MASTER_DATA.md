@@ -117,7 +117,7 @@ NexusMobileGameClient-Godot/
     └── data/
         ├── api/                     # version 応答の型
         ├── local/                   # MasterDatabase（SQLite 接続）
-        └── repositories/            # LocalMstUnitRepository など、MasterDataApiRepository、LocalMasterDataRepository
+        └── repositories/            # LocalMstUnitRepository など、MasterDataApiRepository、LocalMasterStorageRepository
 ```
 
 ## 🚀 セットアップ

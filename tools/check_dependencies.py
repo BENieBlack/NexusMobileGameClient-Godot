@@ -24,7 +24,8 @@
                       （preload / load / extends のパス、class_name の識別子、オートロード名）
   4. 層の判定       : classify で参照元・参照先の置き場所（種別・コンテキスト・層）を決める
   5. ルール適用     : check_ref（参照ごとのルール）、engine_violations（D2）、
-                      naming_violations（N1）、S1 / L1 を当てて違反を集める
+                      naming_violations（N1）、contract_naming_violations（R1）、
+                      mst_naming_violations（N2）、S1 / L1 を当てて違反を集める
   6. 循環検出       : preload / extends の依存グラフから find_cycles で循環（Y1）を探す
   7. 出力と終了コード: main が違反を整形して出し、違反があれば 1 を返す
 
@@ -51,10 +52,13 @@
   A1  app のパス参照は禁止。オートロード名は presentation だけ （2 節 contexts / オートロード）
   L1  [autoload] のスクリプトは class_name を宣言しない    （Godot の制約。下の注記）
   N1  命名（置き場所とファイル名・class_name の対応）      （6 節 命名）
+  R1  契約と実装の命名（data/repositories/ の実装名は、extends する契約名から導ける） （6 節 命名）
+  N2  master_data の mst_*.gd（契約を除く）はテーブル名（MST_TABLES）だけ （6 節 命名）
   Y1  preload の循環                                       （Godot は preload の循環を解決できない）
   補助（architecture.md の記述から追加したルール）:
   S1  層ディレクトリ（presentation / domain / data）の外に置かれたファイル （1 節 階層）
   T1  本番コード（app/core/master_data/contexts）が tests/ debug/ を参照している （9 節）
+  R1・N2 は許可リストを使わない（違反ゼロで入れた規則。PL1 の「既存規則への使用」に当たる）。
   許可リスト方式の規則（既存の違反を tools/dependency_pending.txt に棚上げして縮める。下の「許可リスト」）:
   P3  presentation は domain/repositories/ の契約（Repository）を持たない
   U1  domain/use_cases/ に Dictionary・型なし Array を書かない
@@ -119,6 +123,14 @@ PENDING_RULES = ("P3", "U1", "U2", "H1", "V1", "V2", "F1")
 PENDING_REL = "tools/dependency_pending.txt"
 # F1: この行数を超えるファイルを違反とする
 F1_LIMIT = 400
+# N2: master_data の `mst_` 接頭辞を付けてよいファイル名（= マスターのテーブル名。.gd を除く）。
+# docs/MASTER_DATA.md は全テーブルを列挙していないので、一覧の正はここ。Mst のモデルを足すときはここにも足す
+# （足し忘れは N2 が落ちて気づく）。`mst_*_repository.gd`（契約）は対象外
+MST_TABLES = (
+    "mst_config", "mst_equipment", "mst_gacha", "mst_item", "mst_login_bonus",
+    "mst_login_bonus_content", "mst_player_level", "mst_unit", "mst_vip_login_bonus",
+    "mst_vip_login_bonus_content",
+)
 
 # --- 行単位の規則の正規表現（サニタイズ済みの行に当てる。コメントと文字列の中は空白になっている） ---
 # P3: Repository 契約の型（FooRepository）・変数名（foo_repository / _repository）・AppContext の取得メソッド
@@ -557,12 +569,59 @@ def naming_violations(info):
         out.append((1, "*_use_case.gd は domain/use_cases/ にだけ置ける（共有の表示専用は core/domain/moon/ も可）"))
     if name.endswith("_presenter.gd") and "presentation" not in parts[:-1]:
         out.append((1, "*_presenter.gd は presentation/ にだけ置ける"))
-    if (name.endswith("_api_repository.gd") or (name.startswith("local_") and name.endswith("_repository.gd"))) \
+    # *_http_repository.gd は HTTP で本文を取る実装（API の呼び出しではない。information_body・agreement_document）
+    if (name.endswith("_api_repository.gd") or name.endswith("_http_repository.gd")
+            or (name.startswith("local_") and name.endswith("_repository.gd"))) \
             and not tail("data", "repositories"):
-        out.append((1, "*_api_repository.gd と local_*_repository.gd は data/repositories/ にだけ置ける"))
+        out.append((1, "*_api_repository.gd・*_http_repository.gd・local_*_repository.gd は data/repositories/ にだけ置ける"))
     if name.endswith("_response.gd") and not tail("data", "api"):
         out.append((1, "*_response.gd は data/api/ にだけ置ける"))
     return out, stem
+
+
+def contract_naming_violations(info, infos, classes):
+    """R1: data/repositories/ の実装のファイル名が、extends する契約から導けるかを調べる。
+
+    対象: data/repositories/ のファイルで、`extends 契約名`（クラス名。名前が Repository で終わり、
+    classes に定義がある）のもの。契約のファイル名が `<名前>_repository.gd` のとき、実装は
+    `local_<名前>_repository.gd`・`<名前>_api_repository.gd`・`<名前>_http_repository.gd` のどれかにする
+    （6 節の命名。名前だけで「どの契約の実装か」が分かるようにする）。
+    契約が `_repository.gd` で終わらない・定義が見つからない・Repository でないものを継承する場合は対象にしない。
+    戻り値: [(行, メッセージ)]。
+    """
+    parts = info.rel.split("/")
+    if len(parts) < 3 or tuple(parts[-3:-1]) != ("data", "repositories") or not info.extends:
+        return []
+    kind, value = info.extends
+    if kind != "name" or not value.endswith("Repository") or value not in classes:
+        return []
+    contract = classes[value].split("/")[-1][:-3]
+    if not contract.endswith("_repository"):
+        return []
+    base = contract[:-len("_repository")]
+    stem = parts[-1][:-3]
+    allowed = ["local_%s_repository" % base, "%s_api_repository" % base, "%s_http_repository" % base]
+    if stem in allowed:
+        return []
+    return [(info.extends_line,
+             "契約 %s（%s.gd）の実装は %s のどれかの名前にする: %s" % (value, contract, "・".join(a + ".gd" for a in allowed), stem))]
+
+
+def mst_naming_violations(info):
+    """N2: master_data/ の `mst_*.gd`（`mst_*_repository.gd` の契約を除く）は、テーブル名（MST_TABLES）でなければならない。
+
+    `mst_` 接頭辞は「マスターのテーブルの行を表すモデル」だけに使う。検索結果の状態や行の読み出し部品など、
+    テーブルでないものには付けない（付けたければ MST_TABLES にテーブルとして足す）。
+    戻り値: [(行, メッセージ)]。行番号はファイル単位の違反なので 1 固定。
+    """
+    parts = info.rel.split("/")
+    name = parts[-1]
+    if parts[0] != "master_data" or not name.startswith("mst_") or name.endswith("_repository.gd"):
+        return []
+    stem = name[:-3]
+    if stem in MST_TABLES:
+        return []
+    return [(1, "mst_ 接頭辞はマスターのテーブルだけに付ける（%s は MST_TABLES に無い。テーブルでなければ mst_ を外す）" % stem)]
 
 
 def line_violations(info):
@@ -817,6 +876,11 @@ def run_check(root, pending_path=None):
         if info.class_name and not is_autoload and info.class_name != pascal(stem):
             add(rel, info.class_line, "N1",
                 "class_name はファイル名のパスカルケース（%s）にする: %s" % (pascal(stem), info.class_name), "cn")
+        # R1: 契約と実装の命名、N2: master_data の mst_ の命名（どちらも許可リストを使わない）
+        for line, msg in contract_naming_violations(info, infos, classes):
+            add(rel, line, "R1", msg, msg)
+        for line, msg in mst_naming_violations(info):
+            add(rel, line, "N2", msg, msg)
         # D2: domain のエンジン依存
         # オートロードのスクリプトは Node を継承する必要があるため D2 の対象にしない
         if loc.layer == "domain" and loc.kind in ("core", "master", "contexts") and not is_autoload:

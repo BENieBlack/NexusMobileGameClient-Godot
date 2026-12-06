@@ -1,7 +1,7 @@
 ## マスターの「端末側の保存」の契約（ハッシュ管理・ファイル保存・DB の切り替え）。
 ##
 ## 目的: 同期 UseCase が、ファイル・SQLite の実装を知らずに、テストでは偽物に差し替えられるようにする。
-## 実装: master_data/data/repositories/local_master_data_repository.gd。
+## 実装: master_data/data/repositories/local_master_storage_repository.gd。
 ## MasterHashProvider を継承する理由: ApiClient が X-Master-Hash を付けるために master_hash() を
 ##   呼ぶ。マスターの持ち主（master_data）の Repository がそのまま供給元になれば、AppContext が
 ##   同じ 1 つのインスタンスを ApiClient にも渡せる（状態の持ち主が 1 つのまま）。

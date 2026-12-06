@@ -116,11 +116,11 @@ func test_non_displayable_cycle_has_no_days() -> void:
 ## 前提: 進捗の無い段・mst_id が空の段・引けない ID。期待: 進捗の無い段は引かない。
 ## 引けない段は null で、種別が残る（NOT_FOUND）。mst_id が空のときも引かない。
 func test_lookup_only_for_present_stages_and_keeps_status() -> void:
-	_normal.lookups["lb1"] = MstLoginBonusLookup.new(MstLookupStatus.Status.NOT_FOUND)
+	_normal.lookups["lb1"] = LoginBonusLookup.new(LookupStatus.Status.NOT_FOUND)
 	var masters := _reader.read(_calendars("lb1", ""))
 	assert_array(_vip.asked).is_empty()
 	assert_object(masters.normal).is_null()
-	assert_int(masters.normal_status).is_equal(MstLookupStatus.Status.NOT_FOUND)
+	assert_int(masters.normal_status).is_equal(LookupStatus.Status.NOT_FOUND)
 	assert_bool(masters.has_vip_lookup).is_false()
 
 	var empty_id := _reader.read(LoginBonusCalendars.new(LoginBonusCalendar.new("")))

@@ -2,7 +2,7 @@
 ##
 ## 目的: SQLite の NULL・0/1 の整数・JSON 文字列を、型付きの既定値つきで読む。
 ##       Repository ごとに同じ変換を書かない。例外にしない（NULL・型違いは既定値）。
-class_name MstRowReader
+class_name MasterRowReader
 extends RefCounted
 
 

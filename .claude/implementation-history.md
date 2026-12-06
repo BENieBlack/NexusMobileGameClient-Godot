@@ -199,3 +199,13 @@
 - `LoginBonusPresenter` は `_repository`・`setup` の第 1 引数・`AppContext.login_bonus_repository()` の呼び出しを削除。`AppContext.login_bonus_repository()` も削除（他に使う箇所なし）
 - 許可リスト: P3 の行を削除（6 → 0）。F1 は `login_bonus_presenter.gd` 497 → 493、`app_context.gd` 569 → 566 に実測へ合わせた
 - テスト: `prepare_login_bonus_master_use_case_test.gd` は引数なしの呼び出しに（進捗は `LocalLoginBonusRepository` に入れる）。`login_bonus_screen_fixtures.gd` の `FakePrepare` は偽の Repository を持ち、`handle()` の時点で進捗を読んで記録する。`debug/login_bonus_preview.gd` の `FakePrepare` と `setup` の呼び出しも合わせた
+
+## 命名の統一: mst_ の整理・契約と実装の対応（client-architecture S6。2026-12）
+
+設計: [docs/design/client-architecture/client_design.md](../docs/design/client-architecture/client_design.md) 4 節。見た目・挙動を変えない改名だけ（`git mv` で `.gd` と `.gd.uid` を一緒に移動。`uid` の値は変わらない）。
+
+- `mst_` の整理（テーブルでないもの）: `MstLookupStatus` → `LookupStatus`、`MstLoginBonusLookup` → `LoginBonusLookup`、`MstVipLoginBonusLookup` → `VipLoginBonusLookup`（`master_data/domain/entities/`）、`mst_row_reader.gd`（`MstRowReader`）→ `master_row_reader.gd`（`MasterRowReader`）
+- 契約と実装の対応: `MasterDataRemoteRepository` → `MasterDataRepository`（実装 `MasterDataApiRepository` は変えない）、`LocalMasterDataRepository` → `LocalMasterStorageRepository`（契約 `MasterStorageRepository`）、`NotificationApiHttpRepository` → `NotificationApiRepository`、`LoginBonusRepository` → `LoginBonusStateRepository`・`LocalLoginBonusRepository` → `LocalLoginBonusStateRepository`。`LoginBonusCalendarRepository` ↔ `LoginBonusCalendarApiRepository` と `InformationBodyHttpRepository`・`AgreementDocumentHttpRepository` は変えない。変数名（`_login_bonus_repository` など）は型名の改名に合わせず残した
+- テストのファイル名も追従（`local_master_storage_repository_test.gd`・`notification_api_repository_test.gd`）
+- 検査: R1（契約と実装の命名）・N2（`mst_` の命名。`MST_TABLES` 10 件）を追加。許可リストは使わず違反ゼロ。N1 に `*_http_repository.gd` を `data/repositories/` にだけ置く判定を追加。単体テストを 8 件追加
+- 文書: architecture.md の 6 節（命名表に `*_http_repository.gd`・R1・N2）・9 節（規則表）、`docs/MASTER_DATA.md` の構成の注。他の機能の設計 md（`master-distribution`・`notification`・`login-bonus-calendar` ほか）の旧名は設計当時の記述として残し、冒頭に改名の注を足した

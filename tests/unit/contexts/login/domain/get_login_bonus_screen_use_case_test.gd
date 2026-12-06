@@ -1,5 +1,5 @@
 ## GetLoginBonusScreenUseCase の単体テスト（中核。client_design.md 1-3 の表の全行と要件 T1〜T5）。
-## 偽の MstItemRepository・本物のメモリ保持（LocalLoginBonusRepository）で、段の状態・スタンプ・再表示の旨・
+## 偽の MstItemRepository・本物のメモリ保持（LocalLoginBonusStateRepository）で、段の状態・スタンプ・再表示の旨・
 ## 受け取りボタン・文字の画面への落とし方・報酬の並び・名前とアイコンの引きを確かめる。
 extends GdUnitTestSuite
 
@@ -22,13 +22,13 @@ class FakeItems:
 		return item
 
 
-var _repository: LocalLoginBonusRepository
+var _repository: LocalLoginBonusStateRepository
 var _items: FakeItems
 var _use_case: GetLoginBonusScreenUseCase
 
 
 func before_test() -> void:
-	_repository = LocalLoginBonusRepository.new()
+	_repository = LocalLoginBonusStateRepository.new()
 	_items = FakeItems.new()
 	var displays := GetLoginBonusDisplaysUseCase.new(
 		GetLoginBonusesUseCase.new(_repository), _items

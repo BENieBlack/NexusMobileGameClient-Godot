@@ -17,14 +17,14 @@ class_name LoginUseCase
 extends RefCounted
 
 var _login_repository: LoginRepository
-var _login_bonus_repository: LoginBonusRepository
+var _login_bonus_repository: LoginBonusStateRepository
 var _apply_login_data: ApplyLoginDataUseCase
 var _apply_login_information: ApplyLoginInformationUseCase
 
 
 func _init(
 	login_repository: LoginRepository,
-	login_bonus_repository: LoginBonusRepository,
+	login_bonus_repository: LoginBonusStateRepository,
 	apply_login_data: ApplyLoginDataUseCase,
 	apply_login_information: ApplyLoginInformationUseCase
 ) -> void:

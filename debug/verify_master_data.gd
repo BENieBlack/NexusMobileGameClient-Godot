@@ -29,7 +29,7 @@ func _initialize() -> void:
 	var api_client := ApiClient.new()
 	root.add_child(api_client)
 	var database := MasterDatabase.new()
-	var storage := LocalMasterDataRepository.new(
+	var storage := LocalMasterStorageRepository.new(
 		database, WORK_DIR + "master/", WORK_DIR + "state.json"
 	)
 	storage.initialize()

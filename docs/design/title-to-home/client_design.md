@@ -1,5 +1,7 @@
 # タイトル〜ホーム クライアント設計
 
+> 注（client-architecture S6）: `LoginBonusRepository`・`LocalMasterDataRepository`・`MasterDataRemoteRepository` などの名前は、それぞれ `LoginBonusStateRepository`・`LocalMasterStorageRepository`・`MasterDataRepository` に改名した。型・名前は [client-architecture](../client-architecture/client_design.md) 4 節で変わった。以下の記述は設計当時の名前のまま残す（履歴）。
+
 - 要件: `Nexus/docs/requirements/title-to-home.md`
 - 全体設計: `Nexus/docs/design/title-to-home/overview.md`（食い違い表 D2〜D9）
 - 決定: `Nexus/docs/adr/0001-master-distribution-host-in-client-config.md`（配信ホストはクライアントの設定値）

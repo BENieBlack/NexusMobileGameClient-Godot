@@ -19,7 +19,7 @@
 ## ファイルの書き込みは、一時ファイル（.tmp）に書いてから rename で確定する（書きかけのファイルが
 ## 本物の名前で残ると、次回起動で壊れた SQLite を開いてしまうため）。
 ## テスト: 保存先と同梱 DB のパスは引数で変えられる（実機の user:// を汚さない）。
-class_name LocalMasterDataRepository
+class_name LocalMasterStorageRepository
 extends MasterStorageRepository
 
 const DEFAULT_MASTER_DIR := "user://master/"

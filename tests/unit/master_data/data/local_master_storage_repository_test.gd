@@ -1,4 +1,4 @@
-## LocalMasterDataRepository / MasterDatabase / mst Repository の単体テスト（SQLite を実際に使う）。
+## LocalMasterStorageRepository / MasterDatabase / mst Repository の単体テスト（SQLite を実際に使う）。
 ##
 ## user:// の下に、このテスト専用のディレクトリを作って使い、終わったら消す（実機の user://master を汚さない）。
 ## 同梱 DB は、テスト用に行入りで作ったファイルを bundled_path に渡して代用する（本物の data/master.db は行が空）。
@@ -226,8 +226,8 @@ func test_open_downloaded_keeps_old_database_when_a_later_file_is_broken() -> vo
 	assert_int(rows.size()).is_equal(3)
 
 
-func _new_repository() -> LocalMasterDataRepository:
-	return LocalMasterDataRepository.new(_database, _master_dir, _state_path, _bundled_path)
+func _new_repository() -> LocalMasterStorageRepository:
+	return LocalMasterStorageRepository.new(_database, _master_dir, _state_path, _bundled_path)
 
 
 ## 3 つの必須テーブルを持つ MasterVersion（deploy_id 11、master_hash "mh"）。
@@ -245,7 +245,7 @@ func _make_version() -> MasterVersion:
 
 
 ## version の全テーブルのファイルを保存する（中身は行入りのテスト DB のコピー）。
-func _save_all_tables(repository: LocalMasterDataRepository, version: MasterVersion) -> void:
+func _save_all_tables(repository: LocalMasterStorageRepository, version: MasterVersion) -> void:
 	var bytes := FileAccess.get_file_as_bytes(_bundled_path)
 	for table in version.tables:
 		var saved := repository.save_table_file(table.name, table.hash, bytes)

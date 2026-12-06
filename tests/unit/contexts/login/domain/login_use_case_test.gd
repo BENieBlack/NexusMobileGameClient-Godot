@@ -3,7 +3,7 @@
 extends GdUnitTestSuite
 
 var _login: FakeLoginRepositories.FakeLogin
-var _bonuses: LocalLoginBonusRepository
+var _bonuses: LocalLoginBonusStateRepository
 var _player: LocalPlayerRepository
 var _information: LocalInformationRepository
 var _use_case: LoginUseCase
@@ -11,7 +11,7 @@ var _use_case: LoginUseCase
 
 func before_test() -> void:
 	_login = FakeLoginRepositories.FakeLogin.new()
-	_bonuses = LocalLoginBonusRepository.new()
+	_bonuses = LocalLoginBonusStateRepository.new()
 	_player = LocalPlayerRepository.new()
 	_information = LocalInformationRepository.new()
 	_use_case = LoginUseCase.new(

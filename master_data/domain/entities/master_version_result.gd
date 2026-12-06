@@ -1,4 +1,4 @@
-## MasterDataRemoteRepository.fetch_version() の結果。成功なら version を持つ。
+## MasterDataRepository.fetch_version() の結果。成功なら version を持つ。
 ## UseCase ごとの結果型は共用しない方針（architecture.md）に沿い、契約ごとの専用型にしてある。
 class_name MasterVersionResult
 extends Result

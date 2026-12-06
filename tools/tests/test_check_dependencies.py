@@ -331,6 +331,81 @@ class Rules(Case):
         self.write("contexts/a/domain/entities/foo_bar.gd", "class_name FooBaz\nextends RefCounted\n")
         self.assert_rules(["N1"])
 
+    def test_n1_http_repository_placement(self):
+        """前提: *_http_repository.gd（HTTP で本文を取る実装）を domain に置く。 期待: N1（data/repositories/ にだけ置ける）。
+        正しい場所（data/repositories/）に置いたものは違反にならない。"""
+        self.write("contexts/a/domain/x_http_repository.gd", "extends RefCounted\n")
+        self.assert_rules(["N1"])
+        os.remove(os.path.join(self.root, "contexts/a/domain/x_http_repository.gd"))
+        self.write("contexts/a/data/repositories/x_http_repository.gd", "class_name XHttpRepository\nextends RefCounted\n")
+        self.assert_rules([])
+
+    def _contract(self, name="foo"):
+        """R1 のテスト用に契約（domain/repositories/<name>_repository.gd）を書く。"""
+        self.write("contexts/a/domain/repositories/%s_repository.gd" % name,
+                   "class_name %sRepository\nextends RefCounted\n" % cd.pascal(name))
+
+    def test_r1_impl_names_derived_from_contract_ok(self):
+        """前提: 契約 FooRepository に対し、local_foo_repository・foo_api_repository・foo_http_repository の 3 実装。
+        期待: 違反なし（R1 が許す 3 つの形）。"""
+        self._contract("foo")
+        for stem in ("local_foo_repository", "foo_api_repository", "foo_http_repository"):
+            self.write("contexts/a/data/repositories/%s.gd" % stem,
+                       "class_name %s\nextends FooRepository\n" % cd.pascal(stem))
+        self.assert_rules([])
+
+    def test_r1_impl_name_not_derived_from_contract(self):
+        """前提: 契約 FooRepository の実装が local_bar_repository.gd（契約名から導けない）。
+        期待: R1。"""
+        self._contract("foo")
+        self.write("contexts/a/data/repositories/local_bar_repository.gd",
+                   "class_name LocalBarRepository\nextends FooRepository\n")
+        self.assert_rules(["R1"])
+
+    def test_r1_old_notification_name_ng(self):
+        """前提: 契約 NotificationRepository の実装が notification_api_http_repository.gd（改名前の名前）。
+        期待: R1（_api_ と _http_ の混在は許さない）。"""
+        self._contract("notification")
+        self.write("contexts/a/data/repositories/notification_api_http_repository.gd",
+                   "class_name NotificationApiHttpRepository\nextends NotificationRepository\n")
+        self.assert_rules(["R1"])
+
+    def test_r1_ignores_non_repository_extends(self):
+        """前提: data/repositories/ の local_*_repository が RefCounted を継承する（契約がない）。
+        期待: 違反なし（R1 は Repository 契約を継承するものだけを見る）。"""
+        self.write("contexts/a/data/repositories/local_t_repository.gd",
+                   "class_name LocalTRepository\nextends RefCounted\n")
+        self.assert_rules([])
+
+    def test_n2_mst_prefix_only_for_tables(self):
+        """前提: master_data/domain/entities/ に、テーブル名の mst_item.gd と、テーブルでない mst_lookup_status.gd。
+        期待: N2 は mst_lookup_status.gd だけ（1 件）。"""
+        self.write("master_data/domain/entities/mst_item.gd", "class_name MstItem\nextends RefCounted\n")
+        self.write("master_data/domain/entities/mst_lookup_status.gd", "class_name MstLookupStatus\nextends RefCounted\n")
+        report = cd.run_check(self.root)
+        self.assertEqual([("master_data/domain/entities/mst_lookup_status.gd", "N2")],
+                         [(v.path, v.rule) for v in report.violations])
+
+    def test_n2_repository_contracts_and_other_dirs_excluded(self):
+        """前提: mst_*_repository.gd（契約。テーブル一覧に無い名前でも可）と、master_data の外の mst_x.gd。
+        期待: 違反なし（N2 の対象は master_data/ の mst_*.gd から契約を除いたもの）。"""
+        self.write("master_data/domain/repositories/mst_foo_repository.gd",
+                   "class_name MstFooRepository\nextends RefCounted\n")
+        self.write("contexts/a/domain/entities/mst_x.gd", "class_name MstX\nextends RefCounted\n")
+        self.assert_rules([])
+
+    def test_n2_mst_tables_has_ten_entries(self):
+        """期待: MST_TABLES は 10 件で、ログインボーナスの content 2 つを含む（設計 4 節の一覧）。"""
+        self.assertEqual(10, len(cd.MST_TABLES))
+        self.assertIn("mst_login_bonus_content", cd.MST_TABLES)
+        self.assertIn("mst_vip_login_bonus_content", cd.MST_TABLES)
+
+    def test_r1_n2_cannot_use_pending(self):
+        """前提: 許可リストに R1・N2 の行を書く。 期待: PL1（許可リストを使えるのは P3〜F1 だけ）。"""
+        for rule in ("R1", "N2"):
+            self.write("tools/dependency_pending.txt", "%s\tx.gd\t1\t理由\n" % rule)
+            self.assertIn("PL1", sorted(set(v.rule for v in cd.run_check(self.root).violations)))
+
     def test_y1_preload_cycle(self):
         """前提: m1.gd と m2.gd が互いを preload する。
         期待: Y1。Godot が解決できない循環を事前に見つける。"""
@@ -458,7 +533,7 @@ class Pending(Case):
         self.write("contexts/a/presentation/x/x_presenter.gd",
                    '# AuthRepository を持たない。HTTPRequest も使わない\n'
                    'var a := "AuthRepository HTTPRequest static var x = 1"\n'
-                   'var b := """\nvar_c: LoginBonusRepository\nHTTPRequest\n"""\n')
+                   'var b := """\nvar_c: LoginBonusStateRepository\nHTTPRequest\n"""\n')
         self.write("contexts/a/domain/use_cases/x_use_case.gd",
                    '# Dictionary と Array を返さない\nvar a := "Dictionary Array"\n')
         self.write("contexts/a/domain/entities/x_result.gd", 'var a := "Dictionary"  # Dictionary\n')
