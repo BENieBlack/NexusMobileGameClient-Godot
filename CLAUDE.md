@@ -59,5 +59,6 @@
 | 画面ごとの設計（クライアント側） | `docs/design/<機能>/client_design.md`（例: [title-to-home](docs/design/title-to-home/client_design.md)） |
 | 実装履歴 | [.claude/implementation-history.md](.claude/implementation-history.md) |
 | マスターデータ・アセット | [docs/MASTER_DATA.md](docs/MASTER_DATA.md) / [docs/ASSETS.md](docs/ASSETS.md) |
+| 実機の確認項目・結果の記録 | [docs/DEVICE_CHECKS.md](docs/DEVICE_CHECKS.md) |
 
 `.opencode` は `.claude` へのシンボリックリンク。ドキュメントやスキルの追加・修正は `.claude/` 側だけで行う。
