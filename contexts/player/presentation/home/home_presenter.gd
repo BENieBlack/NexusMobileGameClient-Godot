@@ -18,13 +18,19 @@
 ## 値の横のアイコン: スタミナ・コイン・ダイヤの値ラベルの左に ItemIcon（48）を置く。絵は ui/ のキー（ItemIcon.setup_key）。
 ## 導線ボタン（アイコンだけ。文字なし。読み上げ用に accessibility_name を付ける）: 右の列は上からログインボーナス・メール、
 ##   左の列は上からお知らせ・通知。ログインボーナス・メール・お知らせは押すとそれぞれの画面へ遷移する
-##   （SceneRouter。_is_leaving を共有するので連打しても 1 回）。通知（NotificationButton）は置くだけで、押下は未接続
-##   （通知画面の PR で接続する）。バッジはアイコンの右上。NoticeBadge は reload() のたびに、login の一覧と端末の既読から
+##   （SceneRouter。_is_leaving を共有するので連打しても 1 回）。通知（NotificationButton）も同じ形で通知画面へ遷移する。
+##   バッジはアイコンの右上。NoticeBadge は reload() のたびに、login の一覧と端末の既読から
 ##   「未読があるか」だけを HasUnreadInformationUseCase で決める（赤い丸・数字なし・通信しない）。
-##   MailBadge は輪郭だけの円のまま、NotificationBadge は非表示のまま（点の出し入れは通知の PR）。
+##   MailBadge は輪郭だけの円のまま。
+## 通知の点（NotificationBadge。notification client_design.md 5 節・home-player-info 10-4）:
+##   - reload() のたびに HasUnreadNotificationUseCase（メモリを見るだけ。通信しない）で出し入れする
+##   - _ready の最後に EnsureNotificationBadgeUseCase を await せずに 1 回だけ呼ぶ（login のあとの未読数の取得。
+##     reload() の中では呼ばない。マスター更新で reload() が繰り返されても通信を増やさないため）
+##   - Ensure の badge_updated（応答後。通信中にホームが作り直されても最新のホームが受ける）と
+##     EventBus.notification_received（トースト受信）で点を付け直す。_exit_tree で切る
 ## ノードの取り方: シーン内の一意名（%Name）。再配置でパスが変わっても壊れない。
 ## セーフエリア: 端末のセーフエリアを SafeAreaMargins でビューポート座標へ直し、Margin の余白に足す。
-## 依存: UseCase 2 つと遷移（ルーター）。テストは setup で渡す。
+## 依存: UseCase と遷移（ルーター）。テストは setup で渡す。
 class_name HomePresenter
 extends Control
 
@@ -54,6 +60,9 @@ var _master_data_loaded: Signal
 var _router: Object
 ## ホームのバッジ用。null なら NoticeBadge を触らない（既存のテストの setup はそのまま動く）
 var _has_unread_information: HasUnreadInformationUseCase
+## 通知の点用。どちらも null なら NotificationBadge を触らない（既存のテストの setup はそのまま動く）
+var _has_unread_notification: HasUnreadNotificationUseCase
+var _ensure_notification_badge: EnsureNotificationBadgeUseCase
 ## ログインボーナス・メール・お知らせの画面へ遷移済みか（連打しても 1 回だけ遷移する。3 つのボタンで共有）
 var _is_leaving: bool = false
 var _is_configured: bool = false
@@ -77,6 +86,7 @@ var _summary: HomeSummary = HomeSummary.new()
 @onready var _notice_button: Button = %NoticeButton
 @onready var _notice_badge: Control = %NoticeBadge
 @onready var _notification_button: Button = %NotificationButton
+@onready var _notification_badge: Control = %NotificationBadge
 @onready var _login_bonus_button: Button = %LoginBonusButton
 @onready var _timer: Timer = $StaminaTimer
 
@@ -88,13 +98,17 @@ func setup(
 	get_stamina_display: GetStaminaDisplayUseCase,
 	master_data_loaded: Signal = Signal(),
 	router: Object = null,
-	has_unread_information: HasUnreadInformationUseCase = null
+	has_unread_information: HasUnreadInformationUseCase = null,
+	has_unread_notification: HasUnreadNotificationUseCase = null,
+	ensure_notification_badge: EnsureNotificationBadgeUseCase = null
 ) -> void:
 	_get_home_summary = get_home_summary
 	_get_stamina_display = get_stamina_display
 	_master_data_loaded = master_data_loaded
 	_router = router
 	_has_unread_information = has_unread_information
+	_has_unread_notification = has_unread_notification
+	_ensure_notification_badge = ensure_notification_badge
 	_is_configured = true
 
 
@@ -105,10 +119,13 @@ func _ready() -> void:
 			AppContext.get_stamina_display_use_case(),
 			AppContext.check_master_data_use_case().master_data_loaded,
 			SceneRouter,
-			AppContext.has_unread_information_use_case()
+			AppContext.has_unread_information_use_case(),
+			AppContext.has_unread_notification_use_case(),
+			AppContext.ensure_notification_badge_use_case()
 		)
 	_mail_button.pressed.connect(_on_mail_pressed)
 	_notice_button.pressed.connect(_on_notice_pressed)
+	_notification_button.pressed.connect(_on_notification_pressed)
 	_login_bonus_button.pressed.connect(_on_login_bonus_pressed)
 	_stamina_tap_button.pressed.connect(_on_stamina_pressed)
 	_popup_layer.gui_input.connect(_on_popup_layer_input)
@@ -122,7 +139,14 @@ func _ready() -> void:
 	_setup_icons()
 	_setup_nav_icons()
 	_setup_accessibility()
+	# 通知の点の付け直し（応答後とトースト受信）。AppContext の購読が先に接続済みなので、メモリは更新済みで届く
+	if _ensure_notification_badge != null:
+		_ensure_notification_badge.badge_updated.connect(_on_notification_badge_updated)
+	EventBus.notification_received.connect(_on_notification_received)
 	reload()
+	# login のあと 1 回だけ未読数を取る。await しない（解放後にこのコルーチンが再開しないため。通信は UseCase 側で動く）
+	if _ensure_notification_badge != null:
+		_ensure_notification_badge.handle()
 
 
 func _exit_tree() -> void:
@@ -136,6 +160,13 @@ func _exit_tree() -> void:
 		and _master_data_loaded.is_connected(_on_master_data_loaded)
 	):
 		_master_data_loaded.disconnect(_on_master_data_loaded)
+	if (
+		_ensure_notification_badge != null
+		and _ensure_notification_badge.badge_updated.is_connected(_on_notification_badge_updated)
+	):
+		_ensure_notification_badge.badge_updated.disconnect(_on_notification_badge_updated)
+	if EventBus.notification_received.is_connected(_on_notification_received):
+		EventBus.notification_received.disconnect(_on_notification_received)
 
 
 ## バックグラウンドからの復帰（モバイル）とウィンドウのフォーカス復帰で、その場で計算し直す（P4）。
@@ -159,7 +190,35 @@ func reload() -> void:
 			_notice_button,
 			HomeText.NOTICE_UNREAD_NAME if _notice_badge.visible else HomeText.NOTICE_NAME
 		)
+	_refresh_notification_badge()
 	refresh_stamina()
+
+
+## 通知の点を、メモリの未読から決め直す（通信しない）。UseCase を渡されていないときは触らない。
+func _refresh_notification_badge() -> void:
+	if _has_unread_notification == null:
+		return
+	_notification_badge.visible = _has_unread_notification.handle()
+	_set_name(
+		_notification_button,
+		(
+			HomeText.NOTIFICATION_UNREAD_NAME
+			if _notification_badge.visible
+			else HomeText.NOTIFICATION_NAME
+		)
+	)
+
+
+## Ensure の応答（メモリを更新した・捨てた）。画面がツリーに無ければ触らない。
+func _on_notification_badge_updated() -> void:
+	if is_inside_tree() and is_node_ready():
+		_refresh_notification_badge()
+
+
+## トーストで個人宛の通知を受けた。メモリは AppContext が更新済みなので、点を付け直すだけ。
+func _on_notification_received(_type: String) -> void:
+	if is_inside_tree() and is_node_ready():
+		_refresh_notification_badge()
 
 
 ## 値の横のアイコン 3 つを出す。ホームは master_data を使わず固定のキー（ui/）で引く。無償ダイヤは「合計」を指すが、
@@ -281,6 +340,14 @@ func _on_notice_pressed() -> void:
 		return
 	_is_leaving = true
 	_router.goto_information()
+
+
+## 「通知」ボタン。通知画面へ遷移する（_on_notice_pressed と同じ形。_is_leaving を共有する）。
+func _on_notification_pressed() -> void:
+	if _is_leaving or _router == null:
+		return
+	_is_leaving = true
+	_router.goto_notification()
 
 
 func _on_timer_timeout() -> void:

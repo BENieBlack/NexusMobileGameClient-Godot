@@ -392,6 +392,7 @@ func _on_notification_created(msg: Dictionary) -> void:
 
 	print("[Toast] 通知受信: [%s] %s - %s" % [type, title, body])
 	show_toast(title, body, type)
+	EventBus.notification_received.emit(str(type))
 
 
 # ギルドチャンネル認証完了時の処理

@@ -72,6 +72,8 @@
 ##   メール画面（--e2e-open-mailbox ほか --e2e-mailbox-*・--e2e-fail-skip）の引数は
 ##   debug/e2e_mailbox_plan.gd の冒頭、操作の流れは debug/e2e_mailbox_driver.gd。
 ##   引数が不正なら起動直後に `E2E_RESULT: FAIL bad-mailbox-arg <理由>`（コード 1）で止まる。
+##   通知画面（--e2e-open-notification ほか --e2e-notification-*）は debug/e2e_notification_plan.gd の冒頭と
+##   debug/e2e_notification_driver.gd。不正なら `E2E_RESULT: FAIL bad-notification-arg <理由>`（コード 1）。
 ##   お知らせ画面（--e2e-open-information ほか --e2e-information-*）は debug/e2e_information_plan.gd の冒頭と
 ##   debug/e2e_information_driver.gd。不正なら `E2E_RESULT: FAIL bad-information-arg <理由>`（コード 1）。
 ##   `--e2e-fail-count` は login・ログインボーナス・メール・お知らせで共有される（併用すると回数が混ざる。メールの失敗は単独で使う）
@@ -189,6 +191,8 @@ var _bonus_home_loaded: bool = false
 var _mailbox: E2eMailboxDriver = null
 ## お知らせ画面の操作・既読の操作・偽の失敗（debug/e2e_information_driver.gd）
 var _information: E2eInformationDriver = null
+## 通知画面の操作・偽の失敗・受信の偽装（debug/e2e_notification_driver.gd）
+var _notification: E2eNotificationDriver = null
 ## スタミナのポップアップの操作（--e2e-stamina-popup。引数が無ければ null）
 var _stamina_popup: E2eStaminaPopup = null
 ## 「画面が進まない」の検出（_ready で引数から作る）。同じ画面で押し続けても遷移しないと FAIL にする
@@ -218,33 +222,27 @@ func _ready() -> void:
 		print("E2E_RESULT: FAIL bad-moon-arg ", moon_error)
 		_quit(1)
 		return
-	_mailbox = E2eMailboxDriver.new(
-		E2eMailboxPlan.parse(_args),
-		_dwell,
-		func(p: Vector2) -> void: _click_at(p, false),
-		func() -> bool: return _is_clicking
-	)
-	if _mailbox.plan_error() != "":
-		# メールの引数が不正: 録画で黙って別の操作にならないよう、画面を出す前に止める
-		print("E2E_RESULT: FAIL bad-mailbox-arg ", _mailbox.plan_error())
-		_quit(1)
-		return
+	# 画面ごとのドライバーが共有するクリックの送り方と、クリック送信中かの問い合わせ
+	var click := func(p: Vector2) -> void: _click_at(p, false)
+	var clicking := func() -> bool: return _is_clicking
+	_mailbox = E2eMailboxDriver.new(E2eMailboxPlan.parse(_args), _dwell, click, clicking)
 	_information = E2eInformationDriver.new(
-		E2eInformationPlan.parse(_args),
-		_dwell,
-		func(p: Vector2) -> void: _click_at(p, false),
-		func() -> bool: return _is_clicking
+		E2eInformationPlan.parse(_args), _dwell, click, clicking
 	)
-	if _information.plan_error() != "":
-		print("E2E_RESULT: FAIL bad-information-arg ", _information.plan_error())
-		_quit(1)
-		return
-	_stamina_popup = E2eStaminaPopup.create(
-		_args,
-		_dwell,
-		func(p: Vector2) -> void: _click_at(p, false),
-		func() -> bool: return _is_clicking
+	_notification = E2eNotificationDriver.new(
+		E2eNotificationPlan.parse(_args), _dwell, click, clicking
 	)
+	# メール・お知らせ・通知の引数が不正: 録画で黙って別の操作にならないよう、画面を出す前に止める
+	for entry: Array in [
+		[_mailbox, "bad-mailbox-arg"],
+		[_information, "bad-information-arg"],
+		[_notification, "bad-notification-arg"]
+	]:
+		if entry[0].plan_error() != "":
+			print("E2E_RESULT: FAIL ", entry[1], " ", entry[0].plan_error())
+			_quit(1)
+			return
+	_stamina_popup = E2eStaminaPopup.create(_args, _dwell, click, clicking)
 	if _stamina_popup != null and _stamina_popup.plan_error() != "":
 		print("E2E_RESULT: FAIL bad-stamina-popup-arg ", _stamina_popup.plan_error())
 		_quit(1)
@@ -252,7 +250,7 @@ func _ready() -> void:
 	_information.reset_read_if_needed()
 	if _information.has_mark_all_read():
 		get_tree().node_added.connect(_information.on_node_added)
-	if _mailbox.has_fault() or _information.has_fault():
+	if _mailbox.has_fault() or _information.has_fault() or _notification.has_fault():
 		AppContext.api_client().debug_override = _override_request
 	if _args.has("e2e-omit-platform"):
 		AppContext.api_client().set_platform("")
@@ -334,6 +332,8 @@ func _process(delta: float) -> void:
 			_drive_mailbox(scene)
 		SceneRouter.INFORMATION_SCENE:
 			_drive_information(scene)
+		SceneRouter.NOTIFICATION_SCENE:
+			_drive_notification(scene)
 
 
 # --- ホーム・ログインボーナス画面の操作 ---
@@ -344,14 +344,13 @@ func _process(delta: float) -> void:
 func _drive_home(scene: Node) -> void:
 	_home.record_open()
 	_maybe_shot("home_after_bonus" if _bonus_opened else "home", SHOT_DELAY, "home")
-	if _mailbox.open_pending():
-		if _mailbox.open_from_home(scene, _scene_time):
-			_scene_time = 0.0
-		return
-	if _information.open_pending():
-		if _information.open_from_home(scene, _scene_time):
-			_scene_time = 0.0
-		return
+	# 各画面のドライバーが、ホームから自分の画面を開く（開く指定があるものが先に動く。1 回で 1 つだけ）
+	_notification.drive_home(_scene_time)
+	for driver: Object in [_mailbox, _information, _notification]:
+		if driver.open_pending():
+			if driver.open_from_home(scene, _scene_time):
+				_scene_time = 0.0
+			return
 	if _args.has("e2e-open-login-bonus") and not _bonus_opened:
 		var button := scene.get_node_or_null(HOME_LOGIN_BONUS_BUTTON_PATH) as Button
 		if button == null:
@@ -381,6 +380,7 @@ func _drive_home(scene: Node) -> void:
 				+ E2eBonusFormat.bonus_result_suffix(_bonus_states, _receive_outcome)
 				+ _mailbox.result_suffix()
 				+ _information.result_suffix(scene)
+				+ _notification.result_suffix(scene)
 				+ E2eStaminaPopup.suffix_of(_stamina_popup)
 			)
 		)
@@ -405,6 +405,18 @@ func _drive_information(scene: Node) -> void:
 	if not shot.is_empty():
 		_maybe_shot(shot[1], SHOT_DELAY, shot[0])
 	if _information.drive(scene, _error_delta):
+		print(_home.result_line(format_home_result))
+		_quit(0)
+
+
+## 通知画面: 静止画（状態ごと）を撮り、操作の流れ（E2eNotificationDriver）を進める。全部済んだら結果を出して終了する。
+## notif_badge は付けない（ホームの点なので、ホームで終わるときだけ _drive_home が添える）。
+## 戻る（--e2e-notification-back）があれば、ホームへ戻ったあとの終了は _drive_home。
+func _drive_notification(scene: Node) -> void:
+	var shot := _notification.shot_info(scene)
+	if not shot.is_empty():
+		_maybe_shot(shot[1], SHOT_DELAY, shot[0])
+	if _notification.drive(scene, _error_delta):
 		print(_home.result_line(format_home_result))
 		_quit(0)
 
@@ -906,14 +918,12 @@ static func make_button(window_position: Vector2, pressed: bool) -> InputEventMo
 ## ApiClient.debug_override から呼ばれる。login（--e2e-fail-login）と /login_bonus/*（--e2e-fail-bonus）だけ、
 ## 指定の回数まで偽の失敗を返す（他は null = 本物を送る）。
 func _override_request(_method: String, endpoint: String) -> Variant:
-	var information_kind := _information.fault_kind(endpoint)
-	if information_kind != "":
-		print("E2E: ", endpoint, " を偽の失敗にします kind=", information_kind)
-		return E2eFakeFailure.make(information_kind)
-	var mailbox_kind := _mailbox.fault_kind(endpoint)
-	if mailbox_kind != "":
-		print("E2E: ", endpoint, " を偽の失敗にします kind=", mailbox_kind)
-		return E2eFakeFailure.make(mailbox_kind)
+	# 通知・お知らせ・メールの偽の失敗（endpoint が違えば空文字。順は従来どおり）
+	for driver: Object in [_notification, _information, _mailbox]:
+		var kind: String = driver.fault_kind(endpoint)
+		if kind != "":
+			print("E2E: ", endpoint, " を偽の失敗にします kind=", kind)
+			return E2eFakeFailure.make(kind)
 	if endpoint == "/auth/login" and _fail_remaining > 0:
 		_fail_remaining -= 1
 		print("E2E: login を偽の失敗にします kind=", _fail_kind, " 残り=", _fail_remaining)

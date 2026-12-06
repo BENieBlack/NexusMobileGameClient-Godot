@@ -34,3 +34,29 @@ func test_connect_without_endpoint_does_nothing() -> void:
 	_toast.connect_to_reverb("p1", "tok", null)
 	assert_object(_toast._ws).is_null()
 	assert_str(_toast._user_id).is_equal("")
+
+
+## 前提: 個人宛の notification.created（data は JSON 文字列）。操作: _on_notification_created。
+## 期待: EventBus.notification_received が type つきで 1 回出る。
+func test_personal_notification_emits_notification_received() -> void:
+	var received: Array[String] = []
+	var callback := func(type: String) -> void: received.append(type)
+	EventBus.notification_received.connect(callback)
+	_toast._on_notification_created(
+		{"data": JSON.stringify({"title": "t", "body": "b", "type": "friend_apply_received"})}
+	)
+	EventBus.notification_received.disconnect(callback)
+	assert_array(received).is_equal(["friend_apply_received"])
+
+
+## 前提: ギルド全員宛の guild.notification。操作: _handle_guild_notification。
+## 期待: notification_received は出ない（保存されず一覧に出ない。未読にならない）。
+func test_guild_notification_does_not_emit_notification_received() -> void:
+	var received: Array[String] = []
+	var callback := func(type: String) -> void: received.append(type)
+	EventBus.notification_received.connect(callback)
+	_toast._handle_guild_notification(
+		{"data": JSON.stringify({"title": "g", "body": "b", "type": "guild_level_up"})}
+	)
+	EventBus.notification_received.disconnect(callback)
+	assert_array(received).is_empty()

@@ -3,7 +3,7 @@
 ## 目的: 画面（シーン）のパスを 1 か所に集め、presenter が `SceneRouter.goto_*()` で遷移できるようにする。
 ##       遷移先はコンテキストの presentation のシーン。
 ## 流れ: タイトル → 規約 → ログインボーナス → ホーム ⇄ ログインボーナス（ホームから）・ホーム ⇄ メール・
-##       ホーム ⇄ お知らせ（login が成功するまで先へ進まない。遷移の判断は各 presenter）。
+##       ホーム ⇄ お知らせ・ホーム ⇄ 通知（login が成功するまで先へ進まない。遷移の判断は各 presenter）。
 ## 注意:
 ##   - オートロードなので class_name を付けない（依存チェック L1）。_ready で他のオートロードを呼ばない。
 ##   - 現在のシーンの管理はエンジンの SceneTree.change_scene_to_file に任せる。旧 SceneManager は
@@ -23,6 +23,10 @@ const HOME_SCENE := "res://contexts/player/presentation/home/home.tscn"
 const MAILBOX_SCENE := "res://contexts/mailbox/presentation/mailbox/mailbox.tscn"
 ## お知らせ画面（ホームの「お知らせ」ボタンから。入口は 1 つなので 1 シーン。information client_design.md 1-1・2-1）
 const INFORMATION_SCENE := "res://contexts/information/presentation/information/information.tscn"
+## 通知画面（ホームの「通知」ボタンから。入口は 1 つなので 1 シーン。notification client_design.md 1-1）
+const NOTIFICATION_SCENE := (
+	"res://contexts/notification/presentation/notification/" + "notification.tscn"
+)
 
 
 ## 指定のシーンへ切り替える。切り替えはエンジンが現在のフレームの後に行うので、
@@ -62,6 +66,11 @@ func goto_mailbox() -> void:
 ## お知らせ画面へ（ホームの「お知らせ」ボタンから。開くたびに POST /information/list で取り直す）
 func goto_information() -> void:
 	change_scene(INFORMATION_SCENE)
+
+
+## 通知画面へ（ホームの「通知」ボタンから。開くたびに POST /notification/list で取り直す）
+func goto_notification() -> void:
+	change_scene(NOTIFICATION_SCENE)
 
 
 ## ホーム画面へ

@@ -20,10 +20,12 @@
 ##   4. ApiClient のシグナルを EventBus へ中継し、EventBus の受け手を登録する（下記）
 ## 受け手（architecture.md 5 節 8）:
 ##   - EventBus.session_expired        → auth（トークン）・player（所持データ）・login（ログインボーナス）・
-##                                        information（メモリの一覧）を空にする。端末の既読（ファイル）は消さない。
+##                                        information（メモリの一覧）・notification（メモリの未読の状態）を空にする。
+##                                        端末の既読（ファイル）は消さない。
 ##                                        master_data は受けない（マスターは端末のもので、アカウントに依存しない）
 ##   - EventBus.master_update_required → master_data が CheckMasterDataUseCase を裏で呼ぶ（待たない。
 ##                                        実行中の重複は UseCase が 1 本にまとめる）
+##   - EventBus.notification_received  → notification が MarkNotificationReceivedUseCase を呼ぶ（未読あり）
 ## テスト: storage_root を add_child の前に差し替えると、保存先（トークン・device_id・マスター）を
 ##   実機の user:// から外せる。
 extends Node
@@ -93,6 +95,15 @@ var _has_unread_information_use_case: HasUnreadInformationUseCase
 var _fetch_information_body_use_case: FetchInformationBodyUseCase
 var _mark_information_read_use_case: MarkInformationReadUseCase
 
+# --- notification ---
+var _notification_unread_repository: NotificationUnreadRepository
+var _fetch_notification_list_use_case: FetchNotificationListUseCase
+var _read_notification_use_case: ReadNotificationUseCase
+var _read_all_notifications_use_case: ReadAllNotificationsUseCase
+var _has_unread_notification_use_case: HasUnreadNotificationUseCase
+var _ensure_notification_badge_use_case: EnsureNotificationBadgeUseCase
+var _mark_notification_received_use_case: MarkNotificationReceivedUseCase
+
 # --- agreement ---
 var _fetch_pending_agreements_use_case: FetchPendingAgreementsUseCase
 var _consent_agreement_use_case: ConsentAgreementUseCase
@@ -110,6 +121,8 @@ func _exit_tree() -> void:
 		EventBus.session_expired.disconnect(_on_session_expired)
 	if EventBus.master_update_required.is_connected(_on_master_update_required):
 		EventBus.master_update_required.disconnect(_on_master_update_required)
+	if EventBus.notification_received.is_connected(_on_notification_received):
+		EventBus.notification_received.disconnect(_on_notification_received)
 	# SQLite の接続を閉じる（開いたままにしない）
 	if _master_database != null:
 		_master_database.close_all()
@@ -299,6 +312,37 @@ func debug_moon_override() -> MoonOverride:
 	return _moon_override
 
 
+## POST /notification/list で通知の一覧を取る（画面用。冪等キーなし）。
+func fetch_notification_list_use_case() -> FetchNotificationListUseCase:
+	return _fetch_notification_list_use_case
+
+
+## 通知を 1 件既読にする（冪等キーは presenter が渡す）。
+func read_notification_use_case() -> ReadNotificationUseCase:
+	return _read_notification_use_case
+
+
+## 通知をすべて既読にする（冪等キーは presenter が渡す）。
+func read_all_notifications_use_case() -> ReadAllNotificationsUseCase:
+	return _read_all_notifications_use_case
+
+
+## 未読の通知があるか（ホームの点。通信しない）。
+func has_unread_notification_use_case() -> HasUnreadNotificationUseCase:
+	return _has_unread_notification_use_case
+
+
+## ホームを最初に開いたとき、未読の点のために未読数を 1 回だけ取る（badge_updated シグナルを持つ）。
+func ensure_notification_badge_use_case() -> EnsureNotificationBadgeUseCase:
+	return _ensure_notification_badge_use_case
+
+
+## 通知の未読の状態（メモリ）の窓口。e2e ドライバーが is_fetching を読む（製品の画面は使わない）。
+## debug_information_read_repository() と同じ形。
+func debug_notification_unread_repository() -> NotificationUnreadRepository:
+	return _notification_unread_repository
+
+
 ## 端末の既読（お知らせ）の窓口。e2e の --e2e-information-reset-read が retain_only([]) で空にする。
 ## 製品の画面は使わない（既読の操作は MarkInformationReadUseCase だけ）。debug_auth_token_repository() と同じ形。
 func debug_information_read_repository() -> InformationReadRepository:
@@ -462,6 +506,27 @@ func _build() -> void:
 		mailbox_repository, _apply_updated_resources_use_case, _mail_content_view_builder
 	)
 	_lock_mail_use_case = LockMailUseCase.new(mailbox_repository)
+	# notification（ファイルは使わない。未読の状態はメモリだけ。他コンテキストの UseCase は使わない）
+	var notification_api := NotificationApiHttpRepository.new(_api_client)
+	_notification_unread_repository = LocalNotificationUnreadRepository.new()
+	_fetch_notification_list_use_case = FetchNotificationListUseCase.new(
+		notification_api, _notification_unread_repository
+	)
+	_read_notification_use_case = ReadNotificationUseCase.new(
+		notification_api, _notification_unread_repository
+	)
+	_read_all_notifications_use_case = ReadAllNotificationsUseCase.new(
+		notification_api, _notification_unread_repository
+	)
+	_has_unread_notification_use_case = HasUnreadNotificationUseCase.new(
+		_notification_unread_repository
+	)
+	_ensure_notification_badge_use_case = EnsureNotificationBadgeUseCase.new(
+		notification_api, _notification_unread_repository
+	)
+	_mark_notification_received_use_case = MarkNotificationReceivedUseCase.new(
+		_notification_unread_repository
+	)
 	# agreement
 	var agreement_repository := AgreementApiRepository.new(_api_client)
 	_fetch_pending_agreements_use_case = FetchPendingAgreementsUseCase.new(agreement_repository)
@@ -479,6 +544,7 @@ func _register_event_bus() -> void:
 	_api_client.master_update_required.connect(EventBus.master_update_required.emit)
 	EventBus.session_expired.connect(_on_session_expired)
 	EventBus.master_update_required.connect(_on_master_update_required)
+	EventBus.notification_received.connect(_on_notification_received)
 
 
 ## セッションが無効になった。トークン・所持データ・ログインボーナス・お知らせの一覧（メモリ）を空にする。
@@ -489,6 +555,12 @@ func _on_session_expired() -> void:
 	_player_repository.clear()
 	_login_bonus_repository.clear()
 	_information_repository.clear()
+	_notification_unread_repository.clear()
+
+
+## トーストで個人宛の通知を受けた。メモリの未読を「あり」にする（ホームの点は HomePresenter が付け直す）。
+func _on_notification_received(_type: String) -> void:
+	_mark_notification_received_use_case.handle()
 
 
 ## サーバーのマスターが更新された。master_data の同期を裏で 1 本だけ走らせる（待たない）。

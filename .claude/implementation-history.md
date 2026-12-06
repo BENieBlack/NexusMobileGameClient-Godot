@@ -159,3 +159,14 @@
 - `SceneRouter.goto_information()`、ホームの「お知らせ」ボタンの接続（`_is_leaving` は 3 つのボタンで共有）、`NoticeBadge` を未読のときだけ出す赤い丸に（`HasUnreadInformationUseCase`。`HomePresenter.setup` の末尾の省略可能な引数）。ホームのテストを更新
 - e2e: `--e2e-open-information[=button|direct]`・`--e2e-information-reset-read|mark-all-read|tab|open|retry|scroll-end|wait|back|fail`。解釈は `debug/e2e_information_plan.gd`、操作は `debug/e2e_information_driver.gd`。`AppContext.debug_information_read_repository()` を追加（既読を `retain_only([])` で空にする）。`e2e_driver.gd` が 1000 行（lint の上限）に近いため、ログインボーナスの状態の整形（静的関数）を `debug/e2e_bonus_format.gd` へ分けた（`E2eBonusFormat`。中身は同じ）
 
+
+## notification S5 PR 2: 通知画面・ホームの接続・e2e ドライバー（2026-12）
+
+設計: `docs/design/notification/client_design.md`（1〜5・7・8 節）。
+
+- `contexts/notification/{domain,data,presentation}/`: 通知の一覧・既読・すべて既読の UseCase、未読の状態（メモリ。`generation`・`is_fetching`・`has_fetched`・受信の印）、通知画面（`NotificationPresenter`・`NotificationRow`・`NotificationText`）。契約のファイル名は `notification_repository.gd`、行のルートは `PanelContainer`（設計 md との差分。受け入れ済み）
+- `EventBus.notification_received(type)`: `Toast` が直接出し、`AppContext` が未読ありにする。`SceneRouter.goto_notification()`
+- ホーム: `NotificationButton` の接続（`_is_leaving` は 4 ボタンで共有）、`NotificationBadge` の出し入れ、`EnsureNotificationBadgeUseCase`（`_ready` の最後に await せず 1 回）と `badge_updated`・`notification_received` の購読。`HomePresenter.setup` の末尾の省略可能な引数
+- 取得失敗後の再試行は、開始で失敗の表示を捨てて「読み込み中…」に戻す（`_list_loaded` で「通知はありません」と区別）
+- e2e: `--e2e-open-notification`・`--e2e-notification-wait|read|read-all|retry|back|reenter|fake-received|fail`。解釈は `debug/e2e_notification_plan.gd`、操作は `debug/e2e_notification_driver.gd`。`list_home` と `list` は `AppContext.debug_notification_unread_repository().is_fetching()` で見分ける。`E2E_RESULT` の `notif_badge` はホームで終わるときだけ付く（通知画面で終わるときは付けない）。`e2e_driver.gd` は 1000 行の上限のため、3 つのドライバーの共有部分をループにまとめた
+
