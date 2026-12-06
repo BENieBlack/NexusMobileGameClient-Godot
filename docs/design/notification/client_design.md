@@ -74,7 +74,7 @@ Notification (Control, notification_presenter.gd)
 
 | 部品 | 責務 |
 | --- | --- |
-| `notification_row.tscn`（`NotificationRow`） | 一覧の 1 件。`NotificationItem` を渡すと描く。押すと `pressed(trx_notification_id)` を出す。`item` と `is_read` を外から読める（e2e ドライバーが行を探す。7-2）。`mark_read()` で既読の見た目に切り替える |
+| `notification_row.tscn`（`NotificationRow`） | 一覧の 1 件。`NotificationItem` を渡すと描く。押すと `pressed(trx_notification_id)` を出す（`press()` でも出せる）。ルートは `PanelContainer`、全面に透明な `PressButton` を重ねて押下を受ける（変更の理由は 1-3 の行の注）。`item` と `is_read` を外から読める（e2e ドライバーが行を探す。7-2）。`mark_read()` で既読の見た目に切り替える |
 | `notification_text.gd`（`NotificationText`、RefCounted） | 文言・種別のラベルと帯の色・日時の整形・「未読 N 件」の文の純粋関数（単体テストする） |
 
 既存の部品を使う: `ErrorView`・`SafeAreaMargins`・`ErrorMessages`（`core/presentation/`）。パネルの色・角丸は、information・mailbox と同じ値を `NotificationText` に**持ち直す**（二重管理。他コンテキストの presentation は参照できない）。
@@ -148,7 +148,7 @@ Notification (Control, notification_presenter.gd)
 | 未読 | `is_read` が偽 | 「●」あり・タイトル Bold・パネルの不透明度 0.95 |
 | 既読 | `is_read` が真 | 「●」なし・タイトル Regular・不透明度 0.8 |
 
-行はボタン相当（`pressed`）。ドラッグでスクロールしたあとに指を離しただけで既読にならないか（`scroll_deadzone`）は**実機で確かめる**（information・mailbox と同じ。未確認）。
+行はボタン相当（`pressed`）。**実装での訂正（Client #38）**: ルートは `Button` ではなく `PanelContainer` で、全面の透明な `PressButton` を重ねて `pressed(trx_notification_id)` を出す。理由: 本文を行数の上限なしで折り返すため、`Button` では高さが本文に追従しない。1-2 の部品の責務（`pressed`・`item`・`is_read`・`mark_read()`）は満たす。ドラッグでスクロールしたあとに指を離しただけで既読にならないか（`scroll_deadzone`）は**実機で確かめる**（information・mailbox と同じ。未確認）。
 
 ### 1-4. 各状態の表示（網羅）
 
@@ -231,7 +231,7 @@ contexts/notification/
 │  │  ├─ read_notification_result.gd          1 件既読の結果（unread_count。失敗は error）
 │  │  └─ read_all_notifications_result.gd     すべて既読の結果（unread_count。失敗は error）
 │  ├─ repositories/
-│  │  ├─ notification_api_repository.gd       契約（list / read / read_all の 3 つの API）
+│  │  ├─ notification_repository.gd           NotificationRepository（契約。list / read / read_all の 3 つの API）
 │  │  └─ notification_unread_repository.gd    契約（メモリの未読の状態。5 節）
 │  └─ use_cases/
 │     ├─ fetch_notification_list_use_case.gd      一覧の取得（API → メモリの未読数を更新）
@@ -304,7 +304,7 @@ contexts/notification/
 | 一覧の再取得 | **しない**（NC-P6）。トーストの受信・バックグラウンドからの復帰では更新しない。取り直したいときは、ホームへ戻って開き直す。画面に更新ボタンは置かない（NC-U4。必要なら足す） |
 | 1 件既読 | 行の押下で、**未読の行だけ**（既読の行は通信しない）。`ReadNotificationUseCase.handle(id, key)`。成功で、その行を既読にし、応答の `unread_count` をサブヘッダーとメモリに反映する。**応答の対象が自分の通知かは判断しない**（Q8 の既定案: 他人・存在しない ID でも成功が返り、未読数だけ描き直す。画面の行は自分の通知しか出ないので実害は無い） |
 | すべて既読 | `ReadAllNotificationsUseCase.handle(key)`。成功で表示中の全行を既読にし、応答の `unread_count`（通常 0）をサブヘッダーとメモリに反映する |
-| 冪等キーの持ち主と寿命 | **presenter が操作ごとに持つ**（title-to-home 3-4 の規約）。**1 件既読**: 操作（行の押下）の開始で `IdempotencyKey.generate()`、成功したら捨てる。行ごとに別（`_read_keys: Dictionary` の ID → キー）。**すべて既読**: 1 回の操作ごとに 1 つ（`_read_all_key`）。キャッシュのキーは API のパスごとに別（api.md 5 節）なので、`read` と `read_all` でキーを共用してもよいが、**共用しない** |
+| 冪等キーの持ち主と寿命 | **presenter が操作ごとに持つ**（title-to-home 3-4 の規約）。**1 件既読**: 操作（行の押下）の開始で `IdempotencyKey.generate()`、成功したら捨てる。**すべて既読**: 1 回の操作ごとに 1 つ。持ち方は**操作を 1 つだけ持つ `_pending = {kind, id, key}`**（種別・対象の ID・キー）。新しい操作を始めると前の失敗の操作は捨てる仕様なので、行ごと・操作ごとに辞書で持つ必要が無く、挙動は同じ（実装での訂正。Client #38）。キャッシュのキーは API のパスごとに別（api.md 5 節）なので、`read` と `read_all` でキーを共用してもよいが、**共用しない** |
 | 再試行 | 失敗して帯の「再試行」を押すとき、`IdempotencyKey.can_reuse(error.kind)` が真（通信断・409・503・429・500 など）なら**同じキー**、偽（BUSINESS）なら新しいキー。通知には業務エラーが無いので、実際は常に同じキーになる。**同じキーの再送には、1 回目の応答（`unread_count`）が保存済みで返る**ことがある（api.md 5 節）。再送の間に届いた通知は数に入らず、画面の数が実際より少なく見えうる。次に画面を開いたとき（`list`）で最新になる（許容。NC-U5） |
 | 帯が出ている間の別操作 | 別の行を押す・すべて既読を押すと、帯を消して**新しい操作**（新しいキー）として始める。前の失敗した操作のキーは捨てる（その行は未読のまま。もう一度押せる） |
 | 同時実行 | `list`・`read`・`read_all` を**合わせて 1 本だけ**（`_busy`）。通信中の行の押下・すべて既読の押下は捨てる。「戻る」は通信中も押せる |
@@ -342,6 +342,8 @@ contexts/notification/
 | `read_at` | **読まない** | 未読のとき null。表示に使わない（既読の行の日時は出さない。NC-P10） |
 
 **`POST /notification/read`・`read_all` → `ReadNotificationResult`・`ReadAllNotificationsResult`**: `unread_count` だけ。読み方は上と同じ（読めなければ -1 ＝ 画面の件数を触らず、メモリも更新しない。**成功の扱いは変えない**: 操作自体は成功）。
+
+**`unread_count` が -1（分からない）のときの扱い**（実装での補足。Client #38。設計に明記が無かった）: `Fetch`・`Read`・`ReadAll`・`Ensure` のどれでも**メモリの未読数を更新せず、`has_fetched` も立てない**（`Ensure` は `badge_updated` も出さない）。点の判定（5-1）は -1 を点なしとして扱うので整合する。画面の「すべて既読」は、`unread_count` が -1 でも**表示中の行に未読があれば有効**（0 以上のときは `unread_count > 0` で決める）。
 
 **メモリの未読の状態（`NotificationUnreadRepository`）**: `unread_count: int`（-1 ＝ 分からない。既定）と `has_fetched: bool`（login のあと 1 回でも `list` が成功したか）、`is_fetching: bool`（Ensure が通信中か）、`generation: int`（`clear()` で +1）、`received_hint: bool`（トースト受信の印。5-2）。**`list`・`read`・`read_all` の成功のたびに、応答の `unread_count` で置き換える**（クライアントで足し引きしない）。例外は 5-3 のトースト受信（最低 1 にする）だけ。
 
@@ -594,3 +596,7 @@ home-player-info 10 節（位置は**決定**: アイコンの右上。ボタン
 - トースト受信 → 点の実機での動作（Reverb。Q3・Q5・Q10）、アイコンだけのボタンの読み上げ、Android の戻る、実機の安全領域、スクロールとタップの見分け、100 件の描画の重さ
 - S3（サーバー実装）の最終形。`payload` の形・100 件の上限・シーダーの内容は、S3 のマージ後に突き合わせる
 - フォントの絵文字の描画（NC-P7）
+
+## 変更履歴
+
+- 2026-12-06: 実装（Client #38）に合わせて訂正。契約を `notification_repository.gd`（`NotificationRepository`）に改名（依存チェックが `*_api_repository.gd` を data 層にしか置けないため。mailbox の命名に合わせた）、`NotificationRow` のルートを `PanelContainer` ＋ `PressButton` に、冪等キーの持ち方を `_pending` 1 つに、`unread_count` が -1 のときの扱いを 4-4 に補足。
