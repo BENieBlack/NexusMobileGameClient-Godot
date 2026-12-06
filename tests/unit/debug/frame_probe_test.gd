@@ -3,7 +3,7 @@
 extends GdUnitTestSuite
 
 const PROBE := "res://debug/frame_probe.gd"
-const DRIVER := "res://debug/e2e_driver.gd"
+const PROBE_RUN := "res://debug/e2e_probe_run.gd"
 const GALLERY := "res://debug/icon_gallery.gd"
 
 
@@ -58,7 +58,7 @@ func test_format_line() -> void:
 
 ## 前提: --e2e-frame-probe の値。期待: 数値は秒、値なし・数値でない・負・0 は 0（記録しない）。
 func test_frame_probe_seconds_argument() -> void:
-	var driver: GDScript = load(DRIVER)
+	var driver: GDScript = load(PROBE_RUN)
 	assert_float(driver.frame_probe_seconds({"e2e-frame-probe": "2"})).is_equal(2.0)
 	assert_float(driver.frame_probe_seconds({"e2e-frame-probe": "1.5"})).is_equal(1.5)
 	assert_float(driver.frame_probe_seconds({"e2e-frame-probe": true})).is_equal(0.0)

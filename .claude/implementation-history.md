@@ -178,3 +178,14 @@
 - 呼び出し側: `MailboxText.show_error` の専用文の枝で `invalidate`。notification は `_show_error_text` が整形 Callable を受け、SESSION_EXPIRED の枝（`hide_retry` を先に）と中央の失敗の `show_error` に渡し、`_render` の事後 `replace` を削除。agreement の `_fail`・login_bonus の `_show_load_error` の SESSION_EXPIRED の枝に `hide_retry` を足した
 - login_bonus の受け取り失敗（通信断・409・503・429）は `ErrorView.show_error(_receive_message, _receive_button, error)` に寄せ、`_lock_button_for_rate_limit` を削除。`_set_receive_message` の先頭で `invalidate`
 - テスト: `error_messages_test.gd` に追加、`error_view_test.gd` を新規。mailbox・login_bonus・notification のテストに足した
+
+
+## e2e ドライバーの機能別の分割（リファクタリング。2026-12）
+
+`debug/e2e_driver.gd` が 999 行で lint の行数上限（1000 行）に当たっていたため、挙動を変えずに機能ごとのファイルへ移した（純粋な移動。公開の引数名・`E2E:` の出力行・`E2E_RESULT` の書式・終了コード・autoload 名 `E2EDriver` は変えていない）。e2e_driver.gd は約 600 行になった。
+
+- 新しいファイル（`debug/`。製品の複製には入らない）: `e2e_args.gd`（`E2eArgs`。引数の解析・有効化の判定・`--e2e-home-hold`・`--e2e-clock-skew`）、`e2e_login_bonus_driver.gd`（`E2eLoginBonusDriver`。ログインボーナス画面の操作・受け取り・先行受け取り・ホームのボタン・`--e2e-receive` の解釈・最後の状態）、`e2e_terms_driver.gd`（`E2eTermsDriver`。`--e2e-view-terms`）、`e2e_probe_run.gd`（`E2eProbeRun`。`--e2e-frame-probe` の進行）、`e2e_screen_ops.gd`（`E2eScreenOps`。ログインボーナス・規約の操作がクリック・静止画・画面の時間のリセットを E2EDriver から借りる Callable の束）
+- `E2eHomeRecord` に `format_home_result`（`E2E_RESULT: OK` の行の書式）を移し、`result_line()` は引数なしにした
+- 残したもの: 画面の振り分け（`_process`）・タイトルと規約の同意の操作・再試行とクリックの共通の道具（`_click_at`・`_click_if_ready`・`_click_retry_if_ready`）・静止画（`_maybe_shot`）・偽の失敗の振り分け（`_override_request`）・トークンの差し替え・クリック入力の組み立て（`to_window_position`・`make_motion`・`make_button`）・`next_error_time`
+- テスト: `e2e_driver_test.gd` の引数・結果の行・`--e2e-receive` のテストは移した先のファイルを呼ぶように直した（観点は同じ）。`frame_probe_test.gd` の記録秒数のテストは `E2eProbeRun` を呼ぶ
+- 確認: 分割の前後で、実サーバーに向けて同じ引数の出力（`E2E:` 行・`E2E_RESULT:` 行。時刻・ID・月の値は正規化）を比べて一致を確かめた

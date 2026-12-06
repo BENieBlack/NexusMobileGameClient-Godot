@@ -41,7 +41,7 @@ NexusMobileGameClient-Godot/
 │   │   └── {presentation, domain(entities, use_cases, repositories), data(api, local, repositories)}
 │   └── （今後: gacha / unit / equipment …）
 ├── tests/                     # core/・master_data/・contexts/ をミラー（GdUnit4。unit / integration）
-├── debug/                     # 開発専用（エクスポート除外）: e2e_driver.gd, api_test/, verify_*.gd
+├── debug/                     # 開発専用（エクスポート除外）: e2e_driver.gd（入口・振り分け。機能別の e2e_*.gd に分割）, api_test/, verify_*.gd
 ├── assets/                    # アセット
 ├── addons/                    # Godotアドオン
 ├── data/                      # ローカルデータ（SQLiteなど）

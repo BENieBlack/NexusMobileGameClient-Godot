@@ -1,4 +1,5 @@
-## e2e ドライバーのクリック入力の組み立てのテスト（debug/e2e_driver.gd の static 関数）。
+## e2e ドライバーのクリック入力の組み立てのテスト（debug/e2e_driver.gd の static 関数）と、
+## 分けた先（引数の解釈 E2eArgs・ホームの結果の行 E2eHomeRecord・ログインボーナスの引数 E2eLoginBonusDriver）のテスト。
 ##
 ## 規約画面の同意ボタンが押せなかった原因は、ウィンドウが画面に収まらず縮んだとき（1080x1920 が 1832 の高さ）、
 ## ビューポート座標をそのまま送ると、ウィンドウの外（y=1856）を押していたこと。座標変換と、
@@ -7,6 +8,10 @@
 extends GdUnitTestSuite
 
 const DRIVER := "res://debug/e2e_driver.gd"
+## 引数の解釈・ホームの結果の行・ログインボーナスの引数（E2EDriver から分けたもの）
+const ARGS := "res://debug/e2e_args.gd"
+const HOME_RECORD := "res://debug/e2e_home_record.gd"
+const LOGIN_BONUS_DRIVER := "res://debug/e2e_login_bonus_driver.gd"
 ## ログインボーナスの状態の整形（E2EDriver から分けたもの）
 const BONUS_FORMAT := "res://debug/e2e_bonus_format.gd"
 
@@ -65,20 +70,20 @@ func test_next_error_time_restarts_for_each_error() -> void:
 ## 期待: debug ビルドでは有効、製品ビルド（debug でない）では引数があっても無効（混入しても動かない）。
 func test_is_enabled_only_in_debug_build() -> void:
 	var args := {"e2e-case": "probe"}
-	assert_bool(load(DRIVER).is_enabled(args, true)).is_true()
-	assert_bool(load(DRIVER).is_enabled(args, false)).is_false()
-	assert_bool(load(DRIVER).is_enabled({"e2e": true}, true)).is_true()
+	assert_bool(load(ARGS).is_enabled(args, true)).is_true()
+	assert_bool(load(ARGS).is_enabled(args, false)).is_false()
+	assert_bool(load(ARGS).is_enabled({"e2e": true}, true)).is_true()
 
 
 ## 前提: --e2e 系でない引数（--e2e-reset だけ）か、引数なし。期待: debug ビルドでも無効（通常起動は何もしない）。
 func test_is_enabled_requires_e2e_argument() -> void:
-	assert_bool(load(DRIVER).is_enabled({}, true)).is_false()
-	assert_bool(load(DRIVER).is_enabled({"e2e-reset": true}, true)).is_false()
+	assert_bool(load(ARGS).is_enabled({}, true)).is_false()
+	assert_bool(load(ARGS).is_enabled({"e2e-reset": true}, true)).is_false()
 
 
 ## --e2e-home-hold: 秒の値を読む。無い・値なし（true）・数値でない・負は 0。
 func test_home_hold_seconds() -> void:
-	var driver: GDScript = load(DRIVER)
+	var driver: GDScript = load(ARGS)
 	assert_float(driver.home_hold_seconds({"e2e-home-hold": "5"})).is_equal(5.0)
 	assert_float(driver.home_hold_seconds({"e2e-home-hold": "2.5"})).is_equal(2.5)
 	assert_float(driver.home_hold_seconds({})).is_equal(0.0)
@@ -89,7 +94,7 @@ func test_home_hold_seconds() -> void:
 
 ## --e2e-clock-skew: 整数の秒（負も可）。無い・値なし・整数でないは 0。
 func test_clock_skew_seconds() -> void:
-	var driver: GDScript = load(DRIVER)
+	var driver: GDScript = load(ARGS)
 	assert_int(driver.clock_skew_seconds({"e2e-clock-skew": "3600"})).is_equal(3600)
 	assert_int(driver.clock_skew_seconds({"e2e-clock-skew": "-3600"})).is_equal(-3600)
 	assert_int(driver.clock_skew_seconds({})).is_equal(0)
@@ -99,7 +104,7 @@ func test_clock_skew_seconds() -> void:
 
 ## E2E_RESULT の行: 設計 8-2 の項目を、スタミナありと最大値不明・行なしの両方で出す。
 func test_format_home_result() -> void:
-	var driver: GDScript = load(DRIVER)
+	var driver: GDScript = load(HOME_RECORD)
 	var summary := HomeSummary.new()
 	summary.player_id = "ABCD1234"
 	summary.player_name = "taro"
@@ -129,7 +134,7 @@ func test_format_home_result() -> void:
 
 ## 前提: --e2e-receive の値。期待: home / login だけ有効。値なし（true）・他の値・引数なしは ""（押さない。設計 11-1）。
 func test_receive_entry_accepts_only_home_or_login() -> void:
-	var driver: GDScript = load(DRIVER)
+	var driver: GDScript = load(LOGIN_BONUS_DRIVER)
 	assert_str(driver.receive_entry({"e2e-receive": "home"})).is_equal("home")
 	assert_str(driver.receive_entry({"e2e-receive": "login"})).is_equal("login")
 	assert_str(driver.receive_entry({"e2e-receive": true})).is_equal("")
