@@ -6,9 +6,9 @@
 ##     "Class hides an autoload singleton" になる（依存チェック L1）。
 ##   - project.godot の [autoload] に登録済み（依存チェック D2 は、登録されたオートロードだけ Node 継承を
 ##     許すため、core/domain に置くこのファイルは登録が要る）。AppContext の登録と、受け手の接続は第 2 段。
-##   - core/data（ApiClient）のシグナルを載せるときは AppContext が中継する（core/data は
-##     オートロード名を参照できないため。依存チェック A1）。Toast（core/presentation）は
-##     オートロード名の参照が許されるので直接出す。受け手の登録は AppContext（と、必要な presenter）。
+##   - core/data（ApiClient）・contexts の data（ReverbClient）のシグナルを載せるときは AppContext が
+##     中継する（data 層はオートロード名を参照できないため。依存チェック A1）。受け手の登録は
+##     AppContext（と、必要な presenter・Toast）。
 extends Node
 
 ## refresh に失敗してセッションを破棄したとき。受け手: auth（トークン）・player・login。
@@ -20,7 +20,13 @@ signal session_expired
 @warning_ignore("unused_signal")
 signal master_update_required
 
-## 個人宛の通知をトーストとして受けたとき（Toast が出す。ギルド全員宛は出さない。保存されず一覧に出ないため）。
-## type はサーバーの通知の種別。受け手: AppContext（未読ありにする）・HomePresenter（点を付け直す）
+## トーストを出してほしいとき。出し手: AppContext（ReverbClient の通知を中継する。個人宛・ギルド宛とも）。
+## 受け手: Toast（表示だけ）。type はサーバーの通知の種別（アイコンの選択に使う）
+@warning_ignore("unused_signal")
+signal toast_requested(title: String, body: String, type: String)
+
+## 個人宛の通知を受けたとき（AppContext が toast_requested のあとに出す。ギルド全員宛は出さない。
+## 保存されず一覧に出ないため）。type はサーバーの通知の種別。
+## 受け手: AppContext（未読ありにする）・HomePresenter（点を付け直す）
 @warning_ignore("unused_signal")
 signal notification_received(type: String)

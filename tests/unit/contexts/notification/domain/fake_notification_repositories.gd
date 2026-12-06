@@ -54,3 +54,16 @@ class FakeApi:
 		if hold:
 			await released
 		return result
+
+
+## 偽のリアルタイム通知（Reverb）。start・stop の呼び出しを記録する（通信はしない）。
+class FakeRealtime:
+	extends NotificationRealtimeRepository
+	var starts: Array = []
+	var stops: int = 0
+
+	func start(user_id: String, access_token: String) -> void:
+		starts.append([user_id, access_token])
+
+	func stop() -> void:
+		stops += 1

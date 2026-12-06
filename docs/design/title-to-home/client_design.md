@@ -2,6 +2,9 @@
 
 > 注（client-architecture S6）: `LoginBonusRepository`・`LocalMasterDataRepository`・`MasterDataRemoteRepository` などの名前は、それぞれ `LoginBonusStateRepository`・`LocalMasterStorageRepository`・`MasterDataRepository` に改名した。型・名前は [client-architecture](../client-architecture/client_design.md) 4 節で変わった。以下の記述は設計当時の名前のまま残す（履歴）。
 
+> 注（client-architecture S3）: Toast は表示だけになり、Reverb の接続・認証・受信は notification の `ReverbClient`、購読の開始は `StartRealtimeUseCase`（`NotificationRealtimeRepository.start`）に移った（`Toast.connect_to_reverb()` と `Toast` の `_on_notification_created` は無くなり、`EventBus.toast_requested` → `notification_received` の順に `AppContext` が出す。`/broadcasting/auth` は `ReverbClient` が自前の `HTTPRequest` で行う）。型・名前は [client-architecture](../client-architecture/client_design.md) 2-3 で変わった。以下の記述は設計当時の名前・構成のまま残す（履歴）。
+
+
 - 要件: `Nexus/docs/requirements/title-to-home.md`
 - 全体設計: `Nexus/docs/design/title-to-home/overview.md`（食い違い表 D2〜D9）
 - 決定: `Nexus/docs/adr/0001-master-distribution-host-in-client-config.md`（配信ホストはクライアントの設定値）

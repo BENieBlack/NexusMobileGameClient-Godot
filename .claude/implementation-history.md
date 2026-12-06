@@ -209,3 +209,17 @@
 - テストのファイル名も追従（`local_master_storage_repository_test.gd`・`notification_api_repository_test.gd`）
 - 検査: R1（契約と実装の命名）・N2（`mst_` の命名。`MST_TABLES` 10 件）を追加。許可リストは使わず違反ゼロ。N1 に `*_http_repository.gd` を `data/repositories/` にだけ置く判定を追加。単体テストを 8 件追加
 - 文書: architecture.md の 6 節（命名表に `*_http_repository.gd`・R1・N2）・9 節（規則表）、`docs/MASTER_DATA.md` の構成の注。他の機能の設計 md（`master-distribution`・`notification`・`login-bonus-calendar` ほか）の旧名は設計当時の記述として残し、冒頭に改名の注を足した
+
+## Toast の通信・購読を data 層・UseCase に分ける（client-architecture S3。2026-12）
+
+設計: [docs/design/client-architecture/client_design.md](../docs/design/client-architecture/client_design.md) 2-3。`core/presentation/toast.gd`（544 行）を表示だけ（183 行）にし、Reverb の通信を notification コンテキストへ移した。見た目・挙動は変えていない（通知の届き方・順序・接続のタイミング）。
+
+- 新規: `ReverbClient`（`contexts/notification/data/realtime/`。`Node`。WebSocketPeer の接続・`_process` での受信・再接続・Pusher プロトコル・チャンネル認証の HTTPRequest。処理は関数単位でそのまま移し、型だけ付けた）、契約 `NotificationRealtimeRepository`（`start(user_id, access_token)`・`stop()`。`connect`/`disconnect` は `Object` と衝突するため使わない）、実装 `NotificationRealtimeApiRepository`、`StartRealtimeUseCase`（`GetPlayerIdUseCase`・`GetAccessTokenUseCase` から値を取って `start`）
+- `ReverbClient` のシグナル: `notification_arrived(title, body, type)`（個人宛）と、`guild_notification_arrived(title, body, type)`（ギルド全員宛。旧の `_handle_guild_notification` が `show_toast` だけして未読にしない挙動を、`AppContext` の中継で保つために足した。設計は `notification_arrived` だけを書いていた）
+- `EventBus` のシグナルを 3 → 4（`toast_requested`）。`AppContext` が `notification_arrived` を受けて `toast_requested` → `notification_received` の順に出す（旧の `show_toast` → `notification_received` と同じ）。ギルド宛は `toast_requested` だけ。`Toast` は `toast_requested` を購読して表示する
+- 切断: 旧は Toast が自分で `session_expired` を購読していたのを、`AppContext._on_session_expired` が `stop()` を呼ぶ形に。`_ready` では接続も切断もしない（中継の登録だけ）
+- `TitlePresenter`: `_toast` は「マスターデータ」のトースト用に残し、`_get_player_id`・`_get_access_token`・`_reverb_endpoint`・`AppContext.reverb_endpoint()` を消して `StartRealtimeUseCase.handle()` を呼ぶ。`ReverbEndpoint` は `AppContext` が `ApiConfig` から作って `NotificationRealtimeApiRepository` へ渡す
+- チャンネル認証の HTTP は `ApiClient` に通さず `ReverbClient` が自分の `HTTPRequest` で行う（認証先が `/api` の外。architecture.md 11 節に例外を 1 行足した。設計 Q16）
+- 許可リスト: H1 `toast.gd` 11 → 0（設計の初期値 13 は S1 の実測で 11）、V2 `toast.gd` 37 → 0、F1 `toast.gd` 544 の行を削除。F1 `app_context.gd` は 564 → 592（+28 行。取得メソッド・組み立て・中継・`stop()` の追加）
+- テスト: 旧 `toast_test.gd` の 4 テストを `reverb_client_test.gd`（認証要求の組み立て・接続先 null・個人宛が `notification_arrived`・ギルド宛は出ない）と `app_context_test.gd`（`toast_requested` → `notification_received` の順・ギルド宛は toast のみ・`session_expired` で停止）へ移した。`toast_test.gd` は表示だけのテスト（購読・アイコン・キュー）に差し替え。新規 `start_realtime_use_case_test.gd`。`screen_test_doubles.gd` の `FakeToast` から `connect_to_reverb` を外し、`FakeStartRealtime` を足した
+- 未確認: Reverb の実動作（接続・再接続・認証・機内モードから戻したとき）は単体テストでは確かめられない。`docs/DEVICE_CHECKS.md` の C8・N2 を実サーバー（Reverb 起動）で行う

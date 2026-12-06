@@ -19,11 +19,8 @@ U2	contexts/login/domain/entities/receive_vip_login_bonus_result.gd	2	S5a で型
 U2	contexts/mailbox/domain/entities/receive_all_mail_result.gd	2	S5a で型付きの値（UpdatedResources）にして解消する
 U2	contexts/mailbox/domain/entities/receive_mail_result.gd	2	S5a で型付きの値（UpdatedResources）にして解消する
 U2	master_data/domain/repositories/master_storage_repository.gd	1	恒久: table_hashes() はテーブル名からハッシュへの対応表で、行の型を持たないため Dictionary のままにする
-H1	core/presentation/toast.gd	11	S3 で通信を ReverbClient（data 層）へ分けて解消する
 V1	core/presentation/error_view.gd	2	S4 で tick_seconds を引数・定数に、_next_token を予約の参照に変えて解消する
-V2	core/presentation/toast.gd	37	S3 の書き直しで型を付けて解消する
-F1	app/app_context.gd	564	S7 でモジュールに分けて 400 行以下にする（S7 より前の増加は一時的。増やすときは理由を書く）
-F1	core/presentation/toast.gd	544	S3 で 250 行前後に縮めて削除する
+F1	app/app_context.gd	592	S7 でモジュールに分けて 400 行以下にする（S7 より前の増加は一時的）。S3: start_realtime_use_case() の取得メソッド・ReverbClient と NotificationRealtimeApiRepository の組み立て・ReverbClient のシグナルの中継（_on_notification_arrived）・session_expired での stop() を足し、reverb_endpoint() を消したため 564 → 592（+28 行）
 F1	contexts/mailbox/presentation/mailbox/mailbox_presenter.gd	753	見送り: presenter の分割は今回やらない（増やさない）
 F1	contexts/login/presentation/login_bonus/login_bonus_presenter.gd	493	見送り: presenter の分割は今回やらない（増やさない）
 F1	contexts/information/presentation/information/information_presenter.gd	458	見送り: presenter の分割は今回やらない（増やさない）

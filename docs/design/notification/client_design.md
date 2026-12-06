@@ -2,6 +2,9 @@
 
 > 注（client-architecture S6）: `NotificationApiHttpRepository` は `NotificationApiRepository` に改名した（ファイル名も）。型・名前は [client-architecture](../client-architecture/client_design.md) 4 節で変わった。以下の記述は設計当時の名前のまま残す（履歴）。
 
+> 注（client-architecture S3）: Toast は表示だけになり、Reverb の接続・認証・受信は notification の `ReverbClient`、購読の開始は `StartRealtimeUseCase`（`NotificationRealtimeRepository.start`）に移った（`Toast.connect_to_reverb()` と `Toast` の `_on_notification_created` は無くなり、`EventBus.toast_requested` → `notification_received` の順に `AppContext` が出す。`/broadcasting/auth` は `ReverbClient` が自前の `HTTPRequest` で行う）。型・名前は [client-architecture](../client-architecture/client_design.md) 2-3 で変わった。以下の記述は設計当時の名前・構成のまま残す（履歴）。
+
+
 - 要件（正。ここには複製せず記号で指す）: `Nexus/docs/requirements/notification.md`（F = 機能要件、Q = 確認事項）、`Nexus/docs/requirements/home-player-info.md`（F8・F11）
 - 全体設計（入力。マージ済み）: `Nexus/docs/design/notification/overview.md`（N1〜N8 = 論点、C1〜C6 = 人の回答）、`Nexus/docs/design/home-player-info/overview.md`、台帳 `Nexus/docs/progress/notification/progress.md`
 - サーバー設計（入力。S2 はマージ済み。実装は S3 で並行して進行中）: `NexusMobileGameServer-Laravel/docs/design/notification/{db,api,sequence}.md`。**API の項目名・型・null・エラー・並び・件数・冪等キーの正はサーバーの api.md（4〜7 節）、録画用シーダーは db.md 8 節**。ここには、クライアントが何を読み、どう扱うかだけを書く。S3 の実装がマージされたら、差分（`payload` の形・100 件の上限）を確かめて直す
