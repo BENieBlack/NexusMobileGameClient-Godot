@@ -84,6 +84,7 @@ EXCLUDE = [
     "CLAUDE.md",  # 開発の案内
     "Makefile",  # 開発コマンド
     "LICENSE",  # リポジトリのライセンス表記（製品側の表記は別途用意する）
+    "README.md",  # リポジトリの案内（開発者向け。製品には入れない）
     "docs",  # 設計・手順の文書
     "debug",  # 開発専用（E2EDriver・検証スクリプト）
     "tests",  # テスト
