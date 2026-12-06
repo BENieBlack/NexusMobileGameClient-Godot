@@ -89,7 +89,7 @@ HTTP ステータスで分類する。401・429・503（メンテ）には `erro
 | `NETWORK` | `HTTPRequest` の result が成功以外（接続不可・タイムアウト・TLS 等） | 「通信できませんでした。電波の良い場所でお試しください」 | 再試行 |
 | `MAINTENANCE` | HTTP 503 で本文に `error_code` が無い | サーバーの `title` と `message`（あれば終了予定 `end_at`）。無ければ「ただいまメンテナンス中です」 | 再試行（メンテ中は押しても同じ。押した結果を再表示する） |
 | `SERVER_BUSY` | HTTP 503 で `error_code` = 50300 | 「しばらくしてからお試しください」 | 再試行 |
-| `RATE_LIMITED` | HTTP 429 | 「アクセスが集中しています。しばらくしてからお試しください」。`retry_after`（秒）があれば「あと約 N 秒後に」 | 再試行ボタンを `retry_after` 秒の間無効にする（無ければ即可）。表示は**固定文**（「あと約 N 秒後に」の N は表示時点の値で、カウントダウンはしない。仮置き） |
+| `RATE_LIMITED` | HTTP 429 | 「アクセスが集中しています。しばらくしてからお試しください」。`retry_after`（秒）があれば「あと約 N 秒後に」 | 再試行ボタンを `retry_after` 秒の間無効にする（無ければ即可）。表示は**カウントダウン**（人の決定）。「あと約 N 秒後に」の N を **1 秒ごとに 1 ずつ減らす**。0 になったら文を「アクセスが集中しています。もう一度お試しください」に替え、ボタンを有効にする（人の決定。8 節 15）。`retry_after` が無い（0 以下）ときは従来どおり「しばらくしてから」の文で即可・更新なし |
 | `CONFLICT` | HTTP 409（40900） | 「処理中です。しばらくしてからお試しください」 | 再試行。**同じ冪等キーで**送る（3 節 3-4） |
 | `BUSINESS` | HTTP 299 | 「エラーが発生しました (コード: N)」。`message` は本番でマスクされるので補助表示 | 再試行（**新しい冪等キー**）。10002・10004・24002・24001 は画面に出さずに処理する（3 節） |
 | `SESSION_EXPIRED` | refresh が失敗してログアウトした | 「ログイン情報が無効になりました。最初からやり直します」 | タイトルへ戻る（規約画面で起きたとき）。タイトル内で起きたら認証からやり直す |
@@ -100,6 +100,83 @@ HTTP ステータスで分類する。401・429・503（メンテ）には `erro
 
 - `retry_after` はボディの値を使う（`Retry-After` ヘッダーも付くが、ヘッダーの読み取りは不要）。
 - 再試行ボタンは**押した結果をそのまま再表示する**。自動で繰り返さない（レート制限を悪化させない。自動で再送するのは 401 の refresh 後の 1 回だけ）。
+
+**429 のカウントダウン（共通部品 `ErrorView` が担う）**
+
+文を作る側（`ErrorMessages`）
+- 残り秒数を受けて文を返す純粋関数 `ErrorMessages.rate_limited_countdown_text(remaining: int) -> String` を足す。`remaining > 0` は「アクセスが集中しています。あと約 %d 秒後にお試しください」、0 以下は「アクセスが集中しています。もう一度お試しください」。
+- 既存の `_rate_limited_text(retry_after)` は**削除して `rate_limited_countdown_text` に置き換える**（`retry_after` が 0 以下のときの「しばらくしてからお試しください」の文だけは `text(error)` の中に残す）。`text(error)` の 429 は `retry_after > 0` なら `rate_limited_countdown_text(retry_after)` と同じ文を返す。`retry_lock_seconds` は変えない。
+- 「もう一度お試しください」の文は、カウントダウンを走らせたあとにだけ出る（`retry_after` が無い・0 のときは出ない）。0 の文は人の決定（8 節 15）。
+
+更新する側（`ErrorView`）
+- `show_error(status_label, retry_button, error, format: Callable = Callable())`。第 4 引数は**任意の文の整形**（文字列を受けて文字列を返す。既定は空＝整形なし）。最初の文も毎秒の書き換えも、`format` が有効ならそれを通して `status_label.text` に入れる。notification だけが、中央の失敗で「。」のあとに改行を入れる整形（`t.replace("。", "。\n")`）を渡す。毎秒の書き換えでも改行が残る。他の画面は渡さない。
+- `retry_lock_seconds(error) > 0` のとき、最初の文を出してボタンを無効にし、`ErrorView.tick_seconds` ごとに残りを 1 減らして文を書き換える。0 でボタンを有効にして文を替える。
+- 待ちの 1 刻みは `static var tick_seconds := 1.0`（単体テストだけ 0.05 などに変え、**テスト後に必ず 1.0 へ戻す**）。待ちは `create_timer(tick_seconds)` を `retry_after` 回繰り返す（`Time` の差ではなく回数で数える。端末の時計の変更に影響されない。止まったぶんは追いつかず、ずれは許容）。
+
+予約番号と止める条件（最新のエラー表示だけが更新する）
+- ボタンの meta に、**予約番号**（既存の `LOCK_TOKEN_META`）・**エラーの参照**（`retry_lock_error`）・**状態**（`retry_lock_state`: 動作中・終了済み・なし）を持つ。番号は `show_error` のたびに新しくする（同じ参照の維持で何もしない場合を除く。下）。今は 429 のときだけ番号を付けるため、先の 429 の予約が、後の非 429 の表示の文を上書きしてしまう（文の更新を足すので防ぐ）。
+- 状態は、429 でカウントダウンを始めたときに「動作中」、0 になって有効にしたときに「終了済み」にする。`hide_retry`・`invalidate` は番号を新しくし、状態を「なし」にする。非 429 の `show_error` も「なし」にする。
+- 公開関数 `ErrorView.invalidate(retry_button)`: 番号を新しくし、状態を「なし」にして、進行中のカウントダウンを止める（文・ボタンの状態には触らない）。`show_error` を通らずに label を書き換える側が、書く前に呼ぶ。
+- **同じ `AppError` インスタンスの再表示**は、同じ label・button について、状態とエラーの参照で次のように決める。
+  - 同じ参照かつ**動作中**: 何もしない（数え直さない・ボタンの無効化を延ばさない・文も書き換えない）。
+  - 同じ参照かつ**終了済み**: 何もしない（0 の文のまま・ボタンは有効のまま。再開しない・無効に戻さない・数え直さない）。0 のあとの再描画で巻き戻らない。
+  - **なし**（`hide_retry`・`invalidate` のあと、meta なし）、または**別の `AppError`**: 通常どおり表示する（429 なら数え直す）。
+- 毎秒の更新で、`await` のあと**毎回**次を確かめ、どれかに当たったら何も書かずに止まる。
+  - ① `retry_button`・`status_label` が `is_instance_valid` かつ `is_inside_tree()`（画面の破棄・遷移）。
+  - ② ボタンが隠れている。`visible` で見る（`is_visible_in_tree` ではない）。親が隠れても止まらないが、書き込むだけで害は小さい。
+  - ③ 予約番号が自分のものでない（後のエラー表示・`hide_retry`・`invalidate` に置き換わった）。
+- 止まったあとは、ボタンの有効・無効にも文にも触らない（隠れたボタンは `hide_retry` が有効に戻している）。止まったカウントダウンは状態を書き換えない（状態は止めた側が「なし」にしている）。
+- iOS・Android でアプリが止まる間の `create_timer` の挙動は**未確認**。実機で確認する（8 節 17）。
+
+呼び出す側
+- `show_error` の呼び出し方（待つ・待たない）は変えない。title・agreement・terms_viewer・login_bonus・information・mailbox・notification は同じ部品なので**同じ動き**になる。違いは、notification が整形を渡すことと、`ErrorView` を通らずに label を書き換える経路が `invalidate` を呼ぶことだけ。
+- **mailbox**: `MailboxText.show_error` の専用文の枝（SESSION_EXPIRED、メール固有の 5 つ。再試行ありの 99999 を含む）は、`label.text` を書く前に `ErrorView.invalidate(retry_button)` を呼ぶ。`mail_detail`（`_notice_label`）と `confirm_dialog`（`_error_label`）は別の label・button を `MailboxText.show_error` に渡すので、同じ関数経由で止まる。
+- **agreement・login_bonus の取得失敗**: SESSION_EXPIRED の枝（agreement の `_fail`、login_bonus の `_show_load_error`）は label を直接書く。手前のボタンを隠す処理（agreement は `hide_retry`、login_bonus は `_show_loading`）で番号が変わるので止まる。**枝の先頭に `hide_retry`（または `invalidate`）を足す案を、実装 PR で検討する**（テストの観点に入れる）。
+- **information・notification の SESSION_EXPIRED**（`_show_error_text`）は `label.text` を書いたあと `hide_retry` を呼ぶ。書く前後どちらでも番号が変わって止まるが、順序を揃えるなら `hide_retry` を先にする（実装 PR で）。notification の `_show_error_text` は整形 Callable を引数に受け取り、SESSION_EXPIRED の枝（`label.text = format.call(ErrorMessages.text(error))`）にも `show_error` にも同じ整形を渡す。**整形を渡すのは中央の失敗だけ**で、帯には渡さない。
+- **login_bonus の受け取り失敗**は次の節で扱う。
+
+login_bonus の受け取り（`login_bonus_presenter.gd` の `_on_receive_failed`）を ErrorView に寄せる
+- 今: 通信断・409・503・429 は `_set_receive_message(ErrorMessages.text(error))` → `_render_receive_slot()` → `_lock_button_for_rate_limit(error)`（独自に `retry_after` 秒だけ `_receive_button` を無効にする。文は固定）。
+- 変更: 文を出す `_receive_message`（Label）と `_receive_button`（Button。再試行ボタンの代わりに受け取りボタンが「待ち」の対象）を `ErrorView.show_error(_receive_message, _receive_button, error)` に渡す（待たない）。`_lock_button_for_rate_limit` は**削除**する（独自の無効化を消す）。順序は `_receive_message.visible = true` → `_render_receive_slot()`（枠とボタンの表示を決める）→ `ErrorView.show_error`。
+- `_set_receive_message(text)` の先頭で `ErrorView.invalidate(_receive_button)` を呼ぶ。成功・取り直し・`_show_loading`・`_expire_session` が文を消す・替えると、動いているカウントダウンが止まる。
+- 成立しない・残る部分（8 節 18。仮置き）:
+  - ① `_render_receive_slot` は `_receive_button.disabled`・`text` を書くが、待ち中はボタンが無効で押せないので、`_render_receive_slot` に来る経路は押下のあと（`_is_receiving` が真になる）か、成功・取り直し・読み込みだけになる。後者はどれも `_set_receive_message` を通って `invalidate` するので、動いているカウントダウンの無効化が解かれることはない。押下のあとは、失敗の表示で `show_error` が改めてボタンの状態を決める。
+  - ② 取り直しの失敗（`_refresh_after_business_error`）と SESSION_EXPIRED で出す 429 の文は、受け取りボタンが消えているため `ErrorView` を使えず、**N は出した時点の値の固定文**のままになる（再試行の導線が無い失敗なので許容）。
+  - ③ `show_error` は `retry_button.visible = true` にする。失敗の経路は `_receive_offer.visible` が真のときだけ来るので衝突しないが、実装 PR で確認する。
+  - ④ 既存の `login_bonus_presenter` のテストに 429 の独自ロックを確かめるものがあれば直す。
+
+**テストの観点**（単体。実装 PR で足す）
+- `error_messages_test.gd`
+  - `rate_limited_countdown_text(5)` は「あと約 5 秒後に」を含み、`(1)` は「あと約 1 秒後に」。`(0)` と負数は「もう一度お試しください」の文。
+  - `text(error)`（429・`retry_after` 5）は `(5)` と同じ文。`retry_after` 0 / 無しは「しばらくしてからお試しください」。`retry_lock_seconds` は変わらない。
+- `error_view_test.gd`（新規。`status_label`・`retry_button` を作ってシーンツリーに入れる。`tick_seconds` を 0.05 などにして、テスト後に必ず 1.0 へ戻す）
+  - 秒が減る（N → N-1 → … → 0 の順に文が変わる）。0 で文が「もう一度」に替わり、ボタンが有効になる。
+  - **最新の予約だけが更新する**: 429 のあとに別の `AppError` で `show_error`（429 でも他の種別でも）を呼ぶと、先の予約は文もボタンも触らず、後の文が残る。非 429 のあと先の予約が文を上書きしない。
+  - **同じ `AppError` の再表示（3 状態）**
+    - 動作中: 同じインスタンスで `show_error` を呼んでも、数え直さず・無効化も延びず・文も巻き戻らない。
+    - 終了済み: 同じインスタンスで呼んでも、0 の文のまま・ボタンは有効のまま（再開しない・無効に戻さない・数え直さない）。
+    - `hide_retry` のあと・`invalidate` のあとの同じインスタンス、別インスタンス、meta なしは、通常どおり表示する（429 なら数え直す）。
+  - **画面の破棄で止まる**: 待っている間にボタン・ラベルを `queue_free`、または木から外してもエラーにならない。
+  - **隠れたら止まる**: `hide_retry` のあと文が変わらず、ボタンは有効のまま。再度 `show_error` すると新しい予約で動く。
+  - `invalidate` のあと、進行中のカウントダウンが文もボタンも触らない。状態が「なし」になる（同じインスタンスで `show_error` すると数え直す）。
+  - `format` を渡すと、最初の文も毎秒の文も整形を通る（notification の改行が毎秒残る）。
+  - `retry_after` 無し・0 は更新を走らせず、ボタンは即有効。
+  - 途中で別の失敗の表示に替わったら古い文に戻らない（単体テスト専用。確認手順には入れない）。
+- 各画面のテスト
+  - `MailboxText.show_error` の専用文の枝（99999 を含む）で、直前の 429 のカウントダウンが止まる。
+  - login_bonus の受け取り失敗（429）で `_receive_message` の N が減り、0 で `_receive_button` が有効になる。成功・取り直しで止まる。
+  - agreement・login_bonus の SESSION_EXPIRED で、直前の 429 のカウントダウンが文を上書きしない。
+  - 既存の `title_presenter_test.gd`・`notification_presenter_test.gd`（`retry_after` が 30・5 のケース）への影響を確かめる。**シーン破棄後に 1 秒待ちのコルーチンが残って落ちないこと**を確認する。
+
+**波及（実装は設計マージ後の別 PR）**
+1. `core/presentation/error_messages.gd`: `rate_limited_countdown_text` を足し、`_rate_limited_text` を置き換える。「表示時点の値の固定文」のコメントも直す。
+2. `core/presentation/error_view.gd`: `format` 引数・`tick_seconds`・1 秒ごとの更新・予約番号（非 429 と `hide_retry` でも）・`invalidate`・同じ `AppError` の 3 状態（動作中・終了済み・なし）・止める 3 条件・先頭の説明コメント（「429 の間は無効にする」）。
+3. `contexts/mailbox/presentation/mailbox/mailbox_text.gd`: 専用文の枝で `invalidate`。
+4. `contexts/notification/presentation/notification/notification_presenter.gd`: `_show_error_text` が整形 Callable を受け取り、中央の失敗の `show_error` と SESSION_EXPIRED の枝に渡す（帯には渡さない）。今の `_render` の事後 `replace("。", "。\n")` は**削除する**（残すと、同じ参照の維持と二重に効いて「。\n\n」になる）。
+5. `contexts/login/presentation/login_bonus/login_bonus_presenter.gd`: 受け取り失敗を `ErrorView` へ。`_lock_button_for_rate_limit` を削除し、`_set_receive_message` に `invalidate`。
+6. テスト: `error_messages_test.gd` に追加、`error_view_test.gd` を新規、各画面のテスト（上）。
+7. 7-2 のケース 9 と e2e。`--e2e-fail-login=429` の `retry_after` は 5 固定のままで足りる。
+8. 他の機能の設計 md: information の I4 の注記を追記済み。そのほかに 429 の文言を固定と書いた箇所は無い。
 
 ## 2. 構成と変更するファイル
 
@@ -372,7 +449,7 @@ overview の「保存済みトークンの有無で最初に呼ぶ API を決め
 | 6 | **サーバー停止**（`make down`）。保存あり | 起動 | 先にタイトルで「マスターデータの更新を確認できませんでした。保存済みのデータで続行します」（`VERSION_UNAVAILABLE`。トーストは「更新を確認できませんでした。…」）が 2 秒出て、続く認証の失敗で「通信できませんでした...」と「再試行」ボタン。**ホームへ進まない**。`make up` 後に再試行 → **MASTER 段階から**再開し、認証・login と進んでホームまで進む |
 | 7 | **login だけ失敗**（認証は成功し login が失敗） | 起動 | エラー文と再試行。認証は繰り返されず LOGIN 段階から再開（再試行は同じ冪等キー）。再現は 2 段: ① e2e ドライバーに login の応答を差し替えるスイッチ（`--e2e-fail-login=503` など。`ApiClient` が login へのリクエストだけ偽の結果を返す。S5 で足す）で、メンテ・409・ネットワークの各表示を撮る。② 本物のサーバーでは、**プレイヤーロックを保持した状態で login を送り、5 秒待った後の 409(40900)** を確認する（ロックの置き方は未確認。S5 で確認）。①は必須、②は取れたら |
 | 8 | **メンテナンス 503**: `sys_maintenance` に有効な行を投入（`start_at` 過去、`end_at` 未来、`is_active=1`） | 起動 | バージョン確認（GET /auth/version）はメンテ中も通り（「マスターデータを確認中...」は進む）、**認証（sign_in / sign_up）で 503** になる。タイトルにメンテナンスの `title` / `message`（`end_at` があれば終了予定）と「再試行」。投入を消して再試行 → 成功してホームまで進む |
-| 9 | **レート超過 429**: `device_id` あたり sign_in を 10 回超えるまで事前に curl で打つ（15 分窓） | 起動 | 「アクセスが集中しています...」。`retry_after` の間「再試行」が無効 |
+| 9 | **レート超過 429**: `device_id` あたり sign_in を 10 回超えるまで事前に curl で打つ（15 分窓） | 起動 | 「アクセスが集中しています。あと約 N 秒後にお試しください」が出て、**N が 1 秒ごとに 1 ずつ減る**（例 5 → 4 → 3 → 2 → 1）。その間「再試行」は無効。0 になると文が「アクセスが集中しています。もう一度お試しください」に替わり、「再試行」が**同時に有効**になる。押すと再度 sign_in が送られる。0 のあとの再描画（同じエラーの再表示）で、文は「もう一度お試しください」のまま・ボタンは有効のままで、巻き戻らない。録画は N が減っていくところと、0 での有効化までを撮る（`--e2e-fail-login=429` の `retry_after` は 5 固定のままで足りる。録画中のタイマーは 8 節 16） |
 | 10 | サーバーを `migrate-fresh && seed` で作り直した後、クライアントの保存は残っている | 起動 | sign_in が 10002 → sign_up に切り替わり、成功してホームまで進む（利用者には見えない） |
 | 11 | `user_data.save` だけ削除し、`device_id.save` は残す（サーバーには登録済み） | 起動 | sign_up が 10004 → sign_in に切り替わり、同じプレイヤー ID でホームまで進む（D10） |
 | 12 | `--e2e-corrupt-token`（アクセストークンを不正値に）。規約が 1 件ある | 起動 → 規約画面 | pending が 401 → refresh → 再送で成功し、規約が表示される（利用者には見えない）。ログに refresh 成功 |
@@ -391,7 +468,7 @@ overview の「保存済みトークンの有無で最初に呼ぶ API を決め
 | 3 | 24001（規約が存在しない／必須でない）は pending を取り直す。取り直し後に一覧が空なら先へ進む | 仮置き |
 | 4 | API / 配信ホストの設定の置き場（環境変数 + `project.godot` の `[nexus]`）。モバイルの書き出しビルドでの切り替え方法 | 仮置き。リリースビルドの設定は別機能 |
 | 5 | `GET /auth/version` の `maintenance` キー（有効・予定のどちらを返すか、日時の書式は未確認）を、起動時の事前表示に使うか | 使わない。メンテの表示は 503 の本文で行う |
-| 6 | メンテナンス・429・409 の文言（Q3）。サーバー本文のマスク（本番は固定文言）の扱い。429 の `retry_after` 中はカウントダウンせず固定文（カウントダウンにするかは未決） | 表の既定案 |
+| 6 | メンテナンス・429・409 の文言（Q3）。サーバー本文のマスク（本番は固定文言）の扱い。429 の `retry_after` 中は 1 秒ごとにカウントダウンする（人の決定。1-3） | 表の既定案 |
 | 7 | login のみを失敗させる再現方法（7-2 の 7）。Redis のキー名が未確認 | S5 で確認。無理なら手動確認 |
 | 8 | 規約・メンテナンスの投入 SQL（シーダー無し）、日付基準を動かす方法 | S5 で確認 |
 | 9 | Godot 側: 録画（Movie Maker）の `--e2e` ドライバーが `Input.parse_input_event` でボタン・タップを操作できるか、`HTTPRequest` が録画（固定 FPS）中に問題なく動くか | 未実行（コードを変えていない）。S5 で確認 |
@@ -400,3 +477,7 @@ overview の「保存済みトークンの有無で最初に呼ぶ API を決め
 | 12 | login で `sys_player` が無いとき 299 / 99999（INTERNAL_ERROR）になる。汎用の `BUSINESS` 表示で足りるかは overview の確認済み項目のとおり | 汎用表示で仮置き |
 | 13 | 初回（`master_hash` が空）にマスター更新が失敗したままホームへ進む場合の再試行手段が無い（同梱 DB のまま次回起動まで） | 5 節のとおり明記。ホーム内でのバナー・再取得は別機能 |
 | 14 | **マスター更新失敗の原因ごとの文言**（5 節の表）。人の指示は「原因を区別して表示する」。4 つの原因（確認できない／配信内容が不正／取得できない／保存できない）への分け方と、各文言・Toast の短い文、`NONE` に従来文を残すこと | 5 節の表の文言で仮置き（人が直す）。実装は本設計のマージ後に別 PR |
+| 15 | 429 のカウントダウンが 0 になったときの文 | **決定（人の回答 2026-12-06）**: 既定案のとおり「アクセスが集中しています。もう一度お試しください」に替える（ボタンの有効化と同時）。1-3 に反映 |
+| 16 | 録画（Movie Maker のフレーム固定）の間、`create_timer`（`ErrorView.tick_seconds`）が実時間で進むかゲーム時間で進むか。ケース 9 の録画で N が 1 秒ごとに減る様子を撮れるか（確認事項 9 と同種） | 未確認。S5 で確認。ゲーム時間なら録画の長さに合わせて数える |
+| 17 | iOS・Android でアプリが止まる間（バックグラウンド）の `create_timer` の挙動 | 未確認。止まったぶんは追いつかない（ずれを許容）で仮置き。実機で確認 |
+| 18 | login_bonus の受け取り失敗を `ErrorView` に寄せる際の残り（1-3 の「成立しない・残る部分」①〜④）。特に、取り直しの失敗・SESSION_EXPIRED の 429 は N が固定 | 固定のまま許容で仮置き |
