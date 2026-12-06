@@ -250,6 +250,8 @@ func _play_stamps(section: CalendarSection, delay: float) -> void:
 func _show_load_error(error: AppError) -> void:
 	_status_label.visible = true
 	if error.kind == AppError.Kind.SESSION_EXPIRED:
+		# 先にボタンを隠して、動いている 429 のカウントダウンを止めてから文を書く
+		ErrorView.hide_retry(_retry_button)
 		_status_label.text = ErrorMessages.text(error)
 		await _go_title_after_notice()
 		return
@@ -281,7 +283,9 @@ func _render_receive_slot() -> void:
 
 
 ## 受け取りボタンの下のメッセージ（失敗の文）。空文字なら隠す。
+## 文を書き換える前に、動いている 429 のカウントダウンを止める（古い秒数で上書きされないように）。
 func _set_receive_message(text: String) -> void:
+	ErrorView.invalidate(_receive_button)
 	_receive_message.text = text
 	_receive_message.visible = text != ""
 
@@ -338,10 +342,12 @@ func _on_receive_failed(error: AppError) -> void:
 		AppError.Kind.BUSINESS:
 			await _refresh_after_business_error()
 		_:
-			# 通信断・409・503・429 など。キーは変えず（応答が届いていないだけかもしれない）、文を出してボタンを戻す
-			_set_receive_message(ErrorMessages.text(error))
+			# 通信断・409・503・429 など。キーは変えず（応答が届いていないだけかもしれない）、文を出してボタンを戻す。
+			# 429 は ErrorView が受け取りボタンを retry_after 秒だけ無効にして、文の秒数を毎秒減らす（待たない）。
+			# 順序: 文の枠を出す → 枠とボタンの表示を決める → ErrorView（ボタンの有効・無効を最後に決める）
+			_receive_message.visible = true
 			_render_receive_slot()
-			_lock_button_for_rate_limit(error)
+			ErrorView.show_error(_receive_message, _receive_button, error)
 
 
 ## 受け取り・取り直しの SESSION_EXPIRED: ボタンを消して文を出し、タイトルへ戻る（取得の失敗と同じ経路）。
@@ -351,18 +357,6 @@ func _expire_session(error: AppError) -> void:
 	_set_receive_message(ErrorMessages.text(error))
 	_render_receive_slot()
 	await _go_title_after_notice()
-
-
-## 429 のときは retry_after の間だけボタンを無効にする（ErrorView と同じ。自動では再送しない）。
-func _lock_button_for_rate_limit(error: AppError) -> void:
-	var seconds := ErrorMessages.retry_lock_seconds(error)
-	if seconds <= 0:
-		return
-	_receive_button.disabled = true
-	await get_tree().create_timer(float(seconds)).timeout
-	if _is_leaving or not is_inside_tree() or _is_receiving:
-		return
-	_receive_button.disabled = false
 
 
 ## 業務エラー（26001〜26003 など。コードでは分岐しない）の後: キーを作り直し、状態を取り直して画面を更新する。

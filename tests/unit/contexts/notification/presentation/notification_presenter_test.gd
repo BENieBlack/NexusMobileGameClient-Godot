@@ -31,6 +31,11 @@ func before_test() -> void:
 	_router = ScreenTestDoubles.FakeRouter.new()
 
 
+func after_test() -> void:
+	# カウントダウンの待ちを短くしたテストの後始末（失敗しても必ず戻す）
+	ErrorView.tick_seconds = 1.0
+
+
 func _error(kind: AppError.Kind) -> AppError:
 	return AppError.new(kind)
 
@@ -377,6 +382,8 @@ func test_session_expired_on_fetch_goes_to_title() -> void:
 	await get_tree().process_frame
 	assert_bool(_visible(screen, STATUS_BOX)).is_true()
 	assert_bool(_visible(screen, RETRY)).is_false()
+	# 中央の失敗の整形（「。」のあとの改行）が SESSION_EXPIRED の文にも通る
+	assert_str(_text(screen, STATUS)).is_equal("ログイン情報が無効になりました。\n最初からやり直します")
 	(_node(screen, BACK) as Button).pressed.emit()
 	assert_array(_router.calls).is_equal(["title"])
 
@@ -468,6 +475,23 @@ func test_retry_after_rate_limit_locks_button_each_failure() -> void:
 	await get_tree().process_frame
 	assert_bool(button.visible).is_true()
 	assert_bool(button.disabled).is_true()
+
+
+## 前提: 取得が 429（待ち 3 秒・1 刻みを 0.05 秒にする）。期待: 中央の文は「。」のあとの改行を保ったまま毎秒書き換わり、
+## 0 で「もう一度」の文になって再試行が有効になる（改行が二重にならない）。
+func test_rate_limit_countdown_keeps_line_break() -> void:
+	ErrorView.tick_seconds = 0.05
+	var limited := _error(AppError.Kind.RATE_LIMITED)
+	limited.retry_after = 3
+	_api.list_result = FetchNotificationListResult.new(limited)
+	var screen := await _show_with_current_result()
+	var label := _node(screen, STATUS) as Label
+	assert_str(label.text).contains("。\nあと約 3 秒後")
+	await await_millis(80)
+	assert_str(label.text).contains("。\nあと約 2 秒後")
+	await await_millis(400)
+	assert_str(label.text).is_equal("アクセスが集中しています。\nもう一度お試しください")
+	assert_bool((_node(screen, RETRY) as Button).disabled).is_false()
 
 
 ## 前提: 1080x1920 の画面に 1 件を出す。期待: 件数ラベル・行のタイトル・本文・メタが幅 0 に潰れていない

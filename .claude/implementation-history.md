@@ -166,3 +166,15 @@
 - `CheckMasterDataUseCase._failed` は `reason` を必須の引数にした（渡し忘れ防止）。version 失敗 → `VERSION_UNAVAILABLE`、更新ありで `tables` 空 → `INVALID_DISTRIBUTION`、ダウンロード失敗 → `DOWNLOAD_FAILED`、保存失敗・切り替え失敗 → `LOCAL_FAILED`。ログ（`push_warning`）の文言は変えない
 - `TitlePresenter._run_master_stage` は `master_failure_texts(reason)`（原因 → `status_label` の文と Toast の短い文を返す静的な純粋関数）で出し分ける。`NONE`・未知の値は従来文
 - テスト: `check_master_data_use_case_test.gd`（原因ごと・1 つ目のダウンロード失敗・成功系は `NONE`）、`title_presenter_test.gd`（原因ごとの文・`NONE` と未知の値・更新不要では通知なし・通知後も AUTH へ進む）。`FakeToast` に本文の記録 `bodies` を追加
+
+
+## 429 のカウントダウン（title-to-home 1-3。2026-12）
+
+設計: [docs/design/title-to-home/client_design.md](../docs/design/title-to-home/client_design.md) 1-3「429 のカウントダウン」。
+
+- `ErrorMessages.rate_limited_countdown_text(remaining)` を追加し、`_rate_limited_text` を置き換え（`retry_after` が 0 以下の文は `text(error)` に残す）
+- `ErrorView`: `show_error` が 429 で `ErrorView.tick_seconds`（既定 1.0。単体テストだけ短くして必ず戻す）ごとに残りを減らして文を書き換え、0 で「もう一度お試しください」の文にしてボタンを有効にする。`show_error` の第 4 引数 `format`（任意の整形 Callable）。ボタンの meta に予約番号・エラーの参照・状態（`LockState`）を持ち、最新のエラー表示だけが更新する。止める 3 条件（破棄・ボタンが隠れた・番号の置き換え）を `await` のあと毎回確かめる。公開関数 `invalidate`（`hide_retry` も番号を新しくする）。同じ `AppError` の再表示は、動作中・終了済みなら何もしない
+- 待つ間に解放された参照を型付きの引数で扱うと実行時エラーになるので、`_count_down`・`_is_alive` の引数は `Variant`（`is_instance_valid` のあとで `as` する）
+- 呼び出し側: `MailboxText.show_error` の専用文の枝で `invalidate`。notification は `_show_error_text` が整形 Callable を受け、SESSION_EXPIRED の枝（`hide_retry` を先に）と中央の失敗の `show_error` に渡し、`_render` の事後 `replace` を削除。agreement の `_fail`・login_bonus の `_show_load_error` の SESSION_EXPIRED の枝に `hide_retry` を足した
+- login_bonus の受け取り失敗（通信断・409・503・429）は `ErrorView.show_error(_receive_message, _receive_button, error)` に寄せ、`_lock_button_for_rate_limit` を削除。`_set_receive_message` の先頭で `invalidate`
+- テスト: `error_messages_test.gd` に追加、`error_view_test.gd` を新規。mailbox・login_bonus・notification のテストに足した

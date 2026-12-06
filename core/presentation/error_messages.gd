@@ -5,6 +5,7 @@
 ## 使い方:
 ##   ErrorMessages.text(error)               表示する文言（メンテナンスはサーバーの title / message / end_at）
 ##   ErrorMessages.retry_lock_seconds(error) 再試行ボタンを無効にしておく秒数（429 の retry_after。無ければ 0）
+##   ErrorMessages.rate_limited_countdown_text(残り秒数) 429 のカウントダウン中の文（ErrorView が毎秒呼ぶ）
 ## 注意: 文言は設計の既定案（Q3）。BUSINESS の message は本番でマスクされるので補助表示にとどめる。
 class_name ErrorMessages
 extends RefCounted
@@ -25,7 +26,10 @@ static func text(error: AppError) -> String:
 		AppError.Kind.SERVER_BUSY:
 			return "しばらくしてからお試しください"
 		AppError.Kind.RATE_LIMITED:
-			return _rate_limited_text(error.retry_after)
+			# retry_after が無い（0 以下）ときは数えないので、秒数なしの文（カウントダウンの 0 の文とは別）
+			if error.retry_after > 0:
+				return rate_limited_countdown_text(error.retry_after)
+			return "アクセスが集中しています。しばらくしてからお試しください"
 		AppError.Kind.CONFLICT:
 			return "処理中です。しばらくしてからお試しください"
 		AppError.Kind.BUSINESS:
@@ -71,12 +75,12 @@ static func _maintenance_text(maintenance: Dictionary) -> String:
 	return "\n".join(lines)
 
 
-static func _rate_limited_text(retry_after: int) -> String:
-	var text := "アクセスが集中しています。しばらくしてからお試しください"
-	# 秒数は表示時点の値の固定文（カウントダウンしない。設計 1-3 の仮置き）
-	if retry_after > 0:
-		text = "アクセスが集中しています。あと約 %d 秒後にお試しください" % retry_after
-	return text
+## 429 のカウントダウンの文。remaining 秒が正なら「あと約 N 秒後に」、0 以下は待ち終わりの文。
+## 表示を毎秒更新するのは ErrorView。ここは残り秒数から文を作るだけの純粋関数。
+static func rate_limited_countdown_text(remaining: int) -> String:
+	if remaining > 0:
+		return "アクセスが集中しています。あと約 %d 秒後にお試しください" % remaining
+	return "アクセスが集中しています。もう一度お試しください"
 
 
 static func _business_text(error: AppError) -> String:

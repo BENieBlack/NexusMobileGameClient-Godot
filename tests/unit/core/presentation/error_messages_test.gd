@@ -35,14 +35,31 @@ func test_maintenance_without_end_at_omits_schedule() -> void:
 	assert_str(ErrorMessages.text(error)).is_equal("メンテ")
 
 
-## 前提: 429 で retry_after がある / ない。期待: 秒数入りの固定文 / 秒数なしの文。
+## 前提: 429 で retry_after がある / ない。期待: 秒数入りの文（カウントダウンの最初の文と同じ）/ 秒数なしの文。
 func test_rate_limited_text_with_and_without_retry_after() -> void:
 	var limited := _error(AppError.Kind.RATE_LIMITED)
 	limited.retry_after = 30
 	assert_str(ErrorMessages.text(limited)).contains("あと約 30 秒後")
+	assert_str(ErrorMessages.text(limited)).is_equal(ErrorMessages.rate_limited_countdown_text(30))
 	assert_str(ErrorMessages.text(_error(AppError.Kind.RATE_LIMITED))).is_equal(
 		"アクセスが集中しています。しばらくしてからお試しください"
 	)
+
+
+## 前提: 残り秒数が 5・1・0・負数。期待: 正は「あと約 N 秒後に」、0 以下は「もう一度お試しください」の文。
+func test_rate_limited_countdown_text() -> void:
+	assert_str(ErrorMessages.rate_limited_countdown_text(5)).contains("あと約 5 秒後に")
+	assert_str(ErrorMessages.rate_limited_countdown_text(1)).contains("あと約 1 秒後に")
+	var done := "アクセスが集中しています。もう一度お試しください"
+	assert_str(ErrorMessages.rate_limited_countdown_text(0)).is_equal(done)
+	assert_str(ErrorMessages.rate_limited_countdown_text(-3)).is_equal(done)
+
+
+## 前提: 429 で retry_after が 0。期待: 「しばらくしてから」の文（0 の「もう一度」の文は出ない）。
+func test_rate_limited_zero_retry_after_text() -> void:
+	var limited := _error(AppError.Kind.RATE_LIMITED)
+	limited.retry_after = 0
+	assert_str(ErrorMessages.text(limited)).contains("しばらくしてからお試しください")
 
 
 ## 前提: 業務エラー（299）。期待: コード入りの文言（message は補助表示）。
