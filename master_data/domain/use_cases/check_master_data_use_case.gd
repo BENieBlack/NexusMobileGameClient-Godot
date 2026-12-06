@@ -6,14 +6,16 @@
 ##   1. 実行中なら IN_PROGRESS を返して何もしない（同時に 1 本だけ。二重ダウンロードを避ける）。
 ##      ただし実行中に来た呼び出しは「新しい更新通知」かもしれないので、実行中の同期が終わったあと
 ##      1 回だけ再実行する（通知が連続しても再実行は 1 回にまとまる）
-##   2. version API を呼ぶ（保存済みの deploy_id を送る。認証不要）。失敗なら FAILED
+##   2. version API を呼ぶ（保存済みの deploy_id を送る。認証不要）。失敗なら FAILED（VERSION_UNAVAILABLE）
 ##   3. needs_update が偽なら UP_TO_DATE
-##   4. master.tables が空なら FAILED（更新の中身が無いのは異常）
+##   4. master.tables が空なら FAILED（INVALID_DISTRIBUTION。更新の中身が無いのは異常）
 ##   5. 保存済みのハッシュと比べ、違うテーブルだけ 1 つずつダウンロードして保存する
-##      （download_progress で進捗を知らせる。1 つでも失敗したら FAILED。旧 DB のまま）
+##      （download_progress で進捗を知らせる。ダウンロードの失敗は DOWNLOAD_FAILED、保存の失敗は
+##      LOCAL_FAILED。1 つでも失敗したら FAILED で、旧 DB のまま）
 ##   6. 全テーブルの取得後に commit_update で DB を切り替える。必須グループが揃わなければ FAILED
-##      （Repository が同梱 DB へ戻している）。成功したら master_data_loaded を出して UPDATED
-## 失敗の扱い: 例外にせず FAILED の結果で返す。呼び出し元（タイトルの presenter）が、止めずに続行して通知する。
+##      （LOCAL_FAILED。Repository が同梱 DB へ戻している）。成功したら master_data_loaded を出して UPDATED
+## 失敗の扱い: 例外にせず FAILED の結果で返す。原因（failure_reason）は呼んだ段階で決め、_failed に必ず渡す。
+##   呼び出し元（タイトルの presenter）が、止めずに続行して通知する。
 ## 依存: Repository の契約（remote / storage）だけ。HTTP・ファイル・SQLite を知らない（テストは偽物を渡す）。
 class_name CheckMasterDataUseCase
 extends RefCounted
@@ -65,7 +67,11 @@ func _run() -> CheckMasterDataResult:
 	# --- 2. version を確認する ---
 	var version_result := await _remote.fetch_version(_storage.deploy_id())
 	if not version_result.ok:
-		return _failed("version の取得に失敗しました", version_result.error)
+		return _failed(
+			"version の取得に失敗しました",
+			version_result.error,
+			CheckMasterDataResult.FailureReason.VERSION_UNAVAILABLE
+		)
 	var version := version_result.version
 
 	# --- 3. 更新の要否 ---
@@ -74,7 +80,11 @@ func _run() -> CheckMasterDataResult:
 
 	# --- 4. 更新の中身 ---
 	if version.tables.is_empty():
-		return _failed("master.tables が空です", AppError.new(AppError.Kind.PARSE))
+		return _failed(
+			"master.tables が空です",
+			AppError.new(AppError.Kind.PARSE),
+			CheckMasterDataResult.FailureReason.INVALID_DISTRIBUTION
+		)
 
 	# --- 5. 差分のテーブルだけ取得して保存する ---
 	var failure := await _download_changed_tables(version)
@@ -84,7 +94,11 @@ func _run() -> CheckMasterDataResult:
 	# --- 6. 全部そろってから DB を切り替える ---
 	# 途中で失敗したときに新旧が混ざらないよう、切り替えとハッシュの保存は最後に 1 回だけ行う
 	if not _storage.commit_update(version):
-		return _failed("必須テーブルが揃わず、DB を切り替えられませんでした", AppError.new(AppError.Kind.LOCAL))
+		return _failed(
+			"必須テーブルが揃わず、DB を切り替えられませんでした",
+			AppError.new(AppError.Kind.LOCAL),
+			CheckMasterDataResult.FailureReason.LOCAL_FAILED
+		)
 	master_data_loaded.emit()
 	return CheckMasterDataResult.new(CheckMasterDataResult.Status.UPDATED)
 
@@ -107,12 +121,23 @@ func _download_changed_tables(version: MasterVersion) -> CheckMasterDataResult:
 		download_progress.emit(current, changed.size(), table.name)
 		var file_result := await _remote.download_table(table, version.master_base_url)
 		if not file_result.ok:
-			return _failed("%s のダウンロードに失敗しました" % table.name, file_result.error)
+			return _failed(
+				"%s のダウンロードに失敗しました" % table.name,
+				file_result.error,
+				CheckMasterDataResult.FailureReason.DOWNLOAD_FAILED
+			)
 		if not _storage.save_table_file(table.name, table.hash, file_result.bytes):
-			return _failed("%s を保存できませんでした" % table.name, AppError.new(AppError.Kind.LOCAL))
+			return _failed(
+				"%s を保存できませんでした" % table.name,
+				AppError.new(AppError.Kind.LOCAL),
+				CheckMasterDataResult.FailureReason.LOCAL_FAILED
+			)
 	return null
 
 
-func _failed(message: String, error: AppError) -> CheckMasterDataResult:
+## FAILED の結果を作る。原因 reason は必須（既定値を付けない。渡し忘れを防ぐ）。
+func _failed(
+	message: String, error: AppError, reason: CheckMasterDataResult.FailureReason
+) -> CheckMasterDataResult:
 	push_warning("マスターデータ更新失敗: " + message)
-	return CheckMasterDataResult.new(CheckMasterDataResult.Status.FAILED, message, error)
+	return CheckMasterDataResult.new(CheckMasterDataResult.Status.FAILED, message, error, reason)

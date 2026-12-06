@@ -49,7 +49,6 @@
 
 実サーバー（`http://localhost:8090`）に対し、e2e ドライバーでタイトル → 認証 → login → 規約（未同意なしでスキップ）→ ログインボーナス → ホームの通しが最後まで動くことを確認した。
 
-
 ## home-player-info 第 1 段: 基盤（2026-11）
 
 設計: `docs/design/home-player-info/client_design.md`（2・3-3・5・6・7 節）。ホーム画面・スタミナ/ダイヤの計算は第 2 段。
@@ -59,7 +58,6 @@
 - login 応答: `trx_diamond`（単数）を取り込み、旧 `trx_diamond_list` は読まない。`TRX_LIST_KEYS` は 5 種。`is_delete` は `PlayerState.is_row_deleted()`（真偽値・0/1）
 - master_data: `mst_player_level` / `mst_config` の読み取りモデルと Repository（同梱せず、`REQUIRED_TABLES` も変えない）
 
-
 ## home-player-info 第 2 段: ホーム画面（2026-11）
 
 設計: `docs/design/home-player-info/client_design.md`（1・2・3・4・8-2 節）。
@@ -67,7 +65,6 @@
 - domain（`player/domain/`）: `StaminaRecovery`（整数計算の回復表示。起点は不変で二重加算なし）・`DiamondTotal`・`CoinAmount`（`services/` の純粋関数。architecture.md に例外を追記）、`StaminaSource` / `StaminaDisplay` / `HomeSummary` / `PlayerResourceIds`、`GetHomeSummaryUseCase`（開いたときとマスター更新時）・`GetStaminaDisplayUseCase`（tick ごと。now = 端末時計 + サーバー時刻のオフセット）
 - presentation: `home.tscn` を縦並び（プレイヤー・スタミナ・通貨・導線）に作り直し。`HomePresenter` は UseCase を呼ぶだけ。1 秒の `StaminaTimer`（残り時間が無いとき止める）、復帰通知で再計算、`HomeText`（文言・桁区切り・時間）、`SafeAreaMargins`（セーフエリアの物理ピクセル → ビューポート座標）
 - e2e: `--e2e-home-hold` / `--e2e-clock-skew` / `--e2e-omit-platform`、`E2E_RESULT` にホームの値
-
 
 ## free-diamond-item（2026-11）
 
@@ -79,7 +76,6 @@
 - 言語: `ApiConfig.language()`（`ja` 固定）、`ApiClient._build_headers()` で全 `request()` に `Accept-Language: ja`（`download()`・Toast には付けない）
 - e2e ドライバーは変更なし
 
-
 ## login-bonus-calendar V3a: マスターの読み取り・データ層・ドメイン層（2026-11）
 
 設計: `docs/design/login-bonus-calendar/client_design.md`（2・3・4 節、9 節 V3）。画面は変えない（V3b・V3c）。
@@ -87,8 +83,6 @@
 - master_data: `MstLoginBonus`・`MstVipLoginBonus` と報酬行、`Local*` Repository（テーブルごとに別の SQLite。`find_by_id` は FOUND / NOT_FOUND / UNREADABLE）、`MasterDatabase.try_select_rows`（失敗と 0 件を区別）、`MstItem.is_wallet`（`SELECT *`。列が無い古い配信ファイルでも引ける）
 - login: 段の進捗 `LoginBonusCalendar(s)`、`LoginBonusStageMasterReader`、`PrepareLoginBonusMasterUseCase`（古いマスターは再取得 1 回。引けない段はその段だけ出さず、出せる段が無いときだけ文字の画面）、`GetLoginBonusScreenUseCase`（表示モデル `LoginBonusScreen`）、`FetchLoginBonusCalendarsUseCase`、`ReceiveVipLoginBonusUseCase`、`LoginBonusCalendarApiRepository`（list は冪等キー無し、receive は有り）
 - player: `ApplyUpdatedResourcesUseCase`
-
-
 
 ## login-bonus-calendar V2: アイテムアイコン（2026-11）
 
@@ -99,11 +93,9 @@
 - player: ホームのスタミナ・コイン・ダイヤの値の横にアイコン（`HomePresenter`）。値ラベルが幅 1 に潰れる不具合も修正
 - debug: `icon_gallery`（全アイコンの一覧。マスターに在って絵が無い ID を赤く出す）
 
-
 ## e2e ドライバー: 進まない画面の検出（2026-11）
 
 - `debug/e2e_stall_detector.gd`（`StallDetector`）: 同じ画面に居続け、クリック回数も条件を満たしたら `E2E_RESULT: FAIL stalled scene=… last_api_error=…`（コード 1）で早く終わる。`--e2e-stall-sec`（既定 30。0 以下で無効）・`--e2e-stall-clicks`（既定 5）。直近の API 失敗は `ApiClient`（`last_error`）が保持する
-
 
 ## login-bonus-calendar V3b・V3c: カレンダー画面・ホームの入口・VIP の再受け取り（2026-11）
 
@@ -115,7 +107,6 @@
 - `SafeAreaMargins` を `contexts/player/presentation/home/` から `core/presentation/` へ移動（ホームとログインボーナス画面が共有）
 - e2e ドライバー: `--e2e-open-login-bonus`（ホームのボタンから開く）・`--e2e-receive=home|login`・`--e2e-stale-receive`（押す直前に先に受け取って業務エラーを再現）・`--e2e-fail-bonus=<種別>`（`/login_bonus/*` の偽の失敗）。`E2E_RESULT: OK` にログインボーナス画面の最後の状態を足す
 - debug: `login_bonus_preview`（偽のマスター・API で画面を描いて撮る）
-
 
 ## 背景の月の満ち欠け 第 2 段: 描画・3 画面への組み込み・e2e 引数・動画の再生成（2026-11）
 
@@ -129,7 +120,6 @@
 - 月の傾き（要件 F16。人の決定 2026-11-22。旧「対象外」を変更）: `core/domain/moon/moon_tilt.gd`（`MoonTilt`。赤緯 0・緯度 ±35 度・現地平均太陽時の近似で、明るい縁の向きの傾きを求める純関数）、`BackgroundMoonView.tilt_radians`、`MoonOverride.local_hour`、シェーダーの `tilt`（明暗の境目だけを回し、模様は回さない）。`--e2e-moon-hour=<時>` と `E2E: moon … tilt=<度>`。式・仮定・限界は client_design 3-3
 - 月の見た目: 明暗の境界は「強い版」のやわらかい陰影（`terminator_soft` 0.30。細い三日月・満月・新月の近くは自動で狭まる）、模様・周縁減光・地球照は控えめ版
 
-
 ## mailbox S5-2: メール画面・ホームの入口・e2e ドライバー（2026-12）
 
 設計: `docs/design/mailbox/client_design.md`（1・2・3・5・7 節）。S5-1（domain・data。#24）に画面をつないだ。
@@ -140,7 +130,6 @@
 - `AppContext.mail_content_view_builder()` を追加（一覧・詳細の添付の名前の引き）
 - e2e: `--e2e-open-mailbox[=button|direct]`・`--e2e-mailbox-filter|open|receive|lock|receive-all|wait|stale|back`・`--e2e-mailbox-fail=<種別>@<対象>`・`--e2e-fail-skip`。解釈は `debug/e2e_mailbox_plan.gd`、操作の流れは `debug/e2e_mailbox_driver.gd`。`e2e_driver.gd` は呼び出し口の追加で 1000 行を超えたため、先頭の gdlint の指定で上限を外した（分割は別途）
 
-
 ## information S5-1: core への移動・domain・data・login の取り込み（2026-12）
 
 設計: `docs/design/information/client_design.md`（2〜6 節・8 節の S5-1）。画面・ホームの接続・e2e ドライバー・動画は S5-2。
@@ -149,7 +138,6 @@
 - `contexts/information/{domain,data}/`: `InformationItem`（`from_dict`・`parse_list`。読めない行は捨て、重複 ID は最初の 1 件。未知の category はそのまま）、`InformationEntry`、Repository の契約 4 つ（一覧 API・本文・メモリの一覧・端末の既読）、UseCase 6 つ（`ApplyLoginInformationUseCase`・`FetchInformationListUseCase`・`GetInformationListUseCase`・`HasUnreadInformationUseCase`・`FetchInformationBodyUseCase`・`MarkInformationReadUseCase`）。一覧の取り直しは冪等キーなし
 - 端末の既読 `LocalInformationReadRepository`: `information_read.json`（`{"version":1,"read_ids":[...]}`）。起動時に読み、変更時だけ `.tmp` 経由で確定。壊れたファイルは空として扱い警告（ファイルは消さない）。整理は一覧が 1 件以上のときだけ。セッション切れでも消さない
 - login の応答に `information_list` を足した（`LoginResponse`・`LoginDataResult`・`LoginUseCase`・`AppContext`）。辞書のまま `ApplyLoginInformationUseCase` に渡す（`ApplyLoginDataUseCase` の前例）。login が失敗したときは触らない。`AppContext._on_session_expired` はメモリの一覧だけ空にする
-
 
 ## information S5-2: お知らせ画面・ホームの接続・e2e ドライバー（2026-12）
 
@@ -170,3 +158,11 @@
 - 取得失敗後の再試行は、開始で失敗の表示を捨てて「読み込み中…」に戻す（`_list_loaded` で「通知はありません」と区別）
 - e2e: `--e2e-open-notification`・`--e2e-notification-wait|read|read-all|retry|back|reenter|fake-received|fail`。解釈は `debug/e2e_notification_plan.gd`、操作は `debug/e2e_notification_driver.gd`。`list_home` と `list` は `AppContext.debug_notification_unread_repository().is_fetching()` で見分ける。`E2E_RESULT` の `notif_badge` はホームで終わるときだけ付く（通知画面で終わるときは付けない）。`e2e_driver.gd` は 1000 行の上限のため、3 つのドライバーの共有部分をループにまとめた
 
+## マスターデータの更新失敗を原因ごとに表示（2026-12）
+
+設計: `docs/design/title-to-home/client_design.md`（5 節「戻り値」「更新失敗時（D8）」「失敗の種類」・7-2 のケース 6・14・16・17）。これまでは原因が違っても同じ「更新できませんでした」だった。
+
+- `CheckMasterDataResult` に `FailureReason`（`NONE` / `VERSION_UNAVAILABLE` / `INVALID_DISTRIBUTION` / `DOWNLOAD_FAILED` / `LOCAL_FAILED`）と `failure_reason`、`_init` の第 4 引数 `p_reason`（既定 `NONE`）を追加。原因は `AppError.Kind` から導かず、呼んだ段階で決める
+- `CheckMasterDataUseCase._failed` は `reason` を必須の引数にした（渡し忘れ防止）。version 失敗 → `VERSION_UNAVAILABLE`、更新ありで `tables` 空 → `INVALID_DISTRIBUTION`、ダウンロード失敗 → `DOWNLOAD_FAILED`、保存失敗・切り替え失敗 → `LOCAL_FAILED`。ログ（`push_warning`）の文言は変えない
+- `TitlePresenter._run_master_stage` は `master_failure_texts(reason)`（原因 → `status_label` の文と Toast の短い文を返す静的な純粋関数）で出し分ける。`NONE`・未知の値は従来文
+- テスト: `check_master_data_use_case_test.gd`（原因ごと・1 つ目のダウンロード失敗・成功系は `NONE`）、`title_presenter_test.gd`（原因ごとの文・`NONE` と未知の値・更新不要では通知なし・通知後も AUTH へ進む）。`FakeToast` に本文の記録 `bodies` を追加
