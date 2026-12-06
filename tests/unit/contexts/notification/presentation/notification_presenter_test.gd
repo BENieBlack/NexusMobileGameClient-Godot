@@ -166,7 +166,7 @@ func test_fetch_failure_shows_center_error_and_retry_recovers() -> void:
 	add_child(auto_free(screen))
 	await get_tree().process_frame
 	assert_int(screen.current_view()).is_equal(NotificationPresenter.View.ERROR)
-	assert_str(_text(screen, STATUS)).is_equal("通信できませんでした。電波の良い場所でお試しください")
+	assert_str(_text(screen, STATUS)).is_equal("通信できませんでした。\n電波の良い場所でお試しください")
 	assert_bool(_visible(screen, RETRY)).is_true()
 	assert_bool(_visible(screen, EMPTY_BOX)).is_false()
 	assert_bool(_read_all_disabled(screen)).is_true()

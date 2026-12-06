@@ -275,6 +275,8 @@ func _render() -> void:
 			ErrorView.hide_retry(_retry_button)
 		View.ERROR:
 			_show_error_text(_status_label, _retry_button, _list_error)
+			# 「…ください」の 1 文字だけが 2 行目に落ちないよう、「。」のあとで改行して 2 行にする（人の指示。共通の文言は変えない）
+			_status_label.text = _status_label.text.replace("。", "。\n")
 	var banner_on := _banner_error != null and (_view == View.LIST or _view == View.EMPTY)
 	_banner.visible = banner_on
 	if banner_on:
