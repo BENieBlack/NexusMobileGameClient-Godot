@@ -200,6 +200,7 @@ theme_override_constants/separation = 12
 [node name="LevelLabel" type="Label" parent="Margin/Root/TopBar/Row"]
 unique_name_in_owner = true
 layout_mode = 2
+custom_minimum_size = Vector2(108, 0)
 size_flags_vertical = 4
 theme_override_font_sizes/font_size = 32
 text = "Lv.-"
@@ -223,6 +224,7 @@ size_flags_vertical = 4
 [node name="StaminaValueLabel" type="Label" parent="Margin/Root/TopBar/Row/StaminaBox/ValueRow"]
 unique_name_in_owner = true
 layout_mode = 2
+custom_minimum_size = Vector2(140, 0)
 size_flags_vertical = 4
 theme_override_font_sizes/font_size = 32
 text = "-"
@@ -250,6 +252,7 @@ size_flags_vertical = 4
 [node name="CoinValueLabel" type="Label" parent="Margin/Root/TopBar/Row/CoinBox"]
 unique_name_in_owner = true
 layout_mode = 2
+custom_minimum_size = Vector2(228, 0)
 size_flags_vertical = 4
 theme_override_font_sizes/font_size = 32
 text = "-"
@@ -267,6 +270,7 @@ size_flags_vertical = 4
 [node name="DiamondValueLabel" type="Label" parent="Margin/Root/TopBar/Row/DiamondBox"]
 unique_name_in_owner = true
 layout_mode = 2
+custom_minimum_size = Vector2(160, 0)
 size_flags_vertical = 4
 theme_override_font_sizes/font_size = 32
 text = "-"
