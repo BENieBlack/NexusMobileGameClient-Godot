@@ -114,15 +114,14 @@ func test_receive_slot_shows_button_when_offered() -> void:
 	assert_str(button.text).is_equal("受け取る")
 
 
-## 前提: 画面を開く。期待: マスターを引く窓口（Prepare）へメモリの進捗がそのまま渡る（通信は偽なのでしない）。
-func test_prepare_receives_repository_calendars() -> void:
+## 前提: 画面を開く。期待: マスターを引く窓口（Prepare）の handle() を 1 回だけ呼ぶ（進捗は窓口が読む。presenter は渡さない）。
+func test_opening_calls_prepare_once() -> void:
 	FX.put_granted_now(_repository, 2)
 	var made := FX.make(self, _router, FX.masters(), _repository)
 	auto_free(made[0])
 	await get_tree().process_frame
 	var prepare: LoginBonusScreenFixtures.FakePrepare = made[2]
 	assert_int(prepare.received.size()).is_equal(1)
-	assert_object(prepare.received[0]).is_same(_repository.calendars())
 
 
 ## 前提: マスターを引く窓口が待っている（再取得中）。

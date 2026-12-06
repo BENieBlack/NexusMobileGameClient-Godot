@@ -189,3 +189,13 @@
 - 残したもの: 画面の振り分け（`_process`）・タイトルと規約の同意の操作・再試行とクリックの共通の道具（`_click_at`・`_click_if_ready`・`_click_retry_if_ready`）・静止画（`_maybe_shot`）・偽の失敗の振り分け（`_override_request`）・トークンの差し替え・クリック入力の組み立て（`to_window_position`・`make_motion`・`make_button`）・`next_error_time`
 - テスト: `e2e_driver_test.gd` の引数・結果の行・`--e2e-receive` のテストは移した先のファイルを呼ぶように直した（観点は同じ）。`frame_probe_test.gd` の記録秒数のテストは `E2eProbeRun` を呼ぶ
 - 確認: 分割の前後で、実サーバーに向けて同じ引数の出力（`E2E:` 行・`E2E_RESULT:` 行。時刻・ID・月の値は正規化）を比べて一致を確かめた
+
+
+## presenter の是正: ログインボーナス画面が Repository を持たない（client-architecture S2。2026-12）
+
+設計: [docs/design/client-architecture/client_design.md](../docs/design/client-architecture/client_design.md) 2-1。規則 P3 の違反 6 件を 0 にした。見た目・挙動は変えていない。
+
+- `PrepareLoginBonusMasterUseCase.handle()` を引数なしにし、コンストラクタで受ける `LoginBonusRepository` から `calendars()` を呼び出しの時点で読む（業務エラー後の取り直しなど、引き直しのたびに最新の進捗の段の ID を使う。UseCase・presenter の両方のテストで確認）
+- `LoginBonusPresenter` は `_repository`・`setup` の第 1 引数・`AppContext.login_bonus_repository()` の呼び出しを削除。`AppContext.login_bonus_repository()` も削除（他に使う箇所なし）
+- 許可リスト: P3 の行を削除（6 → 0）。F1 は `login_bonus_presenter.gd` 497 → 493、`app_context.gd` 569 → 566 に実測へ合わせた
+- テスト: `prepare_login_bonus_master_use_case_test.gd` は引数なしの呼び出しに（進捗は `LocalLoginBonusRepository` に入れる）。`login_bonus_screen_fixtures.gd` の `FakePrepare` は偽の Repository を持ち、`handle()` の時点で進捗を読んで記録する。`debug/login_bonus_preview.gd` の `FakePrepare` と `setup` の呼び出しも合わせた

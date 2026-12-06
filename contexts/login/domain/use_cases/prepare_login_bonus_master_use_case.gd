@@ -2,8 +2,8 @@
 ##
 ## 目的: 応答の段の ID が新しい（サーバーがマスターを更新した直後）・ダウンロードが失敗していた・同梱 DB
 ##       しか無い、といったときに、端末のマスターで ID を引けない。そのとき 1 回だけマスターを取り直す。
-## 流れ（handle。呼び出し側は await する）:
-##   1. メモリの進捗の段の ID をマスターで引く（LoginBonusStageMasterReader）
+## 流れ（handle。引数なし。呼び出し側は await する）:
+##   1. メモリの進捗（LoginBonusRepository.calendars()。呼ぶたびに読む）の段の ID をマスターで引く（LoginBonusStageMasterReader）
 ##   2. 全部引けたら終わり（再取得しない）
 ##   3. 引けない段があれば、CheckMasterDataUseCase.handle() を **1 回だけ**実行する
 ##      （「行が無い」も「読めない」＝古い配信ファイルで列が無いも、同じ再取得の対象）
@@ -17,14 +17,22 @@ extends RefCounted
 
 var _reader: LoginBonusStageMasterReader
 var _check_master_data: CheckMasterDataUseCase
+var _login_bonus_repository: LoginBonusRepository
 
 
-func _init(reader: LoginBonusStageMasterReader, check_master_data: CheckMasterDataUseCase) -> void:
+func _init(
+	reader: LoginBonusStageMasterReader,
+	check_master_data: CheckMasterDataUseCase,
+	login_bonus_repository: LoginBonusRepository
+) -> void:
 	_reader = reader
 	_check_master_data = check_master_data
+	_login_bonus_repository = login_bonus_repository
 
 
-func handle(calendars: LoginBonusCalendars) -> PrepareLoginBonusMasterResult:
+func handle() -> PrepareLoginBonusMasterResult:
+	# 進捗は呼び出しの時点でメモリから読む（受け取り後の引き直しでも最新の段の ID を使う）
+	var calendars := _login_bonus_repository.calendars()
 	# --- 1・2. 引く。全部引けたら終わり ---
 	var masters := _reader.read(calendars)
 	if masters.covers(calendars):

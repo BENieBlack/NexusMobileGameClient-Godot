@@ -110,7 +110,7 @@ class FakePrepare:
 	func _init(masters: LoginBonusStageMasters) -> void:
 		fixed = masters
 
-	func handle(_calendars: LoginBonusCalendars) -> PrepareLoginBonusMasterResult:
+	func handle() -> PrepareLoginBonusMasterResult:
 		return PrepareLoginBonusMasterResult.new(fixed, true)
 
 
@@ -166,7 +166,7 @@ func _ready() -> void:
 		presenter = _make_v3c_presenter(repository, masters, get_screen)
 	else:
 		presenter = load(PRESENTER_SCENE).instantiate()
-		presenter.setup(repository, FakePrepare.new(masters), get_screen, PreviewRouter.new())
+		presenter.setup(FakePrepare.new(masters), get_screen, PreviewRouter.new())
 	_presenter = presenter
 	add_child(presenter)
 	if not args.has("no-safe"):
@@ -211,7 +211,6 @@ func _make_v3c_presenter(
 		load(PRESENTER_SCENE if _mode == "login_received" else FROM_HOME_SCENE).instantiate()
 	)
 	presenter.setup(
-		repository,
 		FakePrepare.new(masters),
 		get_screen,
 		PreviewRouter.new(),

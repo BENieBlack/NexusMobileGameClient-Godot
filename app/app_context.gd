@@ -184,12 +184,6 @@ func get_login_bonus_displays_use_case() -> GetLoginBonusDisplaysUseCase:
 	return _get_login_bonus_displays_use_case
 
 
-## ログインボーナスの進捗（login 応答・list 応答）のメモリ保持。ログインボーナス画面が、段のマスターを
-## 引くための進捗を読むのに使う（calendars()）。
-func login_bonus_repository() -> LoginBonusRepository:
-	return _login_bonus_repository
-
-
 func login_use_case() -> LoginUseCase:
 	return _login_use_case
 
@@ -480,7 +474,8 @@ func _build() -> void:
 		LoginBonusStageMasterReader.new(
 			_mst_login_bonus_repository, _mst_vip_login_bonus_repository
 		),
-		_check_master_data_use_case
+		_check_master_data_use_case,
+		_login_bonus_repository
 	)
 	_fetch_login_bonus_calendars_use_case = FetchLoginBonusCalendarsUseCase.new(
 		calendar_repository, _login_bonus_repository
