@@ -82,7 +82,7 @@ func test_normal_finds_body_and_contents() -> void:
 		[NORMAL_INS + "(1, 'lb1', 1, 'item', 'free_diamond', '{\"grade\":2}', 100, 3, 1, 5)"]
 	)
 	var lookup := LocalMstLoginBonusRepository.new(_database).find_by_id("lb1")
-	assert_int(lookup.status).is_equal(MstLookupStatus.Status.FOUND)
+	assert_int(lookup.status).is_equal(LookupStatus.Status.FOUND)
 	assert_int(lookup.bonus.loop_days).is_equal(7)
 	assert_int(lookup.bonus.deploy_key).is_equal(1)
 	var content := lookup.bonus.contents[0]
@@ -135,7 +135,7 @@ func test_normal_broken_option_and_null_columns_use_defaults() -> void:
 func test_normal_unknown_id_is_not_found() -> void:
 	_open_normal([])
 	var repository := LocalMstLoginBonusRepository.new(_database)
-	assert_int(repository.find_by_id("nope").status).is_equal(MstLookupStatus.Status.NOT_FOUND)
+	assert_int(repository.find_by_id("nope").status).is_equal(LookupStatus.Status.NOT_FOUND)
 	assert_object(repository.get_by_id("nope")).is_null()
 
 
@@ -143,10 +143,10 @@ func test_normal_unknown_id_is_not_found() -> void:
 func test_normal_without_table_or_database_is_unreadable() -> void:
 	_open({})
 	var repository := LocalMstLoginBonusRepository.new(_database)
-	assert_int(repository.find_by_id("lb1").status).is_equal(MstLookupStatus.Status.UNREADABLE)
+	assert_int(repository.find_by_id("lb1").status).is_equal(LookupStatus.Status.UNREADABLE)
 	assert_object(repository.get_by_id("lb1")).is_null()
 	var unopened := LocalMstLoginBonusRepository.new(MasterDatabase.new())
-	assert_int(unopened.find_by_id("lb1").status).is_equal(MstLookupStatus.Status.UNREADABLE)
+	assert_int(unopened.find_by_id("lb1").status).is_equal(LookupStatus.Status.UNREADABLE)
 
 
 ## 前提: sort_desc の列が無い古い配信ファイルの報酬行。期待: UNREADABLE（空配列の「行なし」と区別される）。
@@ -158,7 +158,7 @@ func test_normal_content_without_sort_desc_column_is_unreadable() -> void:
 	)
 	_open_normal([NORMAL_INS + "(1, 'lb1', 1, 'item', 'a', NULL, 1, 1, 0)"], 7, old_ddl)
 	var lookup := LocalMstLoginBonusRepository.new(_database).find_by_id("lb1")
-	assert_int(lookup.status).is_equal(MstLookupStatus.Status.UNREADABLE)
+	assert_int(lookup.status).is_equal(LookupStatus.Status.UNREADABLE)
 	assert_object(lookup.bonus).is_null()
 
 
@@ -176,7 +176,7 @@ func test_vip_reads_without_deploy_key_column() -> void:
 		]
 	)
 	var lookup := LocalMstVipLoginBonusRepository.new(_database).find_by_id("vip5")
-	assert_int(lookup.status).is_equal(MstLookupStatus.Status.FOUND)
+	assert_int(lookup.status).is_equal(LookupStatus.Status.FOUND)
 	assert_int(lookup.bonus.vip_level).is_equal(5)
 	assert_int(lookup.bonus.loop_days).is_equal(7)
 	assert_int(lookup.bonus.contents[0].total_quantity()).is_equal(200)
@@ -205,10 +205,10 @@ func test_vip_order_by_day_sort_desc_then_id() -> void:
 func test_vip_not_found_and_unreadable() -> void:
 	_open_vip([])
 	var repository := LocalMstVipLoginBonusRepository.new(_database)
-	assert_int(repository.find_by_id("nope").status).is_equal(MstLookupStatus.Status.NOT_FOUND)
+	assert_int(repository.find_by_id("nope").status).is_equal(LookupStatus.Status.NOT_FOUND)
 	assert_object(repository.get_by_id("nope")).is_null()
 	var unopened := LocalMstVipLoginBonusRepository.new(MasterDatabase.new())
-	assert_int(unopened.find_by_id("vip5").status).is_equal(MstLookupStatus.Status.UNREADABLE)
+	assert_int(unopened.find_by_id("vip5").status).is_equal(LookupStatus.Status.UNREADABLE)
 
 
 func test_vip_content_without_sort_desc_column_is_unreadable() -> void:
@@ -228,7 +228,7 @@ func test_vip_content_without_sort_desc_column_is_unreadable() -> void:
 	)
 	_open({"mst_vip_login_bonus": body, "mst_vip_login_bonus_content": content})
 	var lookup := LocalMstVipLoginBonusRepository.new(_database).find_by_id("vip5")
-	assert_int(lookup.status).is_equal(MstLookupStatus.Status.UNREADABLE)
+	assert_int(lookup.status).is_equal(LookupStatus.Status.UNREADABLE)
 
 
 func _remove_dir(path: String) -> void:

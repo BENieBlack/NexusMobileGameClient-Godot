@@ -27,19 +27,19 @@ func _init(database: MasterDatabase) -> void:
 	_database = database
 
 
-func find_by_id(id: String) -> MstLoginBonusLookup:
+func find_by_id(id: String) -> LoginBonusLookup:
 	# --- 1. 本体 ---
 	var sql := "SELECT %s FROM %s WHERE id = ? LIMIT 1" % [COLUMNS, TABLE]
 	var body := _database.try_select_rows(TABLE, sql, [id])
 	if not body.ok:
-		return MstLoginBonusLookup.new(MstLookupStatus.Status.UNREADABLE)
+		return LoginBonusLookup.new(LookupStatus.Status.UNREADABLE)
 	if body.rows.is_empty():
-		return MstLoginBonusLookup.new(MstLookupStatus.Status.NOT_FOUND)
+		return LoginBonusLookup.new(LookupStatus.Status.NOT_FOUND)
 	var row: Dictionary = body.rows[0]
 	var bonus := MstLoginBonus.new()
-	bonus.deploy_key = MstRowReader.get_int(row, "deploy_key")
-	bonus.id = MstRowReader.get_string(row, "id")
-	bonus.loop_days = MstRowReader.get_int(row, "loop_days")
+	bonus.deploy_key = MasterRowReader.get_int(row, "deploy_key")
+	bonus.id = MasterRowReader.get_string(row, "id")
+	bonus.loop_days = MasterRowReader.get_int(row, "loop_days")
 
 	# --- 2. 報酬行（別の SQLite ファイル）---
 	var content_sql := (
@@ -51,23 +51,23 @@ func find_by_id(id: String) -> MstLoginBonusLookup:
 	)
 	var contents := _database.try_select_rows(CONTENT_TABLE, content_sql, [id])
 	if not contents.ok:
-		return MstLoginBonusLookup.new(MstLookupStatus.Status.UNREADABLE)
+		return LoginBonusLookup.new(LookupStatus.Status.UNREADABLE)
 	for raw in contents.rows:
 		bonus.contents.append(_row_to_content(raw))
-	return MstLoginBonusLookup.new(MstLookupStatus.Status.FOUND, bonus)
+	return LoginBonusLookup.new(LookupStatus.Status.FOUND, bonus)
 
 
 ## 報酬行 1 件を読み取りモデルに直す。NULL は既定値、content_option は JSON 文字列を辞書にする。
 func _row_to_content(row: Dictionary) -> MstLoginBonusContent:
 	var content := MstLoginBonusContent.new()
-	content.deploy_key = MstRowReader.get_int(row, "deploy_key")
-	content.mst_login_bonus_id = MstRowReader.get_string(row, "mst_login_bonus_id")
-	content.day = MstRowReader.get_int(row, "day")
-	content.content_type = MstRowReader.get_string(row, "content_type")
-	content.content_mst_id = MstRowReader.get_string(row, "content_mst_id")
-	content.content_option = MstRowReader.get_json_dict(row, "content_option")
-	content.content_quantity = MstRowReader.get_int(row, "content_quantity")
-	content.amount = MstRowReader.get_int(row, "amount")
-	content.is_paid = MstRowReader.get_bool(row, "is_paid")
-	content.sort_desc = MstRowReader.get_int(row, "sort_desc")
+	content.deploy_key = MasterRowReader.get_int(row, "deploy_key")
+	content.mst_login_bonus_id = MasterRowReader.get_string(row, "mst_login_bonus_id")
+	content.day = MasterRowReader.get_int(row, "day")
+	content.content_type = MasterRowReader.get_string(row, "content_type")
+	content.content_mst_id = MasterRowReader.get_string(row, "content_mst_id")
+	content.content_option = MasterRowReader.get_json_dict(row, "content_option")
+	content.content_quantity = MasterRowReader.get_int(row, "content_quantity")
+	content.amount = MasterRowReader.get_int(row, "amount")
+	content.is_paid = MasterRowReader.get_bool(row, "is_paid")
+	content.sort_desc = MasterRowReader.get_int(row, "sort_desc")
 	return content

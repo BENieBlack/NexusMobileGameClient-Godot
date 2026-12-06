@@ -68,7 +68,7 @@ func _start_title(
 		AuthenticateUseCase.new(_auth_repository, tokens),
 		LoginUseCase.new(
 			_login,
-			LocalLoginBonusRepository.new(),
+			LocalLoginBonusStateRepository.new(),
 			apply,
 			ApplyLoginInformationUseCase.new(
 				LocalInformationRepository.new(), FakeInformationRepositories.FakeRead.new()

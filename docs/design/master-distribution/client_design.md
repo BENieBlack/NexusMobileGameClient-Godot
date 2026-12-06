@@ -1,5 +1,7 @@
 # マスター配信ホストをサーバーが返す（基準 URL）クライアント設計
 
+> 注（client-architecture S6）: `MasterDataRemoteRepository` は `MasterDataRepository`、`LocalMasterDataRepository` は `LocalMasterStorageRepository` に改名した（ファイル名も）。型・名前は [client-architecture](../client-architecture/client_design.md) 4 節で変わった。以下の記述は設計当時の名前のまま残す（履歴）。
+
 - 決定: `Nexus/docs/adr/0008-master-base-url-from-server.md`（本文と追記。ADR 0001 を一部置き換える）
 - 全体設計: `Nexus/docs/design/master-distribution/{overview,api}.md`
 - サーバー設計（正）: `NexusMobileGameServer-Laravel/docs/design/master-distribution/api.md`（version 応答の `master` / `asset`。実装は #81・#82 でマージ済み）

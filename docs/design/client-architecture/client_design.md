@@ -269,7 +269,9 @@ F1 の方針は「**presenter・`app_context.gd` の行数を増やさない。�
 | `InformationBodyRepository` ↔ `InformationBodyHttpRepository`、`AgreementDocumentRepository` ↔ `AgreementDocumentHttpRepository` | 変えない。**6 節の命名表に「`*_http_repository.gd`（HTTP で本文を取る実装。API の呼び出しではない）」を足す**（N1 の判定にも足す） |
 | `LoginBonusRepository`（メモリ上の受取結果と段の進捗）↔ `LocalLoginBonusRepository` | 契約を `LoginBonusStateRepository`、実装を `LocalLoginBonusStateRepository` に。`MstLoginBonusRepository`（マスター）・`LoginBonusCalendarRepository`（API）と区別する。`LoginBonusCalendarRepository` ↔ `LoginBonusCalendarApiRepository` は変えない |
 
-実装・契約のファイル名と `class_name` を一緒に直す（1 ファイル 1 クラス・`class_name` はファイル名のパスカルケース。architecture.md 6 節）。`.uid` ファイルは Godot が管理する（リネームは `git mv` で足りるかを実装の段で確かめる。**未確認**）。
+実装・契約のファイル名と `class_name` を一緒に直す（1 ファイル 1 クラス・`class_name` はファイル名のパスカルケース。architecture.md 6 節）。`.uid` ファイルは Godot が管理する（リネームは `git mv` で足りるかを実装の段で確かめる。確認済み（下の注）。）
+
+> 注（S6 の実装で確かめた）: `.gd` と `.gd.uid` を `git mv` で一緒に動かせば、`uid://` の値は変わらず（11 組とも内容が同じ。git の判定は R100）、`godot --headless --path . --import` のあとも差分は出ない。今回の対象の `.gd` を参照する `.tscn`・`.tres` の `uid://` は無い（参照はすべて `class_name`）。`.gd` だけを動かすと、Godot は新しい `uid` を発行した `.gd.uid` を作り、古い `.gd.uid` が残る（試して確認）ので、必ず組で動かす。規則 R1・N2 は `tools/check_dependencies.py` に違反ゼロで追加した（許可リストなし）。この段の改名後の 0 節 l の名前は、現在の名前ではない（0 節は着手前の確認結果）。
 
 ## 5. 段階的な移行計画
 

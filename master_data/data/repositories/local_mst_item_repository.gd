@@ -52,5 +52,5 @@ func _row_to_model(row: Dictionary) -> MstItem:
 	var raw_type: Variant = row.get("type", null)
 	model.type = "" if raw_type == null else str(raw_type)
 	# is_wallet は SQLite では 0/1 の整数。列が無い・NULL は偽
-	model.is_wallet = MstRowReader.get_bool(row, "is_wallet")
+	model.is_wallet = MasterRowReader.get_bool(row, "is_wallet")
 	return model

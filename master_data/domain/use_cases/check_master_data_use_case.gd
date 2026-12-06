@@ -26,14 +26,14 @@ signal download_progress(current: int, total: int, table_name: String)
 ## DB を切り替えて、新しいマスターを読めるようになったとき
 signal master_data_loaded
 
-var _remote: MasterDataRemoteRepository
+var _remote: MasterDataRepository
 var _storage: MasterStorageRepository
 var _is_running: bool = false
 ## 実行中に呼び出しがあった（終了後に 1 回だけ再実行する）
 var _rerun_requested: bool = false
 
 
-func _init(remote: MasterDataRemoteRepository, storage: MasterStorageRepository) -> void:
+func _init(remote: MasterDataRepository, storage: MasterStorageRepository) -> void:
 	_remote = remote
 	_storage = storage
 

@@ -154,7 +154,7 @@ func _ready() -> void:
 	if _mode == "home":
 		_show_home()
 		return
-	var repository := LocalLoginBonusRepository.new()
+	var repository := LocalLoginBonusStateRepository.new()
 	var masters := _build(_mode, repository)
 	var displays := GetLoginBonusDisplaysUseCase.new(
 		GetLoginBonusesUseCase.new(repository), FakeItems.new()
@@ -175,7 +175,7 @@ func _ready() -> void:
 
 ## V3c のモード用の画面を作る。偽の API（PreviewCalendar）・本物の UseCase・本物の Toast（「状態を更新しました」の撮影用）。
 func _make_v3c_presenter(
-	repository: LocalLoginBonusRepository,
+	repository: LocalLoginBonusStateRepository,
 	masters: LoginBonusStageMasters,
 	get_screen: GetLoginBonusScreenUseCase
 ) -> LoginBonusPresenter:
@@ -274,7 +274,7 @@ func _process(delta: float) -> void:
 
 
 ## 名前に応じて、メモリの進捗と login_bonus_list を repository に入れ、段のマスターの束を返す。
-func _build(name: String, repository: LocalLoginBonusRepository) -> LoginBonusStageMasters:
+func _build(name: String, repository: LocalLoginBonusStateRepository) -> LoginBonusStageMasters:
 	var masters := LoginBonusStageMasters.new()
 	masters.normal = _stage(7, 2)
 	masters.vip = _stage(7, 1)

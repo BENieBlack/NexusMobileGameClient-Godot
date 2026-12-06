@@ -31,12 +31,12 @@
 class_name GetLoginBonusScreenUseCase
 extends RefCounted
 
-var _login_bonus_repository: LoginBonusRepository
+var _login_bonus_repository: LoginBonusStateRepository
 var _get_displays: GetLoginBonusDisplaysUseCase
 
 
 func _init(
-	login_bonus_repository: LoginBonusRepository, get_displays: GetLoginBonusDisplaysUseCase
+	login_bonus_repository: LoginBonusStateRepository, get_displays: GetLoginBonusDisplaysUseCase
 ) -> void:
 	_login_bonus_repository = login_bonus_repository
 	_get_displays = get_displays

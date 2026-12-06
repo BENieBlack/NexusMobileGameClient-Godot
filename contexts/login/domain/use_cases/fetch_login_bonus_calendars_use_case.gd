@@ -11,11 +11,12 @@ class_name FetchLoginBonusCalendarsUseCase
 extends RefCounted
 
 var _calendar_repository: LoginBonusCalendarRepository
-var _login_bonus_repository: LoginBonusRepository
+var _login_bonus_repository: LoginBonusStateRepository
 
 
 func _init(
-	calendar_repository: LoginBonusCalendarRepository, login_bonus_repository: LoginBonusRepository
+	calendar_repository: LoginBonusCalendarRepository,
+	login_bonus_repository: LoginBonusStateRepository
 ) -> void:
 	_calendar_repository = calendar_repository
 	_login_bonus_repository = login_bonus_repository

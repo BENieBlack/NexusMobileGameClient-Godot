@@ -13,11 +13,11 @@ const VIEWPORT_SIZE := Vector2i(1080, 1920)
 ## iPhone X の安全領域（設計 1-4 の見積り。ビューポート単位）
 const IPHONE_X_SAFE := {"left": 0.0, "top": 127.0, "right": 0.0, "bottom": 98.0}
 
-var _repository: LocalLoginBonusRepository
+var _repository: LocalLoginBonusStateRepository
 
 
 func before_test() -> void:
-	_repository = LocalLoginBonusRepository.new()
+	_repository = LocalLoginBonusStateRepository.new()
 
 
 ## 1080x1920 の SubViewport に画面を入れて 2 フレーム回す。safe が真なら iPhone X の安全領域を足す。

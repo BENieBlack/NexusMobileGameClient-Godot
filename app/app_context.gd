@@ -13,7 +13,7 @@
 ##   - _ready では他のオートロードを呼ばない。EventBus は購読の登録（connect）と、ApiClient のシグナルを
 ##     EventBus のシグナルへつなぐことだけ。通信・遷移・Toast は呼ばない（起動順序に依存しないため）
 ## 組み立ての流れ（_ready）:
-##   1. 保存の窓口を作る（トークン = LocalAuthTokenRepository、マスター = LocalMasterDataRepository）
+##   1. 保存の窓口を作る（トークン = LocalAuthTokenRepository、マスター = LocalMasterStorageRepository）
 ##   2. ApiClient を 1 つ作って add_child し、configure(トークンの供給元, マスターハッシュの供給元) する
 ##      （マスターの保存実装は MasterHashProvider を兼ねるので、同じ 1 つを渡す = 状態の持ち主は 1 つ）
 ##   3. API Repository・メモリの Repository・UseCase を作る
@@ -37,7 +37,7 @@ var _api_client: ApiClient
 
 # --- master_data ---
 var _master_database: MasterDatabase
-var _master_storage: LocalMasterDataRepository
+var _master_storage: LocalMasterStorageRepository
 var _check_master_data_use_case: CheckMasterDataUseCase
 var _mst_unit_repository: MstUnitRepository
 var _mst_equipment_repository: MstEquipmentRepository
@@ -68,7 +68,7 @@ var _get_stamina_display_use_case: GetStaminaDisplayUseCase
 var _apply_updated_resources_use_case: ApplyUpdatedResourcesUseCase
 
 # --- login ---
-var _login_bonus_repository: LoginBonusRepository
+var _login_bonus_repository: LoginBonusStateRepository
 var _login_use_case: LoginUseCase
 var _get_login_bonuses_use_case: GetLoginBonusesUseCase
 var _get_login_bonus_displays_use_case: GetLoginBonusDisplaysUseCase
@@ -389,7 +389,7 @@ func _build() -> void:
 	# --- 1. 保存の窓口 ---
 	_auth_token_repository = LocalAuthTokenRepository.new(root)
 	_master_database = MasterDatabase.new()
-	_master_storage = LocalMasterDataRepository.new(
+	_master_storage = LocalMasterStorageRepository.new(
 		_master_database, root + "master/", root + "master_state.json"
 	)
 	# 保存済みの更新 DB（無ければ同梱 DB）を開く。開けなくても起動は続ける（マスターを使う画面だけ空になる）
@@ -458,7 +458,7 @@ func _build() -> void:
 	)
 	_mark_information_read_use_case = MarkInformationReadUseCase.new(_information_read_repository)
 	# login
-	_login_bonus_repository = LocalLoginBonusRepository.new()
+	_login_bonus_repository = LocalLoginBonusStateRepository.new()
 	_login_use_case = LoginUseCase.new(
 		LoginApiRepository.new(_api_client, _clock),
 		_login_bonus_repository,
@@ -502,7 +502,7 @@ func _build() -> void:
 	)
 	_lock_mail_use_case = LockMailUseCase.new(mailbox_repository)
 	# notification（ファイルは使わない。未読の状態はメモリだけ。他コンテキストの UseCase は使わない）
-	var notification_api := NotificationApiHttpRepository.new(_api_client)
+	var notification_api := NotificationApiRepository.new(_api_client)
 	_notification_unread_repository = LocalNotificationUnreadRepository.new()
 	_fetch_notification_list_use_case = FetchNotificationListUseCase.new(
 		notification_api, _notification_unread_repository

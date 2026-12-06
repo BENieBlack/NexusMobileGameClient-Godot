@@ -15,13 +15,13 @@ class_name ReceiveVipLoginBonusUseCase
 extends RefCounted
 
 var _calendar_repository: LoginBonusCalendarRepository
-var _login_bonus_repository: LoginBonusRepository
+var _login_bonus_repository: LoginBonusStateRepository
 var _apply_updated_resources: ApplyUpdatedResourcesUseCase
 
 
 func _init(
 	calendar_repository: LoginBonusCalendarRepository,
-	login_bonus_repository: LoginBonusRepository,
+	login_bonus_repository: LoginBonusStateRepository,
 	apply_updated_resources: ApplyUpdatedResourcesUseCase
 ) -> void:
 	_calendar_repository = calendar_repository

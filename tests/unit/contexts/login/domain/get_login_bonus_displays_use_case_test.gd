@@ -18,12 +18,12 @@ class FakeItems:
 		return item
 
 
-var _repository: LocalLoginBonusRepository
+var _repository: LocalLoginBonusStateRepository
 var _items: FakeItems
 
 
 func before_test() -> void:
-	_repository = LocalLoginBonusRepository.new()
+	_repository = LocalLoginBonusStateRepository.new()
 	_items = FakeItems.new()
 
 

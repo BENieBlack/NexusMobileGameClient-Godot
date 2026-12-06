@@ -3,7 +3,7 @@
 ## 目的: 「見つかった」「その ID の行が無い」「読めなかった（テーブルが無い・DB が開けない・古い配信ファイルで
 ##       列が無い）」を区別する。UseCase は後 2 つをどちらも「古いマスター」として再取得の対象にするが、
 ##       ログイン・テストでは区別できるようにする。
-class_name MstLookupStatus
+class_name LookupStatus
 extends RefCounted
 
 enum Status {

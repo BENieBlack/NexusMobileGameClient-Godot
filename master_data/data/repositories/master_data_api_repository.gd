@@ -1,4 +1,4 @@
-## version API の呼び出しと、マスター配信ファイルのダウンロード（MasterDataRemoteRepository の実装）。
+## version API の呼び出しと、マスター配信ファイルのダウンロード（MasterDataRepository の実装）。
 ##
 ## 目的: ApiClient の結果（ApiResult）を、domain が扱う結果型（AppError つき）に直す。
 ## 流れ:
@@ -9,7 +9,7 @@
 ##   サーバーが返した検査済みの基準 URL を優先して前置し、無ければ配信ホストの設定値（ApiConfig）を前置する。
 ##   "http" 始まりの絶対 URL はそのまま使う。それ以外と "//" 始まりは失敗。
 class_name MasterDataApiRepository
-extends MasterDataRemoteRepository
+extends MasterDataRepository
 
 var _api_client: ApiClient
 

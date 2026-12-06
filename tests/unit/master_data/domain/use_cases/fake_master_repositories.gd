@@ -9,7 +9,7 @@ extends RefCounted
 
 ## 偽のサーバー側。version と、テーブルごとのダウンロード結果を設定できる。
 class FakeRemote:
-	extends MasterDataRemoteRepository
+	extends MasterDataRepository
 	## fetch_version の結果（null なら ok で version を返す）
 	var version: MasterVersion = null
 	var version_error: AppError = null

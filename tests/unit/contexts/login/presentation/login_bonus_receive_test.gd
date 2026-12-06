@@ -12,14 +12,14 @@ const VBOX := "Margin/Center/Panel/VBox/"
 
 var _router: ScreenTestDoubles.FakeRouter
 var _toast: ScreenTestDoubles.FakeToast
-var _repository: LocalLoginBonusRepository
+var _repository: LocalLoginBonusStateRepository
 var _calendar: LoginBonusScreenFixtures.ScriptedCalendar
 
 
 func before_test() -> void:
 	_router = ScreenTestDoubles.FakeRouter.new()
 	_toast = ScreenTestDoubles.FakeToast.new()
-	_repository = LocalLoginBonusRepository.new()
+	_repository = LocalLoginBonusStateRepository.new()
 	_calendar = LoginBonusScreenFixtures.ScriptedCalendar.new()
 
 

@@ -6,10 +6,10 @@
 class_name GetLoginBonusesUseCase
 extends RefCounted
 
-var _login_bonus_repository: LoginBonusRepository
+var _login_bonus_repository: LoginBonusStateRepository
 
 
-func _init(login_bonus_repository: LoginBonusRepository) -> void:
+func _init(login_bonus_repository: LoginBonusStateRepository) -> void:
 	_login_bonus_repository = login_bonus_repository
 
 

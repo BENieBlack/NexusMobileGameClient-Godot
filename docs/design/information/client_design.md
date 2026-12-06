@@ -1,5 +1,7 @@
 # お知らせ（information）クライアント設計
 
+> 注（client-architecture S6）: `LoginBonusRepository` は `LoginBonusStateRepository` に改名した。型・名前は [client-architecture](../client-architecture/client_design.md) 4 節で変わった。以下の記述は設計当時の名前のまま残す（履歴）。
+
 - 要件（正。ここには複製せず記号で指す）: `Nexus/docs/requirements/information.md`（F = 機能要件、Q = 確認事項）
 - 全体設計（入力。マージ済み）: `Nexus/docs/design/information/overview.md`（N1〜N13 = 設計で出た仮置き。5 節が画面への取り込み、9 節が S4 のやること）
 - サーバー設計（入力。**マージ済み**）: `NexusMobileGameServer-Laravel/docs/design/information/{db,api,sequence}.md`。**API の項目名・型・null・エラー・並び・件数の正はサーバーの api.md（3・4 節）、シーダーは db.md 10 節**。ここには、クライアントが何を読み、どう扱うかだけを書く。下書きの仮の値は、この版で確定値に直した（9-0 に対応表）

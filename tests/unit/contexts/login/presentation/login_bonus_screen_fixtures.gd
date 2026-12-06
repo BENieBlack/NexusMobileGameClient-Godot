@@ -39,13 +39,13 @@ class GateSource:
 class FakePrepare:
 	extends PrepareLoginBonusMasterUseCase
 	var fixed: LoginBonusStageMasters
-	## 偽の窓口が持つ LoginBonusRepository（本物の UseCase と同じく、handle の呼び出しの時点で進捗を読む）
-	var repository: LoginBonusRepository
+	## 偽の窓口が持つ LoginBonusStateRepository（本物の UseCase と同じく、handle の呼び出しの時点で進捗を読む）
+	var repository: LoginBonusStateRepository
 	var received: Array[LoginBonusCalendars] = []
 	var gate: Signal
 
 	func _init(
-		masters: LoginBonusStageMasters, login_bonus_repository: LoginBonusRepository
+		masters: LoginBonusStageMasters, login_bonus_repository: LoginBonusStateRepository
 	) -> void:
 		fixed = masters
 		repository = login_bonus_repository
@@ -92,7 +92,7 @@ static func make(
 	parent: Node,
 	router: Object,
 	prepare_masters: LoginBonusStageMasters,
-	repository: LocalLoginBonusRepository,
+	repository: LocalLoginBonusStateRepository,
 	gate: Signal = Signal()
 ) -> Array:
 	var items := FakeItems.new()
@@ -107,7 +107,7 @@ static func make(
 
 ## 通常・VIP の両方が今日の段で、今日配ったばかり（スタンプが押される）進捗。last_day は 1 始まり。
 static func put_granted_now(
-	repository: LocalLoginBonusRepository, last_day: int, with_vip: bool = true
+	repository: LocalLoginBonusStateRepository, last_day: int, with_vip: bool = true
 ) -> void:
 	var vip: LoginBonusCalendar = null
 	if with_vip:
@@ -118,7 +118,7 @@ static func put_granted_now(
 
 
 ## 報酬の行（login_bonus_list）を count 件入れる。
-static func put_rewards(repository: LocalLoginBonusRepository, count: int) -> void:
+static func put_rewards(repository: LocalLoginBonusStateRepository, count: int) -> void:
 	var list: Array[LoginBonus] = []
 	for i in range(count):
 		list.append(LoginBonus.new("u%d" % i, "item", ITEM_IDS[i % ITEM_IDS.size()], 100 * (i + 1)))
@@ -191,7 +191,7 @@ static func make_full(
 	parent: Node,
 	router: Object,
 	toast: Object,
-	repository: LocalLoginBonusRepository,
+	repository: LocalLoginBonusStateRepository,
 	calendar: ScriptedCalendar,
 	from_home: bool = false,
 	prepare_masters: LoginBonusStageMasters = null

@@ -99,7 +99,7 @@ presentation ──▶ domain ◀── data（domain の契約を実装する�
 | `domain/repositories/` | Repository の**契約**（基底クラス）。テストで偽物に差し替える Repository にだけ作る | メソッドは `push_error("未実装")` を持つ。UseCase はこの型で受ける |
 | `data/api/` | API 呼び出しの部品と、項目の多い API 応答の型（`*_response.gd`） | 応答を型付きに変換し、null と欠落（D3）を処理する。`ApiClient` を使う |
 | `data/local/` | ローカル保存の部品（ファイル・SQLite・設定） | |
-| `data/repositories/` | 契約の実装（`*_api_repository.gd`、`local_*_repository.gd`） | `ApiResult` を `AppError` に直して `Result` で返す |
+| `data/repositories/` | 契約の実装（`*_api_repository.gd`、`*_http_repository.gd`、`local_*_repository.gd`） | `ApiResult` を `AppError` に直して `Result` で返す |
 
 **`Resource` か `RefCounted` か**: 既定は `RefCounted`。`Resource` は、`.tres` / `ResourceSaver` / `@export` を**実際に使う**ものだけ。
 - `Resource`: 上記を使うデータ。entities は、既存 models（現状はすべて `RefCounted`）を `Resource` に変えず、必要が出たものを都度判断する
@@ -159,7 +159,7 @@ HTTP          core/data/http/api_client.gd               分類・401 の refres
 3. 実装の `auth_api_repository` が `ApiClient.request(...)` を呼ぶ。`ApiClient` は 401 なら refresh して 1 回だけ再送する。refresh に使うトークンは、core が定義した契約を auth の `local_auth_token_repository` が実装して供給する（core は auth を参照しない）
 4. `auth_api_repository` が応答からトークンを取り出し（項目が少ないので専用の応答型は作らない）、失敗なら `ApiResult` を `AppError`（種別つき）に直して `Result` で返す
 5. UseCase が成功時にトークンを `local_auth_token_repository` に保存し、`Result` を返す
-6. 段階 3 で `login_use_case.handle(idempotency_key)`。`login_api_repository` が `POST /auth/login` を送り、`login_response` に変換する。UseCase は、プレイヤー・所持データを `player` コンテキストの公開 UseCase（`apply_login_data_use_case`）に渡し、ログインボーナスの受取結果（`login_bonus_list`）と段の進捗（`login_bonus_calendar`・`vip_login_bonus_calendar`）は自コンテキストの `LoginBonusRepository` に保持する（`replace` / `replace_calendars`。list・receive の応答でも段の進捗を置き換える。`clear` でセッション破棄時に両方消す）
+6. 段階 3 で `login_use_case.handle(idempotency_key)`。`login_api_repository` が `POST /auth/login` を送り、`login_response` に変換する。UseCase は、プレイヤー・所持データを `player` コンテキストの公開 UseCase（`apply_login_data_use_case`）に渡し、ログインボーナスの受取結果（`login_bonus_list`）と段の進捗（`login_bonus_calendar`・`vip_login_bonus_calendar`）は自コンテキストの `LoginBonusStateRepository` に保持する（`replace` / `replace_calendars`。list・receive の応答でも段の進捗を置き換える。`clear` でセッション破棄時に両方消す）
 7. presenter は `Result` の成否で、エラー文と「再試行」を出す（`core/presentation` の共通表示を使う）か、オートロード名 `SceneRouter` で次の画面へ進む（presenter が UseCase を受け取る `AppContext`、`SceneRouter` は、presentation にだけ許すオートロード名での参照。2 節）
 8. refresh が失敗してセッションを破棄するときは、`ApiClient` が自分のシグナル `session_expired` を出し、`AppContext` がそれを `EventBus.session_expired` に中継する（`core/data` はオートロード名を参照しない。依存チェック A1）。`auth`（トークン）・`player`（所持データ）・`login`（ログインボーナス）が受け手になり、状態を空にする（受け手の登録は `AppContext`）。`master_data` は `session_expired` を受けない（マスターは端末のもので残す）。受けるのは `master_update_required` だけ。`ApiClient` はこれらを直接呼ばない
 
@@ -177,10 +177,13 @@ HTTP          core/data/http/api_client.gd               分類・401 の refres
 | Repository の契約（domain） | `*_repository.gd` | `AuthRepository` |
 | Repository の実装（保存） | `local_*_repository.gd` | `LocalAuthTokenRepository` |
 | Repository の実装（API） | `*_api_repository.gd` | `AuthApiRepository` |
+| Repository の実装（HTTP で本文を取る） | `*_http_repository.gd`（API の呼び出しではない。お知らせの本文・規約の文書） | `InformationBodyHttpRepository` |
 | API 応答の型（項目の多いものだけ） | `*_response.gd` | `LoginResponse` |
 | エンティティ | 名詞（サーバーのモデル名に寄せる） | `Player`, `LoginBonus` |
 
 - 1 ファイル 1 クラス。`class_name` にはファイル名のパスカルケースを付ける
+- **契約と実装の対応（規則 R1）**: 契約が `foo_repository.gd` なら、実装は `local_foo_repository.gd`・`foo_api_repository.gd`・`foo_http_repository.gd` のどれか（名前だけで「どの契約の実装か」が分かる）。例: `MasterStorageRepository` ↔ `LocalMasterStorageRepository`、`NotificationRepository` ↔ `NotificationApiRepository`、`LoginBonusStateRepository`（メモリ上の受取結果と段の進捗）↔ `LocalLoginBonusStateRepository`。同じコンテキストのマスター用の `MstLoginBonusRepository`・API 用の `LoginBonusCalendarRepository` とは名前で区別する
+- **`mst_` はマスターのテーブル専用（規則 N2）**: `master_data/` の `mst_*.gd`（契約の `mst_*_repository.gd` を除く）は、マスターのテーブルの行を表すモデルだけ。検索結果の状態・行の読み出し部品など、テーブルでないものには付けない（`LookupStatus`・`LoginBonusLookup`・`MasterRowReader`）。テーブル名の一覧は `tools/check_dependencies.py` の `MST_TABLES`（Mst のモデルを足すときは、ここにも足す）
 - **例外: オートロードのスクリプト（`EventBus` / `AppContext` / `SceneRouter` / `Toast`）には `class_name` を付けない**。オートロード名と同じ `class_name` は Godot 4 で「Class hides an autoload singleton」エラーになる。呼び出し側はオートロード名で参照する
 - 型付き変数を使う（契約の型で受ける: `var _repo: AuthRepository`）
 - 識別子は英語、コメントは日本語（[language.md](./language.md)）
@@ -260,7 +263,9 @@ func sign_in(_device_id: String) -> Result:
 | C1 | core は contexts・master_data・app を参照しない |
 | A1 | `res://app/` のパス参照は contexts・master_data・core から禁止。オートロード名の参照は presentation（と `core/presentation`、app、tests、debug）だけ |
 | L1 | `[autoload]` のスクリプトは `class_name` を宣言しない |
-| N1 | 命名: `*_use_case.gd` は `domain/use_cases/`、`*_presenter.gd` は `presentation/`、`*_api_repository.gd` / `local_*_repository.gd` は `data/repositories/`、`*_response.gd` は `data/api/` にだけ置く。`class_name` はファイル名のパスカルケース（オートロード除く） |
+| N1 | 命名: `*_use_case.gd` は `domain/use_cases/`、`*_presenter.gd` は `presentation/`、`*_api_repository.gd` / `*_http_repository.gd` / `local_*_repository.gd` は `data/repositories/`、`*_response.gd` は `data/api/` にだけ置く。`class_name` はファイル名のパスカルケース（オートロード除く） |
+| R1 | 契約と実装の命名: `data/repositories/` の実装が `extends` する契約が `foo_repository.gd` なら、実装のファイル名は `local_foo_repository.gd`・`foo_api_repository.gd`・`foo_http_repository.gd` のどれか。許可リストは使わない（違反ゼロで入れた） |
+| N2 | `mst_` の命名: `master_data/` の `mst_*.gd`（`mst_*_repository.gd` の契約を除く）のファイル名は、`check_dependencies.py` の `MST_TABLES`（10 件のテーブル名）に載っているものだけ。許可リストは使わない（違反ゼロで入れた） |
 | Y1 | `preload` / `extends` のパスの循環 |
 | S1 | `core/` `master_data/` `contexts/<ctx>/` のファイルは presentation / domain / data のいずれかの下に置く |
 | O1 | 欠番（旧構成の参照を検出するルール。旧構成の削除に伴い廃止。ID は詰めない。8 節） |
@@ -276,7 +281,7 @@ func sign_in(_device_id: String) -> Result:
 
 `app/`・`tests/`・`debug/` は参照の制限を受けない（`tests/` `debug/` は D2 以外の層の規則も対象外）。P3〜F1 は本番コード（app / core / master_data / contexts）だけが対象で、`tests/` `debug/` は見ない。
 
-**規則 ID の注意**: この表の ID は検査の規則の ID。他の設計 md の `U1`・`P1`・`N2` などの記号は別の意味で使われている（例: `client-secret-protection` の U1〜U11）。他の md から規則を指すときは「規則 U1」と書く。R1（契約と実装の命名）・N2（`mst_` の命名）は S6 で足す予定（`docs/design/client-architecture/client_design.md`）。
+**規則 ID の注意**: この表の ID は検査の規則の ID。他の設計 md の `U1`・`P1`・`N2` などの記号は別の意味で使われている（例: `client-secret-protection` の U1〜U11）。他の md から規則を指すときは「規則 U1」と書く。R1（契約と実装の命名）・N2（`mst_` の命名）は S6 で足した（`docs/design/client-architecture/client_design.md`）。
 
 ### 許可リスト（既存の違反の棚上げ）
 
@@ -290,7 +295,7 @@ P3〜F1 は、既存の違反を **`tools/dependency_pending.txt`** に棚上げ
 - 検出は「コメントと文字列リテラルの中を空白にした行（`sanitize` の結果）を 1 行ずつ正規表現で調べる」だけ。構文は解析しないので、複数行の引数リストの途中の行も拾い、コメント・文字列の中の語は拾わない
 - **F1 だけ**件数が「ファイルの行数」。増えたら失敗、減ったら警告にとどめ（1 行の変更で上下するため）、400 行以下になったら失敗（行を削除する）。段の都合で増えるときは、その PR が件数を書き換え、理由に増えた分と理由を書いてレビューで確かめる
 - 理由が `恒久:` で始まる行は、移行が終わっても残してよい（縮みの判定は同じ）。移行が終わって残ってよいのは、恒久と、見送りの理由つきの行だけ
-- 許可リストを使えるのは P3〜F1 だけ。既存の規則（D1〜T1）には使えず、違反は設計の誤りとして直す。**抑止コメントは今までどおり用意しない**。許可リストへの追加は、この移行（`docs/design/client-architecture/client_design.md`）の間の**既存の違反に限る**。新しい違反は足さず、直す
+- 許可リストを使えるのは P3〜F1 だけ。既存の規則（D1〜T1）と R1・N2 には使えず、違反は設計の誤りとして直す。**抑止コメントは今までどおり用意しない**。許可リストへの追加は、この移行（`docs/design/client-architecture/client_design.md`）の間の**既存の違反に限る**。新しい違反は足さず、直す
 - 出力は `パス:行: [ID] 内容`。許可リストで許した件数は「許可リストで許容 N 件（規則別）」の 1 行で表示する
 
 

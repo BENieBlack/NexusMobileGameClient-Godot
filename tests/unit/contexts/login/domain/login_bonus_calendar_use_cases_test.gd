@@ -2,7 +2,7 @@
 extends GdUnitTestSuite
 
 var _api: FakeLoginRepositories.FakeCalendar
-var _bonuses: LocalLoginBonusRepository
+var _bonuses: LocalLoginBonusStateRepository
 var _player: LocalPlayerRepository
 var _fetch: FetchLoginBonusCalendarsUseCase
 var _receive: ReceiveVipLoginBonusUseCase
@@ -10,7 +10,7 @@ var _receive: ReceiveVipLoginBonusUseCase
 
 func before_test() -> void:
 	_api = FakeLoginRepositories.FakeCalendar.new()
-	_bonuses = LocalLoginBonusRepository.new()
+	_bonuses = LocalLoginBonusStateRepository.new()
 	_player = LocalPlayerRepository.new()
 	_fetch = FetchLoginBonusCalendarsUseCase.new(_api, _bonuses)
 	_receive = ReceiveVipLoginBonusUseCase.new(

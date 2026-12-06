@@ -1,4 +1,4 @@
-## MasterDataRemoteRepository.download_table() の結果。成功ならファイルの中身（SQLite のバイト列）を持つ。
+## MasterDataRepository.download_table() の結果。成功ならファイルの中身（SQLite のバイト列）を持つ。
 class_name MasterTableFileResult
 extends Result
 

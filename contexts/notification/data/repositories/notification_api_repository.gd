@@ -7,7 +7,7 @@
 ## list に冪等キーを付けない理由: 付けると 2xx の応答が 24 時間保存され、同じキーの再送に古い一覧・
 ##   古い unread_count が返るため（ApiClient は options.idempotency_key があるときだけヘッダーを付ける）。
 ## 失敗は ApiResult.to_app_error() で返す。
-class_name NotificationApiHttpRepository
+class_name NotificationApiRepository
 extends NotificationRepository
 
 var _api_client: ApiClient

@@ -1,17 +1,17 @@
-## NotificationApiHttpRepository の単体テスト。偽の通信で、URL・本文・冪等キーの有無・失敗の AppError 化を確かめる
+## NotificationApiRepository の単体テスト。偽の通信で、URL・本文・冪等キーの有無・失敗の AppError 化を確かめる
 ## （client_design.md 4-1・8-1）。冪等キーの値は出力に出さず、有無と、渡した値の一致だけを比べる。
 extends GdUnitTestSuite
 
 const KEY_HEADER := "X-Unique-Request-Identifier"
 
 var _client: FakeApiClient
-var _repository: NotificationApiHttpRepository
+var _repository: NotificationApiRepository
 
 
 func before_test() -> void:
 	_client = auto_free(FakeApiClient.new())
 	_client.configure(FakeApiClient.FakeAuth.new("tok", "ref"), null)
-	_repository = NotificationApiHttpRepository.new(_client)
+	_repository = NotificationApiRepository.new(_client)
 
 
 func _body(call: Dictionary) -> Dictionary:

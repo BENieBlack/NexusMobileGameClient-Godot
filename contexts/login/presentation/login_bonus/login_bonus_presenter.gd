@@ -28,7 +28,7 @@
 ##   アニメーション中のタップは最終状態へ飛ぶだけで閉じない（K4）。連打しても遷移は 1 回（_is_leaving）。
 ## 画面の破棄: await から戻ったとき、離れた・ツリーの外なら何も触らない（1-5 の 4）。
 ## 安全領域: SafeAreaMargins（core/presentation）で Margin の余白に足す（モバイルのみ。基本の余白は上下 48。1-4）。
-## 依存: LoginBonusRepository（進捗）・各 UseCase。遷移・Toast は既定ではオートロードの SceneRouter・Toast
+## 依存: LoginBonusStateRepository（進捗）・各 UseCase。遷移・Toast は既定ではオートロードの SceneRouter・Toast
 ##       （テストは setup で偽物を渡す）。
 class_name LoginBonusPresenter
 extends Control

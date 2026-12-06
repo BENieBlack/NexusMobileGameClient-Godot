@@ -1,5 +1,7 @@
 # ログインボーナスのカレンダー表示とアイテムアイコン クライアント設計
 
+> 注（client-architecture S6）: `LoginBonusRepository` は `LoginBonusStateRepository`、`LocalLoginBonusRepository` は `LocalLoginBonusStateRepository` に改名した（ファイル名も）。`MstLoginBonusLookup`・`MstVipLoginBonusLookup` は `LoginBonusLookup`・`VipLoginBonusLookup` に改名した。型・名前は [client-architecture](../client-architecture/client_design.md) 4 節で変わった。以下の記述は設計当時の名前のまま残す（履歴）。
+
 - 要件（正。ここには複製せず記号で指す）: `Nexus/docs/requirements/login-bonus-calendar.md`（T = 今日の段、C = カレンダー、K = スタンプ、D = データ、I = アイコン、H = ホームの導線、R = 再受け取り、Q = 確認事項。Q1〜Q31 は確定済み）
 - **全体設計・要件・サーバー設計の同時改訂（未マージ）**: 人の決定で、全日の報酬と周期の日数は応答から外れ、クライアントが配信の SQLite のマスターを ID で引いて描く（応答に残るのは段のマスター ID・進捗・VIP の `vip_level`・`can_re_receive`）。Nexus の要件・全体設計とサーバーの設計 md は**別の書き手が同時に直している（未マージ）**。この文書はその決定に先に合わせた。**マージ後に差分を確認する**（12 節）
 - 全体設計（正。マージ済み）: `Nexus/docs/design/login-bonus-calendar/overview.md`（責務の分担 2 節、API の変更 3 節、判定 4 節、非機能 5 節、S4 への宿題 8 節、決定 D-1〜D-5・未解決 U-1〜U-10）

@@ -9,12 +9,12 @@ const FX := preload("res://tests/unit/contexts/login/presentation/login_bonus_sc
 const VBOX := "Margin/Center/Panel/VBox/"
 
 var _router: ScreenTestDoubles.FakeRouter
-var _repository: LocalLoginBonusRepository
+var _repository: LocalLoginBonusStateRepository
 
 
 func before_test() -> void:
 	_router = ScreenTestDoubles.FakeRouter.new()
-	_repository = LocalLoginBonusRepository.new()
+	_repository = LocalLoginBonusStateRepository.new()
 
 
 ## 画面を作り、描画（_ready の await 後）まで進める。

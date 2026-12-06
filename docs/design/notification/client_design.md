@@ -1,5 +1,7 @@
 # 通知（notification）クライアント設計
 
+> 注（client-architecture S6）: `NotificationApiHttpRepository` は `NotificationApiRepository` に改名した（ファイル名も）。型・名前は [client-architecture](../client-architecture/client_design.md) 4 節で変わった。以下の記述は設計当時の名前のまま残す（履歴）。
+
 - 要件（正。ここには複製せず記号で指す）: `Nexus/docs/requirements/notification.md`（F = 機能要件、Q = 確認事項）、`Nexus/docs/requirements/home-player-info.md`（F8・F11）
 - 全体設計（入力。マージ済み）: `Nexus/docs/design/notification/overview.md`（N1〜N8 = 論点、C1〜C6 = 人の回答）、`Nexus/docs/design/home-player-info/overview.md`、台帳 `Nexus/docs/progress/notification/progress.md`
 - サーバー設計（入力。S2 はマージ済み。実装は S3 で並行して進行中）: `NexusMobileGameServer-Laravel/docs/design/notification/{db,api,sequence}.md`。**API の項目名・型・null・エラー・並び・件数・冪等キーの正はサーバーの api.md（4〜7 節）、録画用シーダーは db.md 8 節**。ここには、クライアントが何を読み、どう扱うかだけを書く。S3 の実装がマージされたら、差分（`payload` の形・100 件の上限）を確かめて直す
