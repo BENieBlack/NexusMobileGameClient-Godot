@@ -1,13 +1,29 @@
-## ホームの導線ボタン（メール・お知らせ・ログインボーナス）のバッジの重なりのテスト（V3c）。
+## ホームの導線ボタン（左右の縦の列。アイコンだけ）の配置とバッジの位置のテスト（home-player-info 10-1・10-2）。
 extends GdUnitTestSuite
 
 const HOME_SCENE := "res://contexts/player/presentation/home/home.tscn"
+const LEFT := "Margin/Root/Middle/LeftNav/"
+const RIGHT := "Margin/Root/Middle/RightNav/"
+## 左の列は上からお知らせ→通知、右の列は上からログインボーナス→メール（人の指示）
+const BUTTONS := [
+	LEFT + "NoticeButton",
+	LEFT + "NotificationButton",
+	RIGHT + "LoginBonusButton",
+	RIGHT + "MailButton",
+]
+## ボタンと、その右上のバッジ
+const BADGES := {
+	LEFT + "NoticeButton": "NoticeBadge",
+	LEFT + "NotificationButton": "NotificationBadge",
+	RIGHT + "MailButton": "MailBadge",
+}
 
 
-## 前提: 導線ボタン 3 つ（メール・お知らせ・ログインボーナス）が並ぶ 1080x1920 と、幅の狭い 720x1280。
-## 期待: メール・お知らせの右上のバッジ（未読の数字が 2 桁入る幅 48 まで想定）が、ボタンの文字の矩形と重ならない
-## （3 つに増えて 1 つの幅が狭くなったとき、バッジが「お知らせ」の「せ」に重なった退行の再発防止）。
-func test_nav_badges_do_not_overlap_button_text() -> void:
+## 前提: 1080x1920 と、幅の狭い 720x1280。バッジは未読のとき出る（既定は非表示）ので、全部見せてから測る。
+## 期待: 4 つのボタンは互いに重ならず画面内に収まり、最上段（TopBar）より下にある。縦の列はそれぞれ同じ x で、
+## 左右の列の間は空いている。バッジはボタンの内側の右上に収まり、隣のボタン・列の間隔に食い込まない
+## （文字が無くなったので、バッジが重ならない相手は「隣のボタン」と「アイコン以外の領域」）。
+func test_nav_buttons_and_badges_layout() -> void:
 	for size in [Vector2i(1080, 1920), Vector2i(720, 1280)]:
 		var viewport := SubViewport.new()
 		viewport.size = size
@@ -26,29 +42,50 @@ func test_nav_badges_do_not_overlap_button_text() -> void:
 		viewport.add_child(screen)
 		for i in range(3):
 			await get_tree().process_frame
-		# お知らせのバッジは未読のときだけ出る（既定は非表示）。出したときの重なりを検査するため、見せてから測る
-		(screen.get_node("Margin/Root/NavRow/NoticeButton/NoticeBadge") as Control).visible = true
+		for button_path: String in BADGES:
+			(screen.get_node(button_path + "/" + BADGES[button_path]) as Control).visible = true
 		await get_tree().process_frame
-		for pair in [["MailButton", "MailBadge"], ["NoticeButton", "NoticeBadge"]]:
-			var button := screen.get_node("Margin/Root/NavRow/" + pair[0]) as Button
-			var badge := screen.get_node("Margin/Root/NavRow/%s/%s" % pair) as Control
-			var font := button.get_theme_font("font")
-			var font_size := button.get_theme_font_size("font_size")
-			var text_size := font.get_string_size(
-				button.text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size
-			)
-			var line_height := font.get_height(font_size)
-			# 文字はボタンの中央に置かれる
-			var center := button.get_global_rect().get_center()
-			var text_rect := Rect2(
-				center - Vector2(text_size.x, line_height) / 2.0, Vector2(text_size.x, line_height)
-			)
-			var badge_rect := badge.get_global_rect()
+		var bounds := Rect2(Vector2.ZERO, Vector2(size))
+		var top_bar := (screen.get_node("Margin/Root/TopBar") as Control).get_global_rect()
+		var rects: Array[Rect2] = []
+		for path: String in BUTTONS:
+			var rect := (screen.get_node(path) as Control).get_global_rect()
 			(
-				assert_bool(badge_rect.intersects(text_rect))
-				. override_failure_message(
-					"%s のバッジ %s が文字 %s に重なる (%s)" % [pair[0], badge_rect, text_rect, size]
-				)
-				. is_false()
+				assert_bool(bounds.encloses(rect))
+				. override_failure_message("%s が画面外: %s (%s)" % [path, rect, size])
+				. is_true()
 			)
-			assert_float(badge_rect.size.x).is_greater_equal(48.0)
+			assert_float(rect.position.y).is_greater_equal(top_bar.end.y)
+			rects.append(rect)
+		# 4 つのボタンは互いに重ならない
+		for i in range(rects.size()):
+			for j in range(i + 1, rects.size()):
+				(
+					assert_bool(rects[i].intersects(rects[j]))
+					. override_failure_message("%s と %s が重なる (%s)" % [BUTTONS[i], BUTTONS[j], size])
+					. is_false()
+				)
+		# 同じ列は同じ x（左の列は左端、右の列は右端）
+		assert_float(rects[0].position.x).is_equal_approx(rects[1].position.x, 0.5)
+		assert_float(rects[2].position.x).is_equal_approx(rects[3].position.x, 0.5)
+		assert_float(rects[0].end.x).is_less(rects[2].position.x)
+		# バッジ: ボタンの内側の右上に収まる（隣のボタンに食い込まない）
+		for button_path: String in BADGES:
+			var button_rect := (screen.get_node(button_path) as Control).get_global_rect()
+			var badge_rect := (
+				(screen.get_node(button_path + "/" + BADGES[button_path]) as Control)
+				. get_global_rect()
+			)
+			(
+				assert_bool(button_rect.encloses(badge_rect))
+				. override_failure_message(
+					"%s のバッジ %s がボタン %s からはみ出す (%s)" % [button_path, badge_rect, button_rect, size]
+				)
+				. is_true()
+			)
+			# 右上: バッジの中心がボタンの右半分・上半分にある
+			assert_float(badge_rect.get_center().x).is_greater(button_rect.get_center().x)
+			assert_float(badge_rect.get_center().y).is_less(button_rect.get_center().y)
+			assert_float(badge_rect.size.x).is_greater_equal(36.0)
+			assert_float(badge_rect.size.y).is_greater_equal(36.0)
+		viewport.queue_free()

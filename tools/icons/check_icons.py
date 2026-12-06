@@ -10,9 +10,10 @@
            線の太さ 4〜10・図形が余白 8 の内側・背景の全面塗りなし
   2. 生成との一致: generate_icons.expected_files() の内容と、リポジトリのファイル（SVG・item_icon_table.gd）が完全一致
            （= 生成して差分が出ない。git ではなくファイルの内容で比べるので、未コミットでも検査できる）
-  3. 表と実在: assets/icons/ にある SVG が、表（ITEMS・カテゴリ・unknown・stamp）の全てと一致する
+  3. 表と実在: assets/icons/ にある SVG が、表（ITEMS・カテゴリ・unknown・UI_SPECS の ui/ 全キー）の全てと一致する
            （表に無い SVG・SVG の無い表の行を検出）。item_icon_table.gd の preload の先が実在する
-  4. 定義の整合: ITEMS の全行に SPECS がある・カテゴリごとに FALLBACK_SPECS がある・SPECS に余計な行がない
+  4. 定義の整合: ITEMS の全行に SPECS がある・カテゴリごとに FALLBACK_SPECS がある・SPECS に余計な行がない・
+           UI_SPECS のテンプレートが実在する
 
 使い方: python3 tools/icons/check_icons.py [--root .]
 終了コード: 0 = 問題なし / 1 = 問題あり。Python 3.9 互換・標準ライブラリだけ。
@@ -167,6 +168,9 @@ def check_definitions():
     for category in gen.FALLBACK_SPECS:
         if category not in gen.CATEGORIES:
             problems.append("FALLBACK_SPECS の %s が ITEMS の type にありません" % category)
+    for name, (template, _params) in gen.UI_SPECS.items():
+        if template not in gen.TEMPLATES:
+            problems.append("UI_SPECS の %s のテンプレート %s がありません" % (name, template))
     return problems
 
 

@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+<defs><linearGradient id="g_cream" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#FFF3CF"/></linearGradient><linearGradient id="g_rose" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFA3BA"/><stop offset="1" stop-color="#FF6F91"/></linearGradient><linearGradient id="g_navy" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5A5CB0"/><stop offset="1" stop-color="#3A3C84"/></linearGradient></defs>
+<ellipse cx="64" cy="114" rx="44" ry="4" fill="#0B0B2A" fill-opacity="0.28"/>
+<rect x="18" y="22" width="92" height="90" rx="12" fill="url(#g_cream)"/>
+<path d="M18 34 C18 27 23 22 30 22 L98 22 C105 22 110 27 110 34 L110 48 L18 48 Z" fill="url(#g_rose)"/>
+<rect x="36" y="12" width="10" height="22" rx="5" fill="url(#g_navy)"/>
+<rect x="82" y="12" width="10" height="22" rx="5" fill="url(#g_navy)"/>
+<rect x="30" y="58" width="18" height="14" rx="4" fill="#FF6F91" fill-opacity="0.8"/>
+<rect x="56" y="58" width="18" height="14" rx="4" fill="#FF6F91" fill-opacity="0.8"/>
+<rect x="82" y="58" width="18" height="14" rx="4" fill="#FF6F91" fill-opacity="0.8"/>
+<rect x="30" y="80" width="18" height="14" rx="4" fill="#FF6F91" fill-opacity="0.8"/>
+<rect x="56" y="80" width="18" height="14" rx="4" fill="#FF6F91" fill-opacity="0.8"/>
+<rect x="82" y="80" width="18" height="14" rx="4" fill="#FF6F91" fill-opacity="0.8"/>
+</svg>

@@ -20,3 +20,11 @@ func setup(type: String, id: String, mst_item_type: String, icon_size: int) -> v
 	resolved_key = ItemIconResolver.resolve_key(type, id, mst_item_type, ItemIconTable.has_key)
 	texture = ItemIconTable.texture_of(resolved_key)
 	custom_minimum_size = Vector2(icon_size, icon_size)
+
+
+## 絵のキーを直接指定して出す（`ui/stamina` など、`items/` 以外のキー。ホームの最上段が使う）。
+## キーが表に無ければ fallback/unknown を出す（空表示にしない）。mst_item・master_data は引かない。
+func setup_key(key: String, icon_size: int) -> void:
+	resolved_key = key if ItemIconTable.has_key(key) else ItemIconResolver.UNKNOWN_KEY
+	texture = ItemIconTable.texture_of(resolved_key)
+	custom_minimum_size = Vector2(icon_size, icon_size)

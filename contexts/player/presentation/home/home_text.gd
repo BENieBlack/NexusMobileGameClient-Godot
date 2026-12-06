@@ -5,28 +5,24 @@
 class_name HomeText
 extends RefCounted
 
-const NOT_LOGGED_IN := "ログインしていません"
-const NO_NAME := "名前なし"
 ## 値が無いときの表示
 const DASH := "-"
+
+## 読み上げ用の名前（画面には文字を出さない。accessibility_name・tooltip_text に入れる。home-player-info 10-2）
+const MAIL_NAME := "メール"
+const NOTICE_NAME := "お知らせ"
+const NOTICE_UNREAD_NAME := "お知らせ（未読あり）"
+const NOTIFICATION_NAME := "通知"
+const NOTIFICATION_UNREAD_NAME := "通知（未読あり）"
+const LOGIN_BONUS_NAME := "ログインボーナス"
+const STAMINA_NAME := "スタミナ"
+const COIN_NAME := "コイン"
+const DIAMOND_NAME := "ダイヤ"
 
 
 ## 整数を 3 桁区切りにする（1000 → "1,000"。負数も扱う）。規則は共通部品 NumberText に 1 か所だけ置く。
 static func format_number(value: int) -> String:
 	return NumberText.format_number(value)
-
-
-## 名前の位置の文字列。未ログインは「ログインしていません」、名前が空なら「名前なし」。
-static func name_text(summary: HomeSummary) -> String:
-	if not summary.is_logged_in:
-		return NOT_LOGGED_IN
-	return summary.player_name if summary.player_name != "" else NO_NAME
-
-
-static func id_text(summary: HomeSummary) -> String:
-	if not summary.is_logged_in:
-		return DASH
-	return "ID: " + summary.player_id
 
 
 ## レベル。未ログインは「-」、level が無ければ「Lv.-」。
@@ -59,11 +55,12 @@ static func stamina_text(summary: HomeSummary, display: StaminaDisplay) -> Strin
 	return "%d / %d" % [display.current, display.max_stamina]
 
 
-## 残り時間の行。出さないとき（seconds_to_next が負）は空文字（行は残して高さを保つ）。
+## 残り時間の行（mm:ss だけ。1 時間以上は h:mm:ss。最上段は幅が足りないので「次の回復まで」は付けない）。
+## 出さないとき（seconds_to_next が負）は空文字（行は残して高さを保つ）。
 static func remain_text(display: StaminaDisplay) -> String:
 	if display.seconds_to_next < 0:
 		return ""
-	return "次の回復まで " + format_duration(display.seconds_to_next)
+	return format_duration(display.seconds_to_next)
 
 
 ## 秒を mm:ss にする。1 時間以上は h:mm:ss。

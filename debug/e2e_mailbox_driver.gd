@@ -21,7 +21,7 @@ extends RefCounted
 const ACTION_DELAY := 1.5
 
 ## ホームの「メール」ボタン
-const HOME_BUTTON := "Margin/Root/NavRow/MailButton"
+const HOME_BUTTON := "Margin/Root/Middle/RightNav/MailButton"
 const SCROLL := "Margin/Root/ListArea/ListScroll"
 const TABS_SCROLL := "Margin/Root/CategoryScroll"
 const TABS := "Margin/Root/CategoryScroll/CategoryTabs"
