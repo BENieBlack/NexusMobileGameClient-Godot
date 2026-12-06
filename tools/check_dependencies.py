@@ -55,7 +55,26 @@
   補助（architecture.md の記述から追加したルール）:
   S1  層ディレクトリ（presentation / domain / data）の外に置かれたファイル （1 節 階層）
   T1  本番コード（app/core/master_data/contexts）が tests/ debug/ を参照している （9 節）
+  許可リスト方式の規則（既存の違反を tools/dependency_pending.txt に棚上げして縮める。下の「許可リスト」）:
+  P3  presentation は domain/repositories/ の契約（Repository）を持たない
+  U1  domain/use_cases/ に Dictionary・型なし Array を書かない
+  U2  *_result.gd（domain）と domain/repositories/ の契約に Dictionary を書かない
+  H1  presentation は HTTPRequest・WebSocketPeer・FileAccess・DirAccess を使わない（D2 の presentation 版）
+  V1  可変の static var を書かない（RegEx のキャッシュ `static var _名前: RegEx` は可）
+  V2  型なし var を書かない
+  F1  presenter・app/・core/presentation/ のファイルは 400 行を超えない（超える分は増やさない）
+  PL1 許可リスト自体の不整合（形式の誤り・重複・未知の規則・既存規則への使用）
   （O1 は旧構成の参照を検出するルールだった。旧構成の削除に伴い廃止。ID は欠番のまま詰めない）
+
+許可リスト（tools/dependency_pending.txt。サーバーの PENDING 方式と同じ 3 つの約束）:
+  形式は 1 行 1 件、タブ区切りで「規則ID<TAB>パス<TAB>件数<TAB>理由」。# 始まりと空行は無視。理由は必須。
+  1. 違反があっても、許可リストの件数と一致していれば許す（既存の違反の棚上げ）
+  2. 許可リストに無い違反、または件数より多い違反は失敗（新しい違反を足さない）
+  3. 許可リストの件数より違反が少なければ失敗（解消した分だけ件数を減らす・0 なら行を消す。リストが縮む）
+  F1 だけは件数が「ファイルの行数」で、行数が減っても警告にとどめる（1 行の変更で上下するため）。
+  400 行以下になったら失敗（行の削除を促す）。増えたら失敗（段の都合で増やすときは理由つきで更新してレビューする）。
+  許可リストを使えるのは上の P3〜F1 だけ。既存の規則（D1〜T1）には使えない（PL1）。
+  理由が「恒久:」で始まる行は、移行が終わっても残してよい行（縮みの判定は同じ）。
 
   L1 の背景: オートロードのスクリプトに class_name を付けると、Godot が
   "Class hides an autoload singleton" のエラーにする（シングルトン名とクラス名が衝突する）。
@@ -94,6 +113,32 @@ NODE_FAMILY = {
 # domain の識別子として現れてはならないエンジン型（継承しなくても new() や型注釈で依存になるため）
 ENGINE_IDENTIFIERS = ("HTTPRequest", "FileAccess", "DirAccess", "PackedScene", "SceneTree")
 
+# 許可リストを使える規則（新しい規則だけ。既存の D1〜T1 は違反ゼロを保つので使えない）
+PENDING_RULES = ("P3", "U1", "U2", "H1", "V1", "V2", "F1")
+# 許可リストの既定の場所（--root からの相対）
+PENDING_REL = "tools/dependency_pending.txt"
+# F1: この行数を超えるファイルを違反とする
+F1_LIMIT = 400
+
+# --- 行単位の規則の正規表現（サニタイズ済みの行に当てる。コメントと文字列の中は空白になっている） ---
+# P3: Repository 契約の型（FooRepository）・変数名（foo_repository / _repository）・AppContext の取得メソッド
+# （AppContext.xxx_repository()）。変数名は `_repository` だけの形（接頭辞なし）も拾う（`\w*`）。
+# `\w+_repository` だと `_repository.calendars()` のような持ち回りの行を取りこぼす
+RE_P3 = re.compile(r"\w+Repository\b|\w*_repository\b|AppContext\.\w*repository\w*\(")
+RE_DICTIONARY = re.compile(r"\bDictionary\b")
+# U1: 要素の型の無い Array（Array[...] は可。PackedStringArray は \b の位置が違うので当たらない）
+RE_BARE_ARRAY = re.compile(r"\bArray\b(?!\[)")
+RE_H1 = re.compile(r"\b(?:HTTPRequest|WebSocketPeer|FileAccess|DirAccess)\b")
+# var / static var の宣言の頭。行頭の注釈（@onready など。引数つきも）を読み飛ばす
+_DECL_HEAD = r"^\s*(?:@\w+(?:\([^)]*\))?\s+)*"
+RE_STATIC_VAR = re.compile(_DECL_HEAD + r"static\s+var\b")
+# V1 で許可する RegEx のキャッシュ: `static var _名前: RegEx` / `static var _名前 := RegEx.new()`
+RE_STATIC_REGEX_CACHE = re.compile(_DECL_HEAD + r"static\s+var\s+_\w+\s*(?::\s*RegEx\b|:=\s*RegEx\b)")
+# V2: 型なし var。`var x = 1` と、初期値もない `var x`。`var x: T` / `var x := ...` は当たらない
+# 見逃し（対象外。現状の実測に影響なし）: 入れ子の括弧の注釈（`@export_range(0, abs(1)) var x = 1`。注釈の引数は
+# 括弧 1 段だけ読み飛ばす）と、1 行に書いた `func f(): var x = 1`（行頭が var でない）
+RE_UNTYPED_VAR = re.compile(_DECL_HEAD + r"(?:static\s+)?var\s+\w+\s*(?:=(?!=)|$)")
+
 # ファイルの置き場所。classify の戻り値。
 #   kind     : "app" / "core" / "master"（master_data）/ "contexts" / "tests" / "debug"
 #   ctx      : contexts のときのコンテキスト名（contexts/<ctx>/...）。それ以外は None
@@ -111,8 +156,10 @@ Ref = namedtuple("Ref", "line how label tgt tgt_path autoload")
 # 検出した違反 1 件。path は相対パス、line は 1 始まり、rule はルール ID（D1 など）
 Violation = namedtuple("Violation", "path line rule message")
 # run_check の戻り値。violations は Violation のリスト（path・行・ルール順）、
-# checked は検査したファイル数、skipped は検査対象外のディレクトリにあるファイル数
-Report = namedtuple("Report", "violations checked skipped")
+# checked は検査したファイル数、skipped は検査対象外のディレクトリにあるファイル数、
+# warnings は失敗にしない注意（F1 の行数の減少）の文字列リスト、
+# allowed は許可リストで許した件数 {規則ID: 件数}（F1 はファイル数）
+Report = namedtuple("Report", "violations checked skipped warnings allowed", defaults=((), {}))
 
 
 def classify(rel):
@@ -220,6 +267,8 @@ class FileInfo(object):
         self.rel = rel
         self.loc = classify(rel)
         self.clean, self.strings = sanitize(text)
+        # 行数（F1 用）。wc -l と同じ数え方で、末尾に改行が無ければ最後の 1 行も数える
+        self.line_count = text.count("\n") + (0 if not text or text.endswith("\n") else 1)
         # 各行の先頭オフセット。line_of が「文字位置 → 行番号」を二分探索で引くために使う
         self.starts = [0]
         for m in re.finditer("\n", self.clean):
@@ -516,6 +565,152 @@ def naming_violations(info):
     return out, stem
 
 
+def line_violations(info):
+    """許可リスト方式の規則（P3・U1・U2・H1・V1・V2）の違反を [(規則ID, 行, メッセージ)] で返す。
+
+    どの規則も「サニタイズ済みの行（コメントと文字列の中を空白にした行）を 1 行ずつ正規表現で調べる」だけで、
+    構文の解析はしない（引数リストが複数行に分かれていても、各行を調べるので漏れない）。
+    1 行に同じ規則の違反が複数あっても 1 件（件数は「違反の行数」）。
+    tests/・debug/ は対象にしない（本番コードの規則。V2 の範囲に合わせる）。
+    """
+    loc = info.loc
+    if loc.kind not in ("app", "core", "master", "contexts"):
+        return []
+    parts = info.rel.split("/")
+    name = parts[-1]
+    dirs = parts[:-1]
+    presentation = loc.layer == "presentation"
+    # U1: domain/use_cases/ の下のファイル
+    use_case = loc.layer == "domain" and "use_cases" in dirs
+    # U2: domain の *_result.gd と、domain/repositories/ の契約
+    contract = loc.layer == "domain" and (name.endswith("_result.gd") or "repositories" in dirs)
+    out = []
+    for no, line in enumerate(info.clean.split("\n"), 1):
+        if presentation:
+            m = RE_P3.search(line)
+            if m:
+                out.append(("P3", no, "presentation は Repository 契約を持たない（UseCase を呼ぶ）: " + m.group(0)))
+            m = RE_H1.search(line)
+            if m:
+                out.append(("H1", no, "presentation は通信・ファイルを直接使わない（data 層・UseCase へ）: " + m.group(0)))
+        if use_case:
+            m = RE_DICTIONARY.search(line) or RE_BARE_ARRAY.search(line)
+            if m:
+                out.append(("U1", no, "use_cases に Dictionary・型なし Array を書かない（型付きの値にする）: " + m.group(0)))
+        if contract:
+            m = RE_DICTIONARY.search(line)
+            if m:
+                out.append(("U2", no, "結果型・Repository 契約に Dictionary を書かない（型付きの値にする）: Dictionary"))
+        if RE_STATIC_VAR.search(line) and not RE_STATIC_REGEX_CACHE.search(line):
+            out.append(("V1", no, "可変の static var を書かない（RegEx のキャッシュ `static var _名前: RegEx` だけ可）"))
+        if RE_UNTYPED_VAR.search(line):
+            out.append(("V2", no, "var に型を書く（`var x: T` か `var x := ...`）"))
+    return out
+
+
+def f1_applies(info):
+    """F1（ファイルの大きさ）の対象か: presenter・app/・core/presentation/ のファイル（tests/・debug/ は除く）。"""
+    if info.loc.kind not in ("app", "core", "master", "contexts"):
+        return False
+    return (info.rel.endswith("_presenter.gd") or info.loc.kind == "app"
+            or info.rel.startswith("core/presentation/"))
+
+
+def load_pending(path):
+    """許可リストを読む。戻り値は ({(規則ID, パス): (件数, 理由, 行)}, [(行, メッセージ)])。
+
+    形式: 1 行 1 件、タブ区切りで「規則ID<TAB>パス<TAB>件数<TAB>理由」。# 始まりと空行は無視する。
+    形式の誤り（列の数・件数が正の整数でない・理由が空・未知の規則・同じ組の重複）は、
+    エラーの一覧に入れる（呼び出し側が PL1 の違反にする）。ファイルが無ければ空（棚上げなし）。
+    理由の中にタブがあってもよいように、4 列目以降はまとめて理由として扱う。
+    """
+    entries = {}
+    errors = []
+    if not os.path.isfile(path):
+        return entries, errors
+    with open(path, encoding="utf-8") as f:
+        for no, raw in enumerate(f.read().split("\n"), 1):
+            line = raw.rstrip("\r")
+            if not line.strip() or line.lstrip().startswith("#"):
+                continue
+            cols = line.split("\t", 3)
+            if len(cols) < 4:
+                errors.append((no, "4 列（規則ID<TAB>パス<TAB>件数<TAB>理由）で書く"))
+                continue
+            rule, rel, count, reason = (c.strip() for c in cols)
+            if rule not in PENDING_RULES:
+                errors.append((no, "許可リストを使える規則は %s だけ（既存の規則には使えない）: %s"
+                               % ("・".join(PENDING_RULES), rule)))
+                continue
+            if not re.fullmatch(r"[1-9]\d*", count):
+                errors.append((no, "件数は 1 以上の整数: %r（0 になったら行を削除する）" % count))
+                continue
+            if not reason:
+                errors.append((no, "理由は必須（恒久の行は「恒久:」で始める）"))
+                continue
+            if (rule, rel) in entries:
+                errors.append((no, "同じ規則・パスの行が重複している: %s %s" % (rule, rel)))
+                continue
+            entries[(rule, rel)] = (int(count), reason, no)
+    return entries, errors
+
+
+def apply_pending(raw, f1_lines, pending, pending_rel, known=None):
+    """違反の生の一覧に許可リストを当て、(違反のリスト, 警告のリスト, 許容した件数) を返す。
+
+    引数:
+      raw      : {(規則ID, パス): [Violation, ...]}（F1 以外）
+      f1_lines : {パス: 行数}（F1 の対象ファイルの行数。400 を超えるかは、ここで見る）
+      pending  : load_pending の entries
+      pending_rel: 許可リストの相対パス（失敗の出力で指すため）
+      known    : 検査したファイルの相対パスの集合（F1 の行の対象が消えたときの文言を分ける。省略すると分けない）
+
+    約束（3-1）: 件数が一致すれば許す／多ければ失敗／少なければ失敗（件数を減らす）。
+    F1 は「行数」が件数で、減ったときだけ警告にとどめ、400 行以下になったら失敗（行の削除を促す）。
+    """
+    out = []
+    warnings = []
+    allowed = {}
+    keys = set(raw) | set(pending)
+    keys |= {("F1", p) for p, n in f1_lines.items() if n > F1_LIMIT}
+    for key in sorted(keys):
+        rule, path = key
+        entry = pending.get(key)
+        a = entry[0] if entry else None
+        if rule == "F1":
+            n = f1_lines.get(path, 0)
+            n = n if n > F1_LIMIT else 0
+            if a is None:
+                out.append(Violation(path, 1, "F1", "%d 行で %d 行を超えている。分割するか、%s に理由つきで足す（増やさない）"
+                                     % (n, F1_LIMIT, pending_rel)))
+            elif n == 0 and known is not None and path not in known:
+                out.append(Violation(pending_rel, entry[2], "F1", "%s のファイルが無い（消した・移した・検査の対象外）。この行を削除する" % path))
+            elif n == 0:
+                out.append(Violation(pending_rel, entry[2], "F1", "%s は %d 行以下になった。この行を削除する" % (path, F1_LIMIT)))
+            elif n > a:
+                out.append(Violation(path, 1, "F1", "行数が許可リストの %d 行から %d 行に増えた。増やさない"
+                                     "（段の都合なら %s の件数と理由を更新してレビューする）" % (a, n, pending_rel)))
+            elif n < a:
+                warnings.append("%s: [F1] 行数が許可リストの %d 行から %d 行に減った。%s の件数を %d に直す"
+                                % (path, a, n, pending_rel, n))
+                allowed["F1"] = allowed.get("F1", 0) + 1
+            else:
+                allowed["F1"] = allowed.get("F1", 0) + 1
+            continue
+        vs = raw.get(key, [])
+        n = len(vs)
+        if a is None:
+            out.extend(vs)
+        elif n > a:
+            out.extend(Violation(v.path, v.line, v.rule, "%s（許可リストの %d 件を超えた。実測 %d 件）" % (v.message, a, n)) for v in vs)
+        elif n < a:
+            out.append(Violation(pending_rel, entry[2], rule, "%s の違反が許可リストの %d 件から %d 件に減った。件数を %d に直す%s"
+                                 % (path, a, n, n, "（0 なら行を削除する）" if n == 0 else "")))
+        else:
+            allowed[rule] = allowed.get(rule, 0) + n
+    return out, warnings, allowed
+
+
 def find_cycles(graph):
     """依存グラフから、強連結成分（=循環）を Tarjan 法で求める。
 
@@ -564,10 +759,11 @@ def find_cycles(graph):
     return comps
 
 
-def run_check(root):
+def run_check(root, pending_path=None):
     """root 以下の GDScript を検査して Report を返す（出力はしない。出力は main の仕事）。
 
     テストからも直接呼ばれるので、標準出力への表示や終了コードを持たない。
+    pending_path は許可リストのパス。省略すると root/tools/dependency_pending.txt（無ければ棚上げなし）。
     """
     root = os.path.abspath(root)
     # --- 1. ファイル収集と解析 ---
@@ -648,9 +844,30 @@ def run_check(root):
         add(head, first_edge.get((head, nxt), 1), "Y1",
             "preload が循環している: " + " ⇄ ".join(comp), "|".join(comp))
 
-    # --- 5. 出力順を決める（パス → 行 → ルール。実行ごとに同じ並びにするため） ---
-    violations = sorted(found.values(), key=lambda v: (v.path, v.line, v.rule))
-    return Report(violations, len(checked), skipped)
+    # --- 5. 許可リスト方式の規則（P3・U1・U2・H1・V1・V2・F1） ---
+    # 行単位の規則の違反と F1 の行数を集め、許可リストを当てる。許可リストの形式の誤りは PL1
+    explicit_pending = pending_path is not None
+    pending_path = pending_path or os.path.join(root, PENDING_REL)
+    pending_rel = PENDING_REL if pending_path == os.path.join(root, PENDING_REL) else os.path.basename(pending_path)
+    pending, pending_errors = load_pending(pending_path)
+    if explicit_pending and not os.path.isfile(pending_path):
+        # 明示したパスの打ち間違いで、許可リスト無し（＝棚上げ全部が失敗、または黙って空）にならないよう失敗にする
+        pending_errors.append((1, "--pending で指したファイルが無い: %s" % pending_path))
+    raw = {}
+    f1_lines = {}
+    for rel in checked:
+        info = infos[rel]
+        for rule, line, msg in line_violations(info):
+            raw.setdefault((rule, rel), []).append(Violation(rel, line, rule, msg))
+        if f1_applies(info):
+            f1_lines[rel] = info.line_count
+    pending_vs, warnings, allowed = apply_pending(raw, f1_lines, pending, pending_rel, set(checked))
+    extra = list(pending_vs)
+    extra.extend(Violation(pending_rel, no, "PL1", msg) for no, msg in pending_errors)
+
+    # --- 6. 出力順を決める（パス → 行 → ルール。実行ごとに同じ並びにするため） ---
+    violations = sorted(list(found.values()) + extra, key=lambda v: (v.path, v.line, v.rule))
+    return Report(violations, len(checked), skipped, sorted(warnings), allowed)
 
 
 def main(argv=None):
@@ -660,11 +877,18 @@ def main(argv=None):
     """
     parser = argparse.ArgumentParser(description="クライアントの依存方向チェック")
     parser.add_argument("--root", default=".", help="プロジェクトのルート（既定: カレント）")
+    parser.add_argument("--pending", default=None, help="許可リストのパス（既定: <root>/tools/dependency_pending.txt）")
     args = parser.parse_args(argv)
-    report = run_check(args.root)
+    report = run_check(args.root, args.pending)
     # 形式は「パス:行: [ルールID] メッセージ」。エディタや CI のログからジャンプしやすい
     for v in report.violations:
         print("%s:%d: [%s] %s" % (v.path, v.line, v.rule, v.message))
+    for w in report.warnings:
+        print("警告: " + w)
+    if report.allowed:
+        # 許可リストで棚上げした分。F1 だけは件数でなくファイル数
+        parts = ["%s %d%s" % (r, n, " ファイル" if r == "F1" else "") for r, n in sorted(report.allowed.items())]
+        print("許可リストで許容 %d 件（%s）" % (sum(report.allowed.values()), "・".join(parts)))
     print("違反 %d 件（検査 %d ファイル、検査対象外 %d ファイル）"
           % (len(report.violations), report.checked, report.skipped))
     return 1 if report.violations else 0

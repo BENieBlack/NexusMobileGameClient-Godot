@@ -20,7 +20,7 @@ res://
 │   └── scene_router.gd           # 画面遷移（旧 SceneManager）
 ├── core/                         # ゲーム非依存の基盤（HTTP・設定・Result 等。どこからも使える）
 │   ├── domain/                   # result.gd, app_error.gd, event_bus.gd, json_reader.gd 等
-│   ├── data/                     # http/（ApiClient・ApiResult・DocumentUrl = 規約・お知らせの本文の URL の解決）, config/（ApiConfig）, storage/
+│   ├── data/                     # http/（ApiClient・ApiResult・DocumentUrl = 規約・お知らせの本文の URL の解決）, config/（ApiConfig）, clock/（SystemClock）
 │   └── presentation/             # toast, loading, エラーダイアログ等の共通 UI。item_icon/（ItemIcon・生成物 ItemIconTable）、safe_area_margins.gd（ホームとログインボーナス画面が共有）、html_to_bbcode.gd（`HtmlToBbcode`。規約とお知らせの本文の HTML → BBCode。もとは agreement の presentation にあり、information と共有するため core へ移した）
 ├── master_data/                  # 読み取り専用の参照データ。コンテキストに属さない共有モジュール
 │   ├── domain/                   #   mst の読み取りモデル、Repository の契約、同期 UseCase（バージョン確認・更新判定）
@@ -53,14 +53,14 @@ presentation ──▶ domain ◀── data（domain の契約を実装する�
 | --- | --- |
 | 向き | presentation → domain ← data（data が domain の契約を実装）。**presentation は data を直接参照しない**。domain は presentation・data を参照しない |
 | domain | `Node` / `HTTPRequest` / `FileAccess` / シーンに依存しない。`RefCounted` だけで書く。単体テストをエンジン起動なしの軽さで書けること |
-| presenter | シーンのスクリプトは API・保存を直接呼ばず、UseCase だけを呼ぶ。UseCase の結果を表示に変える |
+| presenter | シーンのスクリプトは API・保存を直接呼ばず、UseCase だけを呼ぶ。UseCase の結果を表示に変える。domain の Repository 契約も持たない（規則 P3）。`HTTPRequest` などの通信・ファイルも使わない（規則 H1） |
 | UseCase | 1 操作 1 つ。専用の結果型を返す。Repository は契約（domain）を通して使う |
 | master_data | 下の 2-1 を参照。`contexts/*` → `master_data/domain` は読み取りのみ許可 |
 | 他コンテキスト | 相手の domain の公開 UseCase、または core の EventBus だけを使う。相手の entities・契約・data は参照しない |
 | core | contexts と app を参照しない（`core/presentation` はオートロード名の参照のみ可）。契約（core/domain）を定義し、contexts が実装して AppContext が結ぶ |
 | contexts | `res://app/` のパス参照（`preload` / `load`）をしない。**presentation だけは**、オートロード名 `AppContext`（UseCase の受け取り）・`SceneRouter`（遷移）・`Toast` / `EventBus` の参照を許す。**domain / data は app を参照しない**。UseCase の組み立ては AppContext だけが行う |
-| API 応答 | `data/api` で型付きオブジェクト（`*_response.gd`）に変換する（腐敗防止層）。null と欠落を同じに扱う規則（D3）はここに閉じ込める。domain に生の Dictionary を渡さない。応答の型・ローカル保存の実装は data に閉じ、domain には契約（基底クラス）だけがある |
-| オートロード | 最小に保つ: `AppContext` / `SceneRouter` / `EventBus` / `Toast`。状態はオートロードに置かず、コンテキストの Repository が持つ。**`AppContext._ready` では他のオートロードを呼ばない**（`EventBus` の購読登録のみ。通信・遷移・Toast は呼ばない）。デバッグ専用のオートロードは debug 用の置き場にする（9 節） |
+| API 応答 | `data/api` で型付きオブジェクト（`*_response.gd`）に変換する（腐敗防止層）。null と欠落を同じに扱う規則（D3）はここに閉じ込める。domain に生の Dictionary を渡さない（受け渡しの面は規則 U1・U2 で検査。既存の違反は許可リストで棚上げし、型付きの値へ移して縮める）。応答の型・ローカル保存の実装は data に閉じ、domain には契約（基底クラス）だけがある |
+| オートロード | 最小に保つ: `AppContext` / `SceneRouter` / `EventBus` / `Toast`。状態はオートロードに置かず、コンテキストの Repository が持つ。`Toast` は表示だけにして通信を持たない（規則 H1。今の `toast.gd` は許可リストの既存の違反）。**`AppContext._ready` では他のオートロードを呼ばない**（`EventBus` の購読登録のみ。通信・遷移・Toast は呼ばない）。デバッグ専用のオートロードは debug 用の置き場にする（9 節） |
 
 ### 2-1. master_data の位置づけ
 
@@ -85,7 +85,7 @@ presentation ──▶ domain ◀── data（domain の契約を実装する�
 | 層 | 置くもの |
 | --- | --- |
 | `core/domain/` | `Result`（成功/失敗の基底）、`AppError`（失敗の種別 `kind`・`error_code`・`message`・`retry_after`・メンテナンス情報）、`EventBus`、`JsonReader`（null と欠落を同一に扱う読み取り）、`Clock`（端末の現在時刻の契約。実装は `core/data/clock/SystemClock`）、`ServerDatetime`（サーバーの時刻文字列 `Y-m-d H:i:s`〔UTC〕を UNIX 秒に読む純粋関数。読めなければ -1）。API クライアントから見た契約（トークンの供給 `ApiAuthProvider`〔refresh の送信は `ApiClient` が持つ〕、`master_hash` の供給 `MasterHashProvider`）もここに置き、実装は contexts が持つ。`ItemIconResolver`（アイコンの絵のキーを決める純粋関数。絵が在るかは述語 `Callable` で受けるので `Texture2D` に依存せず、domain に置ける。D2）もここ。`EventBus` はオートロードで、`class_name` を付けない。依存チェック D2 は、`project.godot` の `[autoload]` に登録済みのオートロードだけ `core/domain` の Node 継承を許すので、登録しておく。`moon/`（背景の月の純関数 `MoonPhase`・`Hemisphere` と UseCase `GetBackgroundMoonUseCase`、表示値 `BackgroundMoonView`、デバッグ用の上書き `MoonOverride`）と `TimeZoneSource`（端末のタイムゾーンの契約。実装は `core/data/clock/SystemTimeZone`）もここ。UseCase は原則 `contexts/` に置くが、複数コンテキストが共有する表示専用のものは `core/domain/` に置いてよい |
-| `core/data/` | `http/ApiClient`（HTTP の窓口。分類・401 の自動 refresh・冪等キー・`X-Master-*`・`X-Platform` ヘッダー）、`http/ApiResult`（通信結果の値）、`http/HttpDate`（`Date` ヘッダーの解釈）、`clock/SystemClock`（端末時計。デバッグ用に `skew_seconds`）、`config/ApiConfig`（ベース URL・配信ホスト・Reverb の接続先と認証 URL。環境変数 `NEXUS_*` → `project.godot` の `[nexus]` → 既定値の順）、`storage/`（ファイル・設定の薄い入れ物） |
+| `core/data/` | `http/ApiClient`（HTTP の窓口。分類・401 の自動 refresh・冪等キー・`X-Master-*`・`X-Platform` ヘッダー）、`http/ApiResult`（通信結果の値）、`http/HttpDate`（`Date` ヘッダーの解釈）、`clock/SystemClock`（端末時計。デバッグ用に `skew_seconds`）、`config/ApiConfig`（ベース URL・配信ホスト・Reverb の接続先と認証 URL。環境変数 `NEXUS_*` → `project.godot` の `[nexus]` → 既定値の順） |
 | `core/presentation/` | `HtmlToBbcode`（規約・お知らせの本文用。状態なしの純関数）、`Toast`（オートロード）、ローディング、エラーダイアログなどの共通 UI。エラー種別ごとの表示文言の共通部分もここ。`item_icon/`（`ItemIcon` = アイコンの共通部品。`ItemIconTable` = 絵の `preload` 表で、`tools/icons/generate_icons.py` が作る生成物。置き場と手順は `docs/ASSETS.md`）、`NumberText`（桁区切り） |
 
 ### contexts/{context}
@@ -265,8 +265,34 @@ func sign_in(_device_id: String) -> Result:
 | S1 | `core/` `master_data/` `contexts/<ctx>/` のファイルは presentation / domain / data のいずれかの下に置く |
 | O1 | 欠番（旧構成の参照を検出するルール。旧構成の削除に伴い廃止。ID は詰めない。8 節） |
 | T1 | 本番コード（app / core / master_data / contexts）は `tests/` `debug/` を参照しない |
+| P3 | presentation（`core/presentation` を含む）は `domain/repositories/` の契約（`*Repository` の型・`*_repository` の変数・`AppContext.xxx_repository()`）を持たない。UseCase を呼ぶ。**許可リストあり** |
+| U1 | `domain/use_cases/` のファイルに `Dictionary` と、要素の型の無い `Array`（`Array[...]` は可）を書かない（引数・戻り値・ローカル変数・`is Dictionary` のどれでも）。**許可リストあり** |
+| U2 | domain の `*_result.gd` と `domain/repositories/` の契約に `Dictionary` を書かない。テーブル名からハッシュへの対応表 `table_hashes()` は恒久の許可。**許可リストあり** |
+| H1 | presentation（`core/presentation` を含む）に `HTTPRequest` / `WebSocketPeer` / `FileAccess` / `DirAccess` を書かない（D2 の presentation 版）。**許可リストあり** |
+| V1 | `static var` を書かない。ただし `static var _名前: RegEx`（RegEx のキャッシュ）は可。**許可リストあり** |
+| V2 | 型なし `var`（`var x = 1`・初期値なしの `var x`）を書かない。`var x: T`・`var x := ...` は可。対象は `app/ core/ master_data/ contexts/`。**許可リストあり** |
+| F1 | `*_presenter.gd`・`app/`・`core/presentation/` のファイルは 400 行以下。超えるものは許可リストに現在の行数を書き、**増やさない**（分割は強制しない）。**許可リストあり** |
+| PL1 | 許可リスト自体の不整合（列の数・件数・理由の欠け、未知の規則、既存の規則への使用、重複）。許可リストでは許せない |
 
-`app/`・`tests/`・`debug/` は参照の制限を受けない（`tests/` `debug/` は D2 以外の層の規則も対象外）。
+`app/`・`tests/`・`debug/` は参照の制限を受けない（`tests/` `debug/` は D2 以外の層の規則も対象外）。P3〜F1 は本番コード（app / core / master_data / contexts）だけが対象で、`tests/` `debug/` は見ない。
+
+**規則 ID の注意**: この表の ID は検査の規則の ID。他の設計 md の `U1`・`P1`・`N2` などの記号は別の意味で使われている（例: `client-secret-protection` の U1〜U11）。他の md から規則を指すときは「規則 U1」と書く。R1（契約と実装の命名）・N2（`mst_` の命名）は S6 で足す予定（`docs/design/client-architecture/client_design.md`）。
+
+### 許可リスト（既存の違反の棚上げ）
+
+P3〜F1 は、既存の違反を **`tools/dependency_pending.txt`** に棚上げして入れた規則。サーバーの `api/tests/Architecture/` の `PENDING` と同じ方式で、約束は 3 つ。
+
+1. 違反が許可リストの件数と**一致**すれば通る
+2. 許可リストに無い違反、または件数より**多い**違反は失敗（新しい違反を足さない）
+3. 許可リストの件数より違反が**少なければ失敗**（解消した分だけ件数を減らし、0 になった行は削除する。リストが縮む）
+
+- 形式は 1 行 1 件、タブ区切りで `規則ID<TAB>パス<TAB>件数<TAB>理由`。`#` 始まりと空行は無視。件数は、その規則がそのファイルで数える違反の**行数**（1 行に複数あっても 1 件）。理由は必須
+- 検出は「コメントと文字列リテラルの中を空白にした行（`sanitize` の結果）を 1 行ずつ正規表現で調べる」だけ。構文は解析しないので、複数行の引数リストの途中の行も拾い、コメント・文字列の中の語は拾わない
+- **F1 だけ**件数が「ファイルの行数」。増えたら失敗、減ったら警告にとどめ（1 行の変更で上下するため）、400 行以下になったら失敗（行を削除する）。段の都合で増えるときは、その PR が件数を書き換え、理由に増えた分と理由を書いてレビューで確かめる
+- 理由が `恒久:` で始まる行は、移行が終わっても残してよい（縮みの判定は同じ）。移行が終わって残ってよいのは、恒久と、見送りの理由つきの行だけ
+- 許可リストを使えるのは P3〜F1 だけ。既存の規則（D1〜T1）には使えず、違反は設計の誤りとして直す。**抑止コメントは今までどおり用意しない**。許可リストへの追加は、この移行（`docs/design/client-architecture/client_design.md`）の間の**既存の違反に限る**。新しい違反は足さず、直す
+- 出力は `パス:行: [ID] 内容`。許可リストで許した件数は「許可リストで許容 N 件（規則別）」の 1 行で表示する
+
 
 ## 10. 画面の流れ
 

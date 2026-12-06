@@ -1,0 +1,31 @@
+# 依存検査の許可リスト（既存の違反の棚上げ。設計: docs/design/client-architecture/client_design.md の 3 節）
+#
+# 形式: 規則ID<TAB>パス<TAB>件数<TAB>理由（1 行 1 件。# 始まりと空行は無視。理由は必須）
+# 約束（tools/check_dependencies.py が検査する）:
+#   - 違反が件数と一致していれば許す。許可リストに無い違反・件数より多い違反は失敗
+#   - 違反が件数より少なければ失敗。解消した分だけ件数を減らし、0 になったら行を削除する
+#   - F1 の件数は「ファイルの行数」。増えたら失敗、減ったら警告、400 行以下になったら失敗（行を削除する）
+#   - 理由が「恒久:」で始まる行は、移行が終わっても残してよい（縮みの判定は同じ）
+#   - 理由が「見送り:」で始まる行（設計 3-3。presenter の F1 4 件）も、移行が終わったあと残してよい（増やさない・
+#     400 行以下になったら削除、の判定は同じ。見送りをやめるときは行を削除して分割する）
+#   - 使える規則は P3・U1・U2・H1・V1・V2・F1 だけ。この移行の間の既存の違反に限り、新しい違反は足さない
+#   - F1 で段の都合により行数を増やすときは、理由に増えた分と理由を書き、レビューで確かめる
+P3	contexts/login/presentation/login_bonus/login_bonus_presenter.gd	6	S2 で UseCase 経由にして解消する（presenter が LoginBonusRepository を直接持つ）
+U1	contexts/player/domain/use_cases/apply_updated_resources_use_case.gd	10	S5a〜S5c で型付きの値（UpdatedResources など）にして解消する（つなぎで残る）
+U1	contexts/player/domain/use_cases/apply_login_data_use_case.gd	5	S5a〜S5c で型付きの値にして解消する
+U1	contexts/information/domain/use_cases/apply_login_information_use_case.gd	1	S5c で information の型（SysInformation）にして解消する
+U1	contexts/player/domain/use_cases/get_home_summary_use_case.gd	1	S5b で PlayerState を型付けして解消する
+U2	contexts/login/domain/entities/login_data_result.gd	8	S5a・S5b で型付きの値にして解消する（S5b で 2 件まで縮む）
+U2	contexts/login/domain/entities/receive_vip_login_bonus_result.gd	2	S5a で型付きの値にして解消する
+U2	contexts/mailbox/domain/entities/receive_all_mail_result.gd	2	S5a で型付きの値（UpdatedResources）にして解消する
+U2	contexts/mailbox/domain/entities/receive_mail_result.gd	2	S5a で型付きの値（UpdatedResources）にして解消する
+U2	master_data/domain/repositories/master_storage_repository.gd	1	恒久: table_hashes() はテーブル名からハッシュへの対応表で、行の型を持たないため Dictionary のままにする
+H1	core/presentation/toast.gd	11	S3 で通信を ReverbClient（data 層）へ分けて解消する
+V1	core/presentation/error_view.gd	2	S4 で tick_seconds を引数・定数に、_next_token を予約の参照に変えて解消する
+V2	core/presentation/toast.gd	37	S3 の書き直しで型を付けて解消する
+F1	app/app_context.gd	569	S7 でモジュールに分けて 400 行以下にする（S7 より前の増加は一時的。増やすときは理由を書く）
+F1	core/presentation/toast.gd	544	S3 で 250 行前後に縮めて削除する
+F1	contexts/mailbox/presentation/mailbox/mailbox_presenter.gd	753	見送り: presenter の分割は今回やらない（増やさない）
+F1	contexts/login/presentation/login_bonus/login_bonus_presenter.gd	497	見送り: presenter の分割は今回やらない（増やさない）
+F1	contexts/information/presentation/information/information_presenter.gd	458	見送り: presenter の分割は今回やらない（増やさない）
+F1	contexts/notification/presentation/notification/notification_presenter.gd	414	見送り: presenter の分割は今回やらない（増やさない）

@@ -22,7 +22,7 @@
 | 用途 | コマンド |
 | --- | --- |
 | CI と同じ検査 | `make check`（結果だけ: `make check-quiet`） |
-| 依存方向チェック | `make check-deps`（`tools/check_dependencies.py` とその単体テスト） |
+| 依存方向チェック | `make check-deps`（`tools/check_dependencies.py` とその単体テスト。既存の違反の棚上げは `tools/dependency_pending.txt` の許可リスト。縮みも失敗にするので、解消したら件数を減らす。詳細は architecture.md 9 節） |
 | 初回の準備（GdUnit4 と lint 用の Python 環境） | `make setup-tools`（GdUnit4 は git に入れず、`tools/install_gdunit4.sh` が版と SHA を固定して `addons/gdUnit4/` に入れる） |
 | テスト（GdUnit4、ヘッドレス） | `make test`（結果だけ: `make test-quiet`）。結果の XML は `reports/` |
 | lint / 整形 | `make lint` / `make format-check` / `make format`（新構成のディレクトリだけ） |
