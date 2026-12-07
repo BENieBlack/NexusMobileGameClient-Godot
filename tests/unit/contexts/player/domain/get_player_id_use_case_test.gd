@@ -8,7 +8,9 @@ func test_returns_my_id_and_empty_when_cleared() -> void:
 	var repository := LocalPlayerRepository.new()
 	var use_case := GetPlayerIdUseCase.new(repository)
 	assert_str(use_case.handle()).is_empty()
-	ApplyLoginDataUseCase.new(repository).handle({"my_id": "abc"}, {})
+	ApplyLoginDataUseCase.new(repository).handle(
+		PlayerFixtures.snapshot({"sys_player": {"my_id": "abc"}})
+	)
 	assert_str(use_case.handle()).is_equal("abc")
 	repository.clear()
 	assert_str(use_case.handle()).is_empty()

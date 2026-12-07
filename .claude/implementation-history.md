@@ -236,3 +236,17 @@
 - スタミナの `recovery_rate_multiplier`・`last_recovery_at` は文字列で持つ（読めない値は空文字。読む側は元から「読めなければ 0・-1」なので結果は同じ）
 - 許可リスト: U2 の 3 ファイル（`receive_vip_login_bonus_result.gd`・`receive_all_mail_result.gd`・`receive_mail_result.gd` 各 2 件）を削除（U2 は 15 → 9 件）。U1 は 17 件のまま
 - テスト: 新規 `trx_models_test.gd`・`updated_resources_response_test.gd`。`apply_updated_resources_use_case_test.gd` は辞書の入力を `UpdatedResourcesResponse.from_variant` で型付きにして渡す形にし、型付きの直接入力・`has_*` が偽・削除行のテストを足した。応答・結果型を使うテストは型付きの値に書き換え
+
+## 辞書の境界その 2: SysPlayer・PlayerSnapshot・PlayerState を型付きにする（client-architecture S5b。2026-12）
+
+設計: [docs/design/client-architecture/client_design.md](../docs/design/client-architecture/client_design.md) 2-2。login 応答の player 部分と `PlayerState` を辞書から型付きに変えた。S5a の一時のつなぎ（`to_dict()`・`TrxRowValue` への委譲）は消した。
+
+- 新規 `core/domain/models/`: `SysPlayer`（`my_id`・`name`・`level`・`level_exp`・`vip_point`・`total_paid_amount`・`last_login_at`。`level` は読めなければ -1）、`PlayerSnapshot`（`sys_player`・`items`・`wallets`・`staminas`・`diamond`・`server_time_offset_seconds`・`has_server_time`。`sys_player` は非 null の既定値つき）。行の型 4 つから `to_dict()` を削除
+- `LoginResponse` が `PlayerSnapshot` を作る（`player`）。一覧 3 種と `trx_diamond` の変換は S5a の `UpdatedResourcesResponse.from_variant` を共有（行の読み方を二重に持たない）。`sys_player` の変換（名前・時刻は文字列だけ、数量は整数、`level` は数値だけ）は `LoginResponse` の中。`TRX_LIST_KEYS`（`LoginResponse` と `PlayerState`）は削除
+- `LoginDataResult` は `sys_player`・`trx_lists`・`trx_diamond`・サーバー時刻の 4 項目を `player: PlayerSnapshot` 1 つに（コンストラクタは `error, player, login_bonuses, login_bonus_calendars, information_list`）。`LoginApiRepository` は `Date` ヘッダーのオフセットを `result.player` に書く。`LoginUseCase` は `ApplyLoginDataUseCase.handle(fetched.player)` を呼ぶ（順序・副作用は同じ）
+- `PlayerState` は `sys_player: SysPlayer`・`items`・`wallets`・`staminas`・`diamond: TrxDiamond` を持つ。`trx_list()`・`is_row_deleted()`・`to_int()` は削除。`is_empty()` は「`sys_player` が null か」（ログイン後は `ApplyLoginDataUseCase` が必ず `sys_player` を入れるので、結果は同じ）
+- `ApplyLoginDataUseCase`・`ApplyUpdatedResourcesUseCase`・`GetHomeSummaryUseCase`・`CoinAmount`・`DiamondTotal` を型付きに。主キーでの差し替えは、要素の型ごとに 3 関数（型付き配列に `Array` 汎用が使えないため U1 を満たす形）
+- **ユニット・装備の保持をやめた**（`trx_unit_list`・`trx_equipment_list`。読む処理が無く、メモリのみ。画面・e2e に影響なし）。`debug/verify_auth_login.gd` の件数の出力は items・wallets・staminas・diamond の有無に
+- 挙動の差（バグ側の修正・境界）: 主キーが空の一覧の行は login でも捨てる（旧は辞書のまま保持していたが読む道が無かった）。`sys_player.my_id` が null のとき旧は `"<null>"`、新は空文字。名前が文字列でないときは旧も空文字
+- 許可リスト: U1 の `apply_updated_resources_use_case.gd` 10・`apply_login_data_use_case.gd` 5・`get_home_summary_use_case.gd` 1 を削除（U1 は `apply_login_information_use_case.gd` 1 件だけ）。U2 の `login_data_result.gd` は 8 → 2（`information_list` の項目とコンストラクタ引数。S5c で消える）
+- テスト: 新規 `tests/unit/contexts/player/player_fixtures.gd`（login 本文の辞書から本番の `LoginResponse` を通して `PlayerSnapshot`・`PlayerState` を作る）。`apply_login_data_use_case_test.gd`・`apply_updated_resources_use_case_test.gd`・`diamond_total_test.gd`・`login_response_test.gd`・`trx_models_test.gd` ほかを型付きの入力に直した。観点は維持（`is_empty()` の変更・`sys_player` の型違い・読めない行を捨てる・旧キー `free_amount` を足さない・削除行）

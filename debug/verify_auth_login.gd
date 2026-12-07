@@ -119,17 +119,14 @@ func _login_and_report(ctx: Node, label: String) -> void:
 	if result.ok:
 		var player: PlayerState = ctx._player_repository.current()
 		var bonuses: Array[LoginBonus] = ctx._login_bonus_repository.list()
-		var counts: Array = []
-		for list_key in PlayerState.TRX_LIST_KEYS:
-			counts.append(
-				"%s=%d" % [list_key.trim_suffix("_list"), player.trx_list(list_key).size()]
-			)
 		print(
 			(
-				"    取り込み: sys_player=%d項目 %s login_bonus=%d件 user_id有=%s"
+				"    取り込み: items=%d wallets=%d staminas=%d diamond有=%s login_bonus=%d件 user_id有=%s"
 				% [
-					player.sys_player.size(),
-					" ".join(counts),
+					player.items.size(),
+					player.wallets.size(),
+					player.staminas.size(),
+					player.diamond != null,
 					bonuses.size(),
 					player.user_id() != ""
 				]

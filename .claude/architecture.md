@@ -59,7 +59,7 @@ presentation ──▶ domain ◀── data（domain の契約を実装する�
 | 他コンテキスト | 相手の domain の公開 UseCase、または core の EventBus だけを使う。相手の entities・契約・data は参照しない |
 | core | contexts と app を参照しない（`core/presentation` はオートロード名の参照のみ可）。契約（core/domain）を定義し、contexts が実装して AppContext が結ぶ |
 | contexts | `res://app/` のパス参照（`preload` / `load`）をしない。**presentation だけは**、オートロード名 `AppContext`（UseCase の受け取り）・`SceneRouter`（遷移）・`Toast` / `EventBus` の参照を許す。**domain / data は app を参照しない**。UseCase の組み立ては AppContext だけが行う |
-| API 応答 | `data/api` で型付きオブジェクト（`*_response.gd`）に変換する（腐敗防止層）。null と欠落を同じに扱う規則（D3）はここに閉じ込める。domain に生の Dictionary を渡さない（受け渡しの面は規則 U1・U2 で検査。型は `core/domain/models/` に置く。`updated_resources` は S5a で `UpdatedResources` に移した。既存の違反は許可リストで棚上げし、型付きの値へ移して縮める）。応答の型・ローカル保存の実装は data に閉じ、domain には契約（基底クラス）だけがある |
+| API 応答 | `data/api` で型付きオブジェクト（`*_response.gd`）に変換する（腐敗防止層）。null と欠落を同じに扱う規則（D3）はここに閉じ込める。domain に生の Dictionary を渡さない（受け渡しの面は規則 U1・U2 で検査。型は `core/domain/models/` に置く。`updated_resources` は S5a で `UpdatedResources` に、login の player 部分は S5b で `PlayerSnapshot`（`SysPlayer`・`TrxItem` など）に移した。既存の違反は許可リストで棚上げし、型付きの値へ移して縮める）。応答の型・ローカル保存の実装は data に閉じ、domain には契約（基底クラス）だけがある |
 | オートロード | 最小に保つ: `AppContext` / `SceneRouter` / `EventBus` / `Toast`。状態はオートロードに置かず、コンテキストの Repository が持つ。`Toast` は表示だけで通信を持たない（規則 H1。Reverb の接続・受信は notification の `data/realtime/ReverbClient`。`EventBus.toast_requested` を受けて出す）。**`AppContext._ready` では他のオートロードを呼ばない**（`EventBus` の購読登録のみ。通信・遷移・Toast は呼ばない）。デバッグ専用のオートロードは debug 用の置き場にする（9 節） |
 
 ### 2-1. master_data の位置づけ
@@ -222,7 +222,7 @@ func sign_in(_device_id: String) -> Result:
 | `scripts/services/auth_service.gd` | `contexts/auth/domain/use_cases/authenticate_use_case.gd` と `data/`（`repositories/auth_api_repository.gd`、`api/` の署名） |
 | `scripts/managers/user_data_manager.gd` | トークンは `contexts/auth/data/repositories/local_auth_token_repository.gd`、所持データは `contexts/player/`、ログインボーナスは `contexts/login/` |
 | `scripts/managers/master_data_manager.gd` / `scripts/repositories/mst_*` / `scripts/models/mst/*` | `master_data/`（`Mst*` の読み取りモデルと Repository、同期 UseCase） |
-| `scripts/models/sys/*`・`trx/*` | `agreement` の `SysAgreement`、`player` の `PlayerState`（trx 一覧は Dictionary のまま保持）。使われなくなった旧モデルは削除 |
+| `scripts/models/sys/*`・`trx/*` | `agreement` の `SysAgreement`、`player` の `PlayerState`（S5b で型付き。`SysPlayer`・`TrxItem` などを保持。ユニット・装備は保持しない）。使われなくなった旧モデルは削除 |
 | `scenes/title/` `agreement/` `login_bonus/` `home/` | `contexts/{auth,agreement,login,player}/presentation/<画面>/`（`*.tscn` と `*_presenter.gd`） |
 | `scenes/api_test/` | `debug/api_test/`（エクスポート除外） |
 | `scripts/managers/scene_manager.gd` | `app/scene_router.gd` |

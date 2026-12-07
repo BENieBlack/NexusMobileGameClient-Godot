@@ -22,20 +22,25 @@ func before_test() -> void:
 	)
 
 
+func _player_of(my_id: String) -> PlayerSnapshot:
+	return PlayerFixtures.snapshot({"sys_player": {"my_id": my_id}})
+
+
 ## 前提: 成功の結果（プレイヤー・所持データ・ログインボーナス 1 件）。操作: handle("k")。
 ## 期待: player に反映され、ログインボーナスが login の Repository に入り、指定した冪等キーで送る。
 func test_success_applies_player_and_bonuses() -> void:
 	var bonus := LoginBonus.new("u", "gold", "gold", 100)
 	var bonuses: Array[LoginBonus] = [bonus]
-	_login.result = LoginDataResult.new(
-		null, {"my_id": "abc"}, {"trx_wallet_list": [{"mst_item_id": "gold"}]}, bonuses
+	var player := PlayerFixtures.snapshot(
+		{"sys_player": {"my_id": "abc"}, "trx_wallet_list": [{"mst_item_id": "gold"}]}
 	)
+	_login.result = LoginDataResult.new(null, player, bonuses)
 	var result := await _use_case.handle("k")
 
 	assert_bool(result.ok).is_true()
 	assert_array(_login.keys).contains_exactly(["k"])
 	assert_str(_player.current().user_id()).is_equal("abc")
-	assert_int(_player.current().trx_list("trx_wallet_list").size()).is_equal(1)
+	assert_int(_player.current().wallets.size()).is_equal(1)
 	assert_int(_bonuses.list().size()).is_equal(1)
 
 
@@ -43,7 +48,9 @@ func test_success_applies_player_and_bonuses() -> void:
 func test_empty_bonus_replaces_previous() -> void:
 	var old: Array[LoginBonus] = [LoginBonus.new("old")]
 	_bonuses.replace(old)
-	_login.result = LoginDataResult.new(null, {"my_id": "abc"})
+	_login.result = LoginDataResult.new(
+		null, PlayerFixtures.snapshot({"sys_player": {"my_id": "abc"}})
+	)
 	await _use_case.handle("k")
 	assert_array(_bonuses.list()).is_empty()
 
@@ -76,7 +83,7 @@ func test_empty_key_is_generated() -> void:
 ## 失敗した login では前回の段の進捗を壊さない。
 func test_success_replaces_calendars_and_failure_keeps_them() -> void:
 	var calendars := LoginBonusCalendars.new(LoginBonusCalendar.new("lb1", 2, true, true))
-	_login.result = LoginDataResult.new(null, {"my_id": "a"}, {}, [], {}, 0, false, calendars)
+	_login.result = LoginDataResult.new(null, _player_of("a"), [], calendars)
 	await _use_case.handle("k")
 	assert_str(_bonuses.calendars().normal.mst_id).is_equal("lb1")
 	assert_object(_bonuses.calendars().vip).is_null()
@@ -86,7 +93,7 @@ func test_success_replaces_calendars_and_failure_keeps_them() -> void:
 	assert_str(_bonuses.calendars().normal.mst_id).is_equal("lb1")
 
 	# 旧サーバー（新キー無し）の成功では、前回の段を残さず空にする。clear でも空になる
-	_login.result = LoginDataResult.new(null, {"my_id": "a"})
+	_login.result = LoginDataResult.new(null, _player_of("a"))
 	await _use_case.handle("k")
 	assert_bool(_bonuses.calendars().has_any()).is_false()
 	_bonuses.replace_calendars(calendars)
@@ -97,7 +104,7 @@ func test_success_replaces_calendars_and_failure_keeps_them() -> void:
 ## 前提: お知らせの一覧つき（辞書のまま）の成功の結果。期待: information の公開 UseCase に渡り、メモリに置かれる。
 func test_success_passes_information_list() -> void:
 	var rows: Array[Dictionary] = [{"sys_information_id": 4, "title": "a"}]
-	_login.result = LoginDataResult.new(null, {"my_id": "a"}, {}, [], {}, 0, false, null, rows)
+	_login.result = LoginDataResult.new(null, _player_of("a"), [], null, rows)
 	await _use_case.handle("k")
 	assert_int(_information.list().size()).is_equal(1)
 	assert_int(_information.list()[0].id).is_equal(4)
@@ -107,7 +114,7 @@ func test_success_passes_information_list() -> void:
 func test_success_without_information_list_clears_memory() -> void:
 	var old: Array[InformationItem] = [InformationItem.new(1)]
 	_information.replace(old)
-	_login.result = LoginDataResult.new(null, {"my_id": "a"})
+	_login.result = LoginDataResult.new(null, _player_of("a"))
 	await _use_case.handle("k")
 	assert_array(_information.list()).is_empty()
 
@@ -117,9 +124,7 @@ func test_failure_does_not_touch_information() -> void:
 	var old: Array[InformationItem] = [InformationItem.new(1)]
 	_information.replace(old)
 	var rows: Array[Dictionary] = [{"sys_information_id": 9}]
-	_login.result = LoginDataResult.new(
-		AppError.new(AppError.Kind.NETWORK), {}, {}, [], {}, 0, false, null, rows
-	)
+	_login.result = LoginDataResult.new(AppError.new(AppError.Kind.NETWORK), null, [], null, rows)
 	await _use_case.handle("k")
 	assert_int(_information.list().size()).is_equal(1)
 	assert_int(_information.list()[0].id).is_equal(1)

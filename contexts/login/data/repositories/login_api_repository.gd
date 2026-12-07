@@ -40,6 +40,6 @@ func _apply_server_time(result: LoginDataResult, headers: PackedStringArray) -> 
 	if server_unix == HttpDate.INVALID:
 		push_warning("login 応答の Date ヘッダーを読めません。端末の時計だけを使います")
 		return
-	result.server_time_offset_seconds = server_unix - _clock.now_unix()
-	result.has_server_time = true
-	print("サーバー時刻のオフセット: %d 秒" % result.server_time_offset_seconds)
+	result.player.server_time_offset_seconds = server_unix - _clock.now_unix()
+	result.player.has_server_time = true
+	print("サーバー時刻のオフセット: %d 秒" % result.player.server_time_offset_seconds)

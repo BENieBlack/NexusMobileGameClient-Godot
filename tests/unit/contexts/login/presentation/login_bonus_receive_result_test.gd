@@ -178,9 +178,9 @@ func test_success_applies_updated_resources_to_player() -> void:
 	await get_tree().process_frame
 	var player: LocalPlayerRepository = made[1]
 	var state := player.current()
-	assert_int(int(state.trx_list("trx_wallet_list")[0]["free_amount"])).is_equal(1500)
-	assert_int(int(state.trx_list("trx_item_list")[0]["free_amount"])).is_equal(70)
-	assert_int(int(state.trx_list("trx_stamina_list")[0]["current_stamina"])).is_equal(40)
+	assert_int(state.wallets[0].free_amount).is_equal(1500)
+	assert_int(state.items[0].free_amount).is_equal(70)
+	assert_int(state.staminas[0].current_stamina).is_equal(40)
 
 
 # ------------------------------------------------ 失敗 ----

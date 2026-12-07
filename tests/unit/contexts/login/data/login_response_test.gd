@@ -1,11 +1,21 @@
 ## LoginResponse（login 応答の取り込み）の単体テスト。null と欠落を同じに扱う規則（D3）と、
-## 5 種の一覧・単数の trx_diamond・ログインボーナスの変換を確かめる。
+## 型付きの player（SysPlayer・所持データ 3 種・単数の trx_diamond）・ログインボーナスの変換を確かめる。
+## ユニット・装備は読まない（保持をやめた。設計 2-2）。
 extends GdUnitTestSuite
 
 
 func _full_body() -> Dictionary:
 	return {
-		"sys_player": {"my_id": "abc", "level": 1, "total_paid_amount": "0.00"},
+		"sys_player":
+		{
+			"my_id": "abc",
+			"name": "taro",
+			"level": 1,
+			"level_exp": 20.0,
+			"vip_point": 3,
+			"total_paid_amount": "0.00",
+			"last_login_at": "2026-11-14 02:03:19",
+		},
 		"trx_unit_list": [{"trx_unit_id": "u1"}],
 		"trx_item_list": [{"mst_item_id": "potion"}, {"mst_item_id": "ether"}],
 		"trx_wallet_list": [{"mst_item_id": "gold"}],
@@ -27,31 +37,25 @@ func _full_body() -> Dictionary:
 
 
 ## 前提: 9 項目すべてがある応答。操作: from_dict → to_domain。
-## 期待: sys_player と 5 種の件数、ログインボーナスの型（amount は int、null は空）が取り込める。
+## 期待: sys_player の項目と所持データ 3 種・ダイヤの件数が型付きで取り込め、ログインボーナスの型（amount は int、null は空）も読める。
 func test_full_response_is_imported() -> void:
 	var result := LoginResponse.from_dict(_full_body()).to_domain()
 
 	assert_bool(result.ok).is_true()
-	assert_str(str(result.sys_player["my_id"])).is_equal("abc")
-	(
-		assert_array(result.trx_lists.keys())
-		. contains_exactly_in_any_order(
-			[
-				"trx_unit_list",
-				"trx_item_list",
-				"trx_wallet_list",
-				"trx_equipment_list",
-				"trx_stamina_list",
-			]
-		)
-	)
-	assert_int(result.trx_lists["trx_unit_list"].size()).is_equal(1)
-	assert_int(result.trx_lists["trx_item_list"].size()).is_equal(2)
-	assert_int(result.trx_lists["trx_wallet_list"].size()).is_equal(1)
-	assert_bool(result.trx_lists.has("trx_diamond_list")).is_false()
-	assert_int(int(result.trx_diamond["paid_amount"])).is_equal(30)
-	assert_int(result.trx_lists["trx_equipment_list"].size()).is_equal(1)
-	assert_int(result.trx_lists["trx_stamina_list"].size()).is_equal(1)
+	var player := result.player
+	assert_str(player.sys_player.my_id).is_equal("abc")
+	assert_str(player.sys_player.name).is_equal("taro")
+	assert_int(player.sys_player.level).is_equal(1)
+	assert_int(player.sys_player.level_exp).is_equal(20)
+	assert_int(player.sys_player.vip_point).is_equal(3)
+	assert_int(player.sys_player.total_paid_amount).is_equal(0)
+	assert_str(player.sys_player.last_login_at).is_equal("2026-11-14 02:03:19")
+	assert_int(player.items.size()).is_equal(2)
+	assert_str(player.items[1].mst_item_id).is_equal("ether")
+	assert_int(player.wallets.size()).is_equal(1)
+	assert_int(player.staminas.size()).is_equal(1)
+	assert_str(player.staminas[0].recovery_rate_multiplier).is_equal("1.00")
+	assert_int(player.diamond.paid_amount).is_equal(30)
 	assert_int(result.login_bonuses.size()).is_equal(1)
 	var bonus := result.login_bonuses[0]
 	assert_str(bonus.type).is_equal("gold")
@@ -62,15 +66,18 @@ func test_full_response_is_imported() -> void:
 
 
 ## 前提: 一覧のキーが null のもの・欠落しているもの・sys_player が null。操作: from_dict。
-## 期待: 落ちずに、配列は []、辞書（trx_diamond を含む）は {} になる（null を型付きの変数に渡す事故を防ぐ。D3）。
+## 期待: 落ちずに、一覧は空、sys_player は既定値（level は -1）、trx_diamond は null になる（D3）。
 func test_null_and_missing_are_treated_the_same() -> void:
 	var response := LoginResponse.from_dict(
-		{"sys_player": null, "trx_unit_list": null, "login_bonus_list": null}
+		{"sys_player": null, "trx_item_list": null, "login_bonus_list": null}
 	)
-	assert_dict(response.sys_player).is_empty()
-	assert_int(response.trx_lists.size()).is_equal(5)
-	for key in response.trx_lists:
-		assert_array(response.trx_lists[key]).is_empty()
+	var player := response.player
+	assert_str(player.sys_player.my_id).is_equal("")
+	assert_int(player.sys_player.level).is_equal(-1)
+	assert_array(player.items).is_empty()
+	assert_array(player.wallets).is_empty()
+	assert_array(player.staminas).is_empty()
+	assert_object(player.diamond).is_null()
 	assert_array(response.login_bonus_list).is_empty()
 
 
@@ -78,8 +85,49 @@ func test_null_and_missing_are_treated_the_same() -> void:
 func test_empty_body_gives_empty_success() -> void:
 	var result := LoginResponse.from_dict({}).to_domain()
 	assert_bool(result.ok).is_true()
-	assert_dict(result.sys_player).is_empty()
+	assert_str(result.player.sys_player.my_id).is_equal("")
 	assert_array(result.login_bonuses).is_empty()
+
+
+## 前提: sys_player の項目が型違い（name が null・level が文字列・数量が文字列）。期待: name は空文字、level は -1、数量は 0。
+## level が float（JSON の数値）なら整数になる。
+func test_sys_player_wrong_types_use_defaults() -> void:
+	var broken := (
+		LoginResponse
+		. from_dict(
+			{
+				"sys_player":
+				{"my_id": null, "name": null, "level": "x", "vip_point": "1", "last_login_at": 5}
+			}
+		)
+		. player
+		. sys_player
+	)
+	assert_str(broken.my_id).is_equal("")
+	assert_str(broken.name).is_equal("")
+	assert_int(broken.level).is_equal(-1)
+	assert_int(broken.vip_point).is_equal(0)
+	assert_str(broken.last_login_at).is_equal("")
+	(
+		assert_int(LoginResponse.from_dict({"sys_player": {"level": 7.0}}).player.sys_player.level)
+		. is_equal(7)
+	)
+
+
+## 前提: 主キーの無い行・辞書でない行が混ざる一覧。期待: その行は捨て、読める行だけ残る。
+func test_unreadable_rows_are_dropped() -> void:
+	var player := (
+		LoginResponse
+		. from_dict(
+			{
+				"trx_item_list":
+				[{"free_amount": 1}, "x", null, {"mst_item_id": "a", "free_amount": 2.0}]
+			}
+		)
+		. player
+	)
+	assert_int(player.items.size()).is_equal(1)
+	assert_int(player.items[0].free_amount).is_equal(2)
 
 
 ## 前提: metadata に grade がある受取と、is_paid だけの受取、壊れた要素。操作: from_dict。
@@ -105,32 +153,31 @@ func test_metadata_grade_detection() -> void:
 	assert_bool(bonuses[1].has_grade()).is_false()
 
 
-## 前提: trx_diamond が null・キー無し・型違い（旧形式の配列）。操作: from_dict。
-## 期待: どれも空の辞書（有償ダイヤの行が無い = 0 として扱える）。
-func test_trx_diamond_null_missing_or_wrong_type_is_empty() -> void:
-	assert_dict(LoginResponse.from_dict({"trx_diamond": null}).trx_diamond).is_empty()
-	assert_dict(LoginResponse.from_dict({}).trx_diamond).is_empty()
+## 前提: trx_diamond が null・キー無し・型違い（旧形式の配列）・空の辞書。操作: from_dict。
+## 期待: どれも null（有償ダイヤの行が無い = 0 として扱える）。
+func test_trx_diamond_null_missing_or_wrong_type_is_null() -> void:
+	assert_object(LoginResponse.from_dict({"trx_diamond": null}).player.diamond).is_null()
+	assert_object(LoginResponse.from_dict({}).player.diamond).is_null()
+	assert_object(LoginResponse.from_dict({"trx_diamond": {}}).player.diamond).is_null()
 	(
-		assert_dict(LoginResponse.from_dict({"trx_diamond": [{"paid_amount": 1}]}).trx_diamond)
-		. is_empty()
+		assert_object(LoginResponse.from_dict({"trx_diamond": [{"paid_amount": 1}]}).player.diamond)
+		. is_null()
 	)
 
 
-## 前提: 旧キー trx_diamond_list だけがある応答。操作: from_dict。
-## 期待: 読まない（trx_diamond は空・trx_lists にも入らない）。
+## 前提: 旧キー trx_diamond_list だけがある応答。操作: from_dict。期待: 読まない（diamond は null）。
 func test_legacy_trx_diamond_list_is_not_read() -> void:
 	var response := LoginResponse.from_dict({"trx_diamond_list": [{"paid_amount": 99}]})
-	assert_dict(response.trx_diamond).is_empty()
-	assert_bool(response.trx_lists.has("trx_diamond_list")).is_false()
+	assert_object(response.player.diamond).is_null()
 
 
-## 前提: trx_diamond がある応答。操作: to_domain。期待: 結果の trx_diamond に入る。
+## 前提: trx_diamond がある応答。操作: to_domain。期待: 結果の player.diamond に入る。
 ## offset は Date ヘッダー由来なので、本文からは作られない（既定の 0・無効）。
-func test_to_domain_carries_trx_diamond_without_server_time() -> void:
+func test_to_domain_carries_diamond_without_server_time() -> void:
 	var result := LoginResponse.from_dict({"trx_diamond": {"paid_amount": 5}}).to_domain()
-	assert_int(int(result.trx_diamond["paid_amount"])).is_equal(5)
-	assert_int(result.server_time_offset_seconds).is_equal(0)
-	assert_bool(result.has_server_time).is_false()
+	assert_int(result.player.diamond.paid_amount).is_equal(5)
+	assert_int(result.player.server_time_offset_seconds).is_equal(0)
+	assert_bool(result.player.has_server_time).is_false()
 
 
 ## 前提: 新キー無しの旧応答（login_bonus_calendar・vip_login_bonus_calendar が無い）。
@@ -156,7 +203,7 @@ func test_calendar_keys_are_imported_and_existing_fields_unchanged() -> void:
 	assert_str(result.login_bonus_calendars.normal.mst_id).is_equal("lb1")
 	assert_int(result.login_bonus_calendars.normal.last_day).is_equal(2)
 	assert_object(result.login_bonus_calendars.vip).is_null()
-	assert_str(str(result.sys_player["my_id"])).is_equal("abc")
+	assert_str(result.player.sys_player.my_id).is_equal("abc")
 	assert_int(result.login_bonuses.size()).is_equal(1)
 
 
@@ -179,8 +226,8 @@ func test_information_list_missing_null_or_wrong_type_is_empty() -> void:
 	for body: Dictionary in [missing, with_null, wrong]:
 		var result := LoginResponse.from_dict(body).to_domain()
 		assert_array(result.information_list).is_empty()
-		assert_str(str(result.sys_player["my_id"])).is_equal("abc")
-		assert_int(result.trx_lists["trx_item_list"].size()).is_equal(2)
+		assert_str(result.player.sys_player.my_id).is_equal("abc")
+		assert_int(result.player.items.size()).is_equal(2)
 		assert_int(result.login_bonuses.size()).is_equal(1)
 
 

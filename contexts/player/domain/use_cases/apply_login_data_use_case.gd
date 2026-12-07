@@ -2,10 +2,8 @@
 ##
 ## 目的: 他コンテキスト（login）が player の中身（entities・Repository）を知らずに、公開 UseCase だけで
 ##       プレイヤー・所持データを渡せるようにする（architecture.md 2 節 他コンテキスト）。
-## 入力: sys_player（辞書）、trx_lists（PlayerState.TRX_LIST_KEYS のキーの辞書。値は Array）、
-##   trx_diamond（有償ダイヤの単数の辞書。無ければ {}）、サーバー時刻のオフセット（秒）と、その有効フラグ。
-##   型は辞書のまま渡す。login の data/api が null と欠落を既に処理した値（D3）なので、ここでは再度処理しない。
-##   ただし 5 種のどれかのキーが欠けていても落ちないよう、無いキーは空配列で補う。
+## 入力: PlayerSnapshot（core/domain/models。応答の辞書は data 層の LoginResponse が変換済み。null と欠落の規則 D3 も済）。
+##   sys_player・所持データ 3 種・有償ダイヤ・サーバー時刻のオフセットとその有効フラグを持つ。
 ## 失敗の扱い: 失敗しない（メモリに置くだけ）。他の UseCase と形をそろえて Result を返す。
 class_name ApplyLoginDataUseCase
 extends RefCounted
@@ -17,21 +15,16 @@ func _init(player_repository: PlayerRepository) -> void:
 	_player_repository = player_repository
 
 
-func handle(
-	sys_player: Dictionary,
-	trx_lists: Dictionary,
-	trx_diamond: Dictionary = {},
-	server_time_offset_seconds: int = 0,
-	has_server_time: bool = false
-) -> Result:
-	# 5 種すべてのキーを持つ辞書にそろえる（読む側が「キーが無い」を気にしなくてよいように）
-	var complete: Dictionary = {}
-	for key in PlayerState.TRX_LIST_KEYS:
-		var value: Variant = trx_lists.get(key, [])
-		complete[key] = value if value is Array else []
+func handle(snapshot: PlayerSnapshot) -> Result:
 	_player_repository.replace(
 		PlayerState.new(
-			sys_player, complete, trx_diamond, server_time_offset_seconds, has_server_time
+			snapshot.sys_player,
+			snapshot.items,
+			snapshot.wallets,
+			snapshot.staminas,
+			snapshot.diamond,
+			snapshot.server_time_offset_seconds,
+			snapshot.has_server_time
 		)
 	)
 	return Result.success()

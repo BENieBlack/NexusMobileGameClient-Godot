@@ -42,7 +42,10 @@ func before_test() -> void:
 
 
 func _login(sys_player: Dictionary, lists: Dictionary, diamond: Dictionary = {}) -> void:
-	_repository.replace(PlayerState.new(sys_player, lists, diamond))
+	var body := lists.duplicate()
+	body["sys_player"] = sys_player
+	body["trx_diamond"] = diamond
+	_repository.replace(PlayerFixtures.state(body))
 
 
 func _stamina(current: int) -> Dictionary:

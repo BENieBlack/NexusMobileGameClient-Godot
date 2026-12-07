@@ -2,7 +2,6 @@
 ##
 ## 項目: mst_item_id（主キー）・free_amount・paid_amount（数量は整数）・is_delete（削除済みか）。
 ## 変換（キー無し・null・型違いの扱い）は data 層の応答（UpdatedResourcesResponse）が行い、この型は持つだけ。
-## S5b まで PlayerState が辞書で持つので、つなぎとして to_dict() で応答と同じ形の辞書に戻せる。
 class_name TrxItem
 extends RefCounted
 
@@ -22,13 +21,3 @@ func _init(
 	free_amount = p_free_amount
 	paid_amount = p_paid_amount
 	is_delete = p_is_delete
-
-
-## 応答の行と同じキーの辞書（PlayerState が辞書で持つあいだのつなぎ。S5b で消す）。
-func to_dict() -> Dictionary:
-	return {
-		"mst_item_id": mst_item_id,
-		"free_amount": free_amount,
-		"paid_amount": paid_amount,
-		"is_delete": is_delete,
-	}

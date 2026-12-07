@@ -63,8 +63,11 @@ func test_open_and_lock() -> void:
 ## 所持データ（free_diamond・stamina・通貨）が反映され、表示用の値が数量どおり。
 func test_receive_unread_opens_first_and_applies_resources() -> void:
 	_player.replace(
-		PlayerState.new(
-			{"my_id": "a"}, {"trx_item_list": [{"mst_item_id": "free_diamond", "free_amount": 1}]}
+		PlayerFixtures.state(
+			{
+				"sys_player": {"my_id": "a"},
+				"trx_item_list": [{"mst_item_id": "free_diamond", "free_amount": 1}]
+			}
 		)
 	)
 	_items.names = {"free_diamond": "無償ダイヤ"}
@@ -104,9 +107,9 @@ func test_receive_unread_opens_first_and_applies_resources() -> void:
 	# ラベルは受け取る直前のメールの添付から引く
 	assert_str(result.views[1].name).is_equal("スタミナ")
 	var state := _player.current()
-	assert_int(state.trx_list("trx_item_list")[0]["free_amount"]).is_equal(101)
-	assert_int(state.trx_list("trx_wallet_list")[0]["free_amount"]).is_equal(7)
-	assert_int(state.trx_list("trx_stamina_list")[0]["current_stamina"]).is_equal(9)
+	assert_int(state.items[0].free_amount).is_equal(101)
+	assert_int(state.wallets[0].free_amount).is_equal(7)
+	assert_int(state.staminas[0].current_stamina).is_equal(9)
 
 
 ## 前提: 既読のメール。期待: open を呼ばず receive だけ。
@@ -194,8 +197,8 @@ func test_receive_all_success() -> void:
 	assert_bool(reward.ok).is_true()
 	assert_array(_api.categories).contains_exactly(["", "reward"])
 	assert_array(_api.keys).contains_exactly(["k1", "k2"])
-	assert_int(_player.current().trx_list("trx_wallet_list")[0]["free_amount"]).is_equal(12)
-	assert_int(_player.current().trx_list("trx_stamina_list")[0]["current_stamina"]).is_equal(4)
+	assert_int(_player.current().wallets[0].free_amount).is_equal(12)
+	assert_int(_player.current().staminas[0].current_stamina).is_equal(4)
 
 
 ## 前提: 一括が 20001（受け取るものが無い）。期待: 反映せず error を返す（文は呼び出し側）。

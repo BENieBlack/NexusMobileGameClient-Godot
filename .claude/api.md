@@ -101,10 +101,11 @@ X-Client-Signature: HMAC-SHA256("{timestamp}:{nonce}:{request_body}")
 
 | 項目 | 保持先 |
 |------|--------|
-| `sys_player` | `player` の Repository（`my_id` がプレイヤー ID）。`total_paid_amount` は文字列（`"0.00"`）、`vip_point` は整数 |
-| `trx_unit_list` / `trx_item_list` / `trx_wallet_list` / `trx_equipment_list` / `trx_stamina_list` | `player` の Repository（要素は Dictionary のまま。キーが無い・null は空配列として扱う。新規ユーザーにも stamina・wallet・item の行が入る） |
-| `trx_diamond` | `player` の Repository（`PlayerState.trx_diamond`）。**単数のオブジェクト**（`X-Platform` の platform の 1 行。有償は `paid_amount`。`free_amount` は無い。無償は `trx_item_list` の `free_diamond`）。行が無い・null・型違いは空の辞書。旧キー `trx_diamond_list` は読まない |
-| `is_delete`（各行） | 真偽値。移行の間は 0/1 も来うるので `PlayerState.is_row_deleted()` で読む |
+| `sys_player` | `LoginResponse` が `SysPlayer`（`core/domain/models/`）に変換し、`PlayerSnapshot` に載せて `player` の Repository へ（`my_id` がプレイヤー ID）。`total_paid_amount` は文字列（`"0.00"`）で来るが整数（読めなければ 0）で持つ。`vip_point` は整数。キー無し・null は既定値の `SysPlayer`（`level` は -1） |
+| `trx_item_list` / `trx_wallet_list` / `trx_stamina_list` | `TrxItem`・`TrxWallet`・`TrxStamina`（`core/domain/models/`）の配列に変換して `player` の Repository へ（キーが無い・null は空配列。辞書でない行・主キーが空の行は捨てる。新規ユーザーにも stamina・wallet・item の行が入る） |
+| `trx_unit_list` / `trx_equipment_list` | **読まない**（ホームが使わないので保持をやめた。ユニット画面などを作るときに型を足す） |
+| `trx_diamond` | `TrxDiamond` として `player` の Repository（`PlayerState.diamond`）へ。**単数のオブジェクト**（`X-Platform` の platform の 1 行。有償は `paid_amount`。`free_amount` は無い。無償は `trx_item_list` の `free_diamond`）。行が無い・null・型違い・空の辞書は null。旧キー `trx_diamond_list` は読まない |
+| `is_delete`（各行） | 真偽値。移行の間は 0/1 も来うるので、変換（`TrxRowValue.is_deleted`）で真偽値にして行の型の `is_delete` に持つ |
 | `login_bonus_list` | `login` の Repository。要素は `unique_id` / `type` / `id` / `amount` / `expire_at`（常に null）/ `metadata`（null 可。`grade` があるときだけグレードを表示する） |
 | `information_list` | `information` の Repository（メモリ）。**辞書のまま** `ApplyLoginInformationUseCase` に渡し、`InformationItem.from_dict` が読む（項目はサーバーの api.md。キー無し・null・配列でないは空。辞書でない要素は捨てる。login が失敗したときは触らない）。端末の既読は login 成功のたびに、一覧が 1 件以上のときだけ一覧に無い ID を捨てる |
 | `login_bonus_calendar` / `vip_login_bonus_calendar` | `login` の Repository（`LoginBonusCalendars`。通常の段・VIP の段の**進捗**だけ。日ごとの報酬・周期の日数は応答に無く、マスターから引く）。キーの欠落・null は「その段なし」（旧サーバーの応答は両方 null）。`LoginBonusCalendarsResponse` が変換する |
