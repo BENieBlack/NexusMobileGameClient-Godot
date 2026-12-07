@@ -11,7 +11,6 @@
 #   - 使える規則は P3・U1・U2・H1・V1・V2・F1 だけ。この移行の間の既存の違反に限り、新しい違反は足さない
 #   - F1 で段の都合により行数を増やすときは、理由に増えた分と理由を書き、レビューで確かめる
 U2	master_data/domain/repositories/master_storage_repository.gd	1	恒久: table_hashes() はテーブル名からハッシュへの対応表で、行の型を持たないため Dictionary のままにする
-V1	core/presentation/error_view.gd	2	S4 で tick_seconds を引数・定数に、_next_token を予約の参照に変えて解消する
 F1	contexts/mailbox/presentation/mailbox/mailbox_presenter.gd	753	見送り: presenter の分割は今回やらない（増やさない）
 F1	contexts/login/presentation/login_bonus/login_bonus_presenter.gd	493	見送り: presenter の分割は今回やらない（増やさない）
 F1	contexts/information/presentation/information/information_presenter.gd	458	見送り: presenter の分割は今回やらない（増やさない）

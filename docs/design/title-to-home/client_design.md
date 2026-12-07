@@ -115,8 +115,8 @@ HTTP ステータスで分類する。401・429・503（メンテ）には `erro
 
 更新する側（`ErrorView`）
 - `show_error(status_label, retry_button, error, format: Callable = Callable())`。第 4 引数は**任意の文の整形**（文字列を受けて文字列を返す。既定は空＝整形なし）。最初の文も毎秒の書き換えも、`format` が有効ならそれを通して `status_label.text` に入れる。notification だけが、中央の失敗で「。」のあとに改行を入れる整形（`t.replace("。", "。\n")`）を渡す。毎秒の書き換えでも改行が残る。他の画面は渡さない。
-- `retry_lock_seconds(error) > 0` のとき、最初の文を出してボタンを無効にし、`ErrorView.tick_seconds` ごとに残りを 1 減らして文を書き換える。0 でボタンを有効にして文を替える。
-- 待ちの 1 刻みは `static var tick_seconds := 1.0`（単体テストだけ 0.05 などに変え、**テスト後に必ず 1.0 へ戻す**）。待ちは `create_timer(tick_seconds)` を `retry_after` 回繰り返す（`Time` の差ではなく回数で数える。端末の時計の変更に影響されない。止まったぶんは追いつかず、ずれは許容）。
+- `retry_lock_seconds(error) > 0` のとき、最初の文を出してボタンを無効にし、`show_error` の引数 `tick_seconds`（既定 `DEFAULT_TICK_SECONDS` = 1.0 秒）ごとに残りを 1 減らして文を書き換える。0 でボタンを有効にして文を替える。
+- 待ちの 1 刻みは `show_error` の任意引数 `tick_seconds: float = DEFAULT_TICK_SECONDS`（定数 1.0。単体テストだけが引数で短くする。static の可変状態は無い。client-architecture S4）。待ちは `create_timer(tick_seconds)` を `retry_after` 回繰り返す（`Time` の差ではなく回数で数える。端末の時計の変更に影響されない。止まったぶんは追いつかず、ずれは許容）。
 
 予約番号と止める条件（最新のエラー表示だけが更新する）
 - ボタンの meta に、**予約番号**（既存の `LOCK_TOKEN_META`）・**エラーの参照**（`retry_lock_error`）・**状態**（`retry_lock_state`: 動作中・終了済み・なし）を持つ。番号は `show_error` のたびに新しくする（同じ参照の維持で何もしない場合を除く。下）。今は 429 のときだけ番号を付けるため、先の 429 の予約が、後の非 429 の表示の文を上書きしてしまう（文の更新を足すので防ぐ）。
@@ -154,7 +154,7 @@ login_bonus の受け取り（`login_bonus_presenter.gd` の `_on_receive_failed
 - `error_messages_test.gd`
   - `rate_limited_countdown_text(5)` は「あと約 5 秒後に」を含み、`(1)` は「あと約 1 秒後に」。`(0)` と負数は「もう一度お試しください」の文。
   - `text(error)`（429・`retry_after` 5）は `(5)` と同じ文。`retry_after` 0 / 無しは「しばらくしてからお試しください」。`retry_lock_seconds` は変わらない。
-- `error_view_test.gd`（新規。`status_label`・`retry_button` を作ってシーンツリーに入れる。`tick_seconds` を 0.05 などにして、テスト後に必ず 1.0 へ戻す）
+- `error_view_test.gd`（新規。`status_label`・`retry_button` を作ってシーンツリーに入れる。`show_error` の引数 `tick_seconds` を 0.1 などにして待つ）
   - 秒が減る（N → N-1 → … → 0 の順に文が変わる）。0 で文が「もう一度」に替わり、ボタンが有効になる。
   - **最新の予約だけが更新する**: 429 のあとに別の `AppError` で `show_error`（429 でも他の種別でも）を呼ぶと、先の予約は文もボタンも触らず、後の文が残る。非 429 のあと先の予約が文を上書きしない。
   - **同じ `AppError` の再表示（3 状態）**
@@ -483,6 +483,6 @@ overview の「保存済みトークンの有無で最初に呼ぶ API を決め
 | 13 | 初回（`master_hash` が空）にマスター更新が失敗したままホームへ進む場合の再試行手段が無い（同梱 DB のまま次回起動まで） | 5 節のとおり明記。ホーム内でのバナー・再取得は別機能 |
 | 14 | **マスター更新失敗の原因ごとの文言**（5 節の表）。人の指示は「原因を区別して表示する」。4 つの原因（確認できない／配信内容が不正／取得できない／保存できない）への分け方と、各文言・Toast の短い文、`NONE` に従来文を残すこと | 5 節の表の文言で仮置き（人が直す）。実装は本設計のマージ後に別 PR |
 | 15 | 429 のカウントダウンが 0 になったときの文 | **決定（人の回答 2026-12-06）**: 既定案のとおり「アクセスが集中しています。もう一度お試しください」に替える（ボタンの有効化と同時）。1-3 に反映 |
-| 16 | 録画（Movie Maker のフレーム固定）の間、`create_timer`（`ErrorView.tick_seconds`）が実時間で進むかゲーム時間で進むか。ケース 9 の録画で N が 1 秒ごとに減る様子を撮れるか（確認事項 9 と同種） | 未確認。S5 で確認。ゲーム時間なら録画の長さに合わせて数える |
+| 16 | 録画（Movie Maker のフレーム固定）の間、`create_timer`（`show_error` の引数 `tick_seconds`）が実時間で進むかゲーム時間で進むか。ケース 9 の録画で N が 1 秒ごとに減る様子を撮れるか（確認事項 9 と同種） | 未確認。S5 で確認。ゲーム時間なら録画の長さに合わせて数える |
 | 17 | iOS・Android でアプリが止まる間（バックグラウンド）の `create_timer` の挙動 | 未確認。止まったぶんは追いつかない（ずれを許容）で仮置き。実機で確認 |
 | 18 | login_bonus の受け取り失敗を `ErrorView` に寄せる際の残り（1-3 の「成立しない・残る部分」①〜④）。特に、取り直しの失敗・SESSION_EXPIRED の 429 は N が固定 | 固定のまま許容で仮置き |
