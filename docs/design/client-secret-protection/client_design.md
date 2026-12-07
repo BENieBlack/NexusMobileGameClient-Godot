@@ -5,6 +5,8 @@
 - サーバー: コード・設定の変更なし（サーバー設計 S2・S3 は省略の見込み。overview 2 節）。署名の検証は `packages/nexus-core-security` の `VerifyClientSignature` のまま
 - 関連するクライアント設計: [title-to-home](../title-to-home/client_design.md) 3-3・3-5（sign_up・署名）。この文書はその「`CLIENT_SECRET` の保護は別機能」の続き
 
+- 鍵が pck に平文で入ることの許容・残るリスク: [release-transport-security](../release-transport-security/client_design.md) 4 節（この文書の本文は変えない）
+
 > 状態: 設計（S4）。人の確認待ち。**この文書はコードを変えない。** 実コード・`tools/prepare_release_project.py`・`Makefile`・CI を読み、Godot 4.7.2 のヘッドレスで挙動を確かめて書いた。「仮置き」は AI の案で人の確認待ち。**鍵の値（本物・仮置き・テスト用）は、この文書のどこにも書かない**（要件 F1）。実際の書き出しは手元に書き出しテンプレートと `export_presets.cfg` が無く、**未確認**のまま。
 
 ## 0. 現状の確認結果（設計の前提）

@@ -379,12 +379,370 @@ class Product(Case):
         self.assertTrue(os.path.exists(os.path.join(self.root, "project.godot")))
 
     def test_main_passes_env_name_only(self):
-        """期待: main は環境変数の名前を受け取って製品用の複製を作る。"""
-        buffer = io.StringIO()
-        with contextlib.redirect_stdout(buffer):
-            code = prp.main(["--root", self.root, "--out", self.out, "--embed-secret-env", ENV_NAME])
+        """期待: main は環境変数の名前を受け取って製品用の複製を作る（接続先の引数も要る）。"""
+        self.write_allowlisted_files()
+        names = {}
+        for key, arg in prp.TRANSPORT_ENV_ARGS:
+            names[key] = "TEST_" + key.upper()
+        with unittest.mock.patch.dict(os.environ, {n: v for n, v in zip(names.values(), VALID_TRANSPORT.values())}):
+            buffer = io.StringIO()
+            args = ["--root", self.root, "--out", self.out, "--embed-secret-env", ENV_NAME]
+            for key, arg in prp.TRANSPORT_ENV_ARGS:
+                args += [arg, names[key]]
+            with contextlib.redirect_stdout(buffer):
+                code = prp.main(args)
         self.assertEqual(0, code)
         self.assertNotIn(DUMMY, buffer.getvalue())
+
+    def write_allowlisted_files(self):
+        """許可リストの行を持つファイルを元のプロジェクトに作る（許可リストの項目は複製に実在が要る）。"""
+        for rel, items in prp.LITERAL_ALLOWLIST.items():
+            self.write(rel, "extends Node\n" + "".join(text + "\n" for text, _reason in items))
+
+
+# テスト用の接続先（example.invalid は実在しない予約ドメイン）
+VALID_TRANSPORT = {
+    "api_base_url": "https://api.example.invalid/api",
+    "master_base_url": "https://master.example.invalid",
+    "reverb_host": "reverb.example.invalid",
+    "reverb_port": "443",
+    "reverb_scheme": "wss",
+    "reverb_app_key": "test-app-key",
+}
+NEXUS_SECTION = """
+[nexus]
+
+api_base_url="http://localhost:8090/api"
+master_base_url="http://localhost:8091"
+reverb_host="localhost"
+reverb_port="8080"
+reverb_scheme="ws"
+reverb_app_key="nexus-local-key"
+"""
+
+
+def nexus_text(**overrides):
+    """[nexus] だけの project.godot の本文（既定は製品として合格する値。キーに None を渡すと行ごと無くす）。"""
+    values = dict(VALID_TRANSPORT)
+    values.update(overrides)
+    lines = ["config_version=5", "", "[nexus]", ""]
+    lines += ['%s="%s"' % (k, v) for k, v in values.items() if v is not None]
+    return "\n".join(lines) + "\n"
+
+
+class Transport(Case):
+    """--verify-transport と、製品用の複製への接続先の注入（release-transport-security 設計 3-1〜3-3）。"""
+
+    ENV = {key: "TEST_TRANSPORT_" + key.upper() for key, _arg in prp.TRANSPORT_ENV_ARGS}
+
+    def setUp(self):
+        super().setUp()
+        self.write(STUB, STUB_EMPTY)
+        self.out = os.path.join(self.root, "build", "release-product")
+        for rel, items in prp.LITERAL_ALLOWLIST.items():
+            self.write(rel, "extends Node\n" + "".join(text + "\n" for text, _reason in items))
+        env = {self.ENV[k]: v for k, v in VALID_TRANSPORT.items()}
+        env[ENV_NAME] = DUMMY
+        patcher = unittest.mock.patch.dict(os.environ, env)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def run_product(self):
+        buffer = io.StringIO()
+        with contextlib.redirect_stdout(buffer):
+            code = prp.prepare(self.root, self.out, False, ENV_NAME, self.ENV)
+        return code, buffer.getvalue()
+
+    def make_copy(self, godot_text, extra_files=None, with_allowlist=True):
+        """検査用の複製のディレクトリを作って返す。"""
+        directory = os.path.join(self.root, "build", "copy")
+        shutil.rmtree(directory, ignore_errors=True)
+        os.makedirs(directory)
+        files = {"project.godot": godot_text}
+        if with_allowlist:
+            for rel, items in prp.LITERAL_ALLOWLIST.items():
+                files[rel] = "extends Node\n" + "".join(text + "\n" for text, _reason in items)
+        files.update(extra_files or {})
+        for rel, text in files.items():
+            path = os.path.join(directory, rel)
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, "w", encoding="utf-8") as f:
+                f.write(text)
+        return directory
+
+    def verify(self, directory, literals_only=False):
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = prp.verify_transport(directory, literals_only)
+        return code, out.getvalue() + err.getvalue()
+
+    def snapshot_dir(self, directory):
+        result = {}
+        for d, _dirs, files in os.walk(directory):
+            for name in files:
+                path = os.path.join(d, name)
+                with open(path, encoding="utf-8") as f:
+                    result[os.path.relpath(path, directory)] = f.read()
+        return result
+
+    # --- 3-1 の 1: [nexus] の接続先 ---
+
+    def test_https_wss_copy_passes_and_is_unchanged(self):
+        """期待: https / wss の複製は 0。複製を変えない。値を出さない。"""
+        directory = self.make_copy(nexus_text())
+        before = self.snapshot_dir(directory)
+        code, output = self.verify(directory)
+        self.assertEqual(0, code)
+        self.assertEqual(before, self.snapshot_dir(directory))
+        for key in ("api_base_url", "master_base_url", "reverb_host", "reverb_app_key"):
+            self.assertNotIn(VALID_TRANSPORT[key], output)
+
+    def test_scheme_spelling_variants_pass(self):
+        """期待: reverb_scheme の https / WSS / wss:// の表記ゆれは ApiConfig と同じく許す。"""
+        for scheme in ("https", "WSS", "wss://", "https:"):
+            with self.subTest(scheme):
+                self.assertEqual(0, self.verify(self.make_copy(nexus_text(reverb_scheme=scheme)))[0])
+
+    def test_bad_nexus_values_fail_with_code_only(self):
+        """期待: http・ws・空・localhost・127.0.0.1・キー欠け・[nexus] 無しは 6。出力は理由コードだけで値を含まない。"""
+        cases = {
+            "api_http": (nexus_text(api_base_url="http://api.example.invalid/api"), "nexus.api_base_url.not_https"),
+            "api_empty": (nexus_text(api_base_url=""), "nexus.api_base_url.missing"),
+            "api_missing": (nexus_text(api_base_url=None), "nexus.api_base_url.missing"),
+            "master_http": (nexus_text(master_base_url="http://master.example.invalid"), "nexus.master_base_url.not_https"),
+            "scheme_ws": (nexus_text(reverb_scheme="ws"), "nexus.reverb_scheme.not_wss"),
+            "scheme_junk": (nexus_text(reverb_scheme="ftp"), "nexus.reverb_scheme.not_wss"),
+            "scheme_missing": (nexus_text(reverb_scheme=None), "nexus.reverb_scheme.missing"),
+            "host_localhost": (nexus_text(reverb_host="localhost"), "nexus.reverb_host.local"),
+            "host_loopback": (nexus_text(reverb_host="127.0.0.1"), "nexus.reverb_host.local"),
+            "host_empty": (nexus_text(reverb_host=""), "nexus.reverb_host.missing"),
+            "no_section": ("config_version=5\n", "nexus.section.missing"),
+        }
+        for label, (text, reason) in cases.items():
+            with self.subTest(label):
+                code, output = self.verify(self.make_copy(text))
+                self.assertEqual(6, code)
+                self.assertIn(reason, output)
+                for value in ("example.invalid", "localhost", "127.0.0.1", "http://"):
+                    self.assertNotIn(value, output)
+
+    def test_missing_dir_and_project_godot_fail(self):
+        """期待: 複製のパスが無い・project.godot が無いときも 6（書き出さない側に倒す）。"""
+        self.assertEqual(6, self.verify(os.path.join(self.root, "none"))[0])
+        directory = self.make_copy(nexus_text())
+        os.remove(os.path.join(directory, "project.godot"))
+        self.assertEqual(6, self.verify(directory)[0])
+
+    # --- 3-1 の 2: 文字列リテラル ---
+
+    def test_literals_only_ignores_nexus_section(self):
+        """期待: --literals-only は [nexus] が開発の値（localhost の http）でも、リテラルが許可の範囲なら 0。"""
+        directory = self.make_copy(NEXUS_SECTION)
+        self.assertEqual(6, self.verify(directory)[0])
+        self.assertEqual(0, self.verify(directory, literals_only=True)[0])
+
+    def test_unlisted_http_literal_fails(self):
+        """期待: 許可リストの外のファイルに http:// ・ ws:// を足すと 6（.gd・.tscn・.tres）。値は出ない。"""
+        for rel, text in {
+            "core/new.gd": 'const A := "http://x.example.invalid"\n',
+            "core/new2.gd": 'var b = "ws://x.example.invalid"\n',
+            "contexts/a.tscn": 'url = "http://x.example.invalid"\n',
+            "assets/a.tres": 'url = "ws://x.example.invalid"\n',
+        }.items():
+            with self.subTest(rel):
+                code, output = self.verify(self.make_copy(nexus_text(), {rel: text}), literals_only=True)
+                self.assertEqual(6, code)
+                self.assertIn("literal.unlisted (%s:1)" % rel, output)
+                self.assertNotIn("example.invalid", output)
+
+    def test_allowlisted_file_with_other_line_fails(self):
+        """期待: 許可リストのファイルでも、許可した行以外に足すと 6（行単位の許可）。"""
+        rel = "core/data/config/api_config.gd"
+        text = "extends Node\n" + "".join(t + "\n" for t, _r in prp.LITERAL_ALLOWLIST[rel])
+        text += 'const OTHER := "http://x.example.invalid"\n'
+        code, output = self.verify(self.make_copy(nexus_text(), {rel: text}), literals_only=True)
+        self.assertEqual(6, code)
+        self.assertIn("literal.unlisted (%s:4)" % rel, output)
+
+    def test_trailing_comment_does_not_widen_allowance(self):
+        """期待: 許可した行の行末コメントの http:// は無視するが、コードを足した行は許可されない。"""
+        rel = "core/data/config/api_config.gd"
+        lines = [t for t, _r in prp.LITERAL_ALLOWLIST[rel]]
+        ok = "extends Node\n" + "".join(t + "  # http://comment.example.invalid\n" for t in lines)
+        self.assertEqual(0, self.verify(self.make_copy(nexus_text(), {rel: ok}), literals_only=True)[0])
+        bad = ok + 'var x = "http://x.example.invalid" # ' + lines[0] + "\n"
+        self.assertEqual(6, self.verify(self.make_copy(nexus_text(), {rel: bad}), literals_only=True)[0])
+
+    def test_comment_lines_are_ignored(self):
+        """期待: コメント（.gd の # と、.tscn・.tres の ;）の http:// ・ ws:// は無視する。"""
+        files = {
+            "core/c.gd": '# http://x.example.invalid\n\t## ws://x.example.invalid\nvar a = 1 # http://y\n',
+            "a.tscn": "; http://x.example.invalid\n",
+            "a.tres": "; ws://x.example.invalid\n",
+        }
+        self.assertEqual(0, self.verify(self.make_copy(nexus_text(), files), literals_only=True)[0])
+
+    def test_hash_inside_string_is_not_a_comment(self):
+        """期待: 文字列の中の # はコメントにしない（その後ろの http:// を見落とさない）。"""
+        files = {"core/c.gd": 'var a = "#" + "http://x.example.invalid"\n'}
+        self.assertEqual(6, self.verify(self.make_copy(nexus_text(), files), literals_only=True)[0])
+
+    def test_secure_schemes_are_not_flagged(self):
+        """期待: https:// ・ wss:// は誤検出しない（http:// ・ ws:// の部分文字列ではない）。"""
+        files = {"core/c.gd": 'var a = "https://x.example.invalid"\nvar b = "wss://x.example.invalid"\n'}
+        self.assertEqual(0, self.verify(self.make_copy(nexus_text(), files), literals_only=True)[0])
+
+    def test_stale_allowlist_entry_fails(self):
+        """期待: 許可リストの項目が複製に実在しない（ファイルが無い・行が変わった）と 6。"""
+        directory = self.make_copy(nexus_text(), with_allowlist=False)
+        code, output = self.verify(directory, literals_only=True)
+        self.assertEqual(6, code)
+        self.assertIn("allowlist.stale", output)
+        rel = "core/data/config/api_config.gd"
+        renamed = {rel: "extends Node\nconst DEFAULT_API_BASE_URL := \"https://x\"\n"}
+        code, output = self.verify(self.make_copy(nexus_text(), renamed), literals_only=True)
+        self.assertEqual(6, code)
+        self.assertIn("allowlist.stale (%s)" % rel, output)
+
+    def test_debug_dir_fails(self):
+        """期待: 複製に debug/ があると 6。"""
+        directory = self.make_copy(nexus_text(), {"debug/e2e_driver.gd": "extends Node\n"})
+        code, output = self.verify(directory)
+        self.assertEqual(6, code)
+        self.assertIn("debug.exists", output)
+
+    # --- 製品用の複製への注入（release-product 相当） ---
+
+    def test_product_writes_nexus_values_and_passes(self):
+        """期待: 環境変数の接続先が複製の [nexus] に入り、元の project.godot は変わらない。値は出力に出ない。"""
+        before = open(os.path.join(self.root, "project.godot"), encoding="utf-8").read()
+        code, output = self.run_product()
+        self.assertEqual(0, code)
+        values = prp.parse_nexus_section(self.read_out("project.godot"))
+        self.assertEqual(VALID_TRANSPORT, values)
+        self.assertEqual(0, prp.verify_transport(self.out))
+        self.assertEqual(before, open(os.path.join(self.root, "project.godot"), encoding="utf-8").read())
+        # scheme は wss / port は数字で、説明文に出る語と重なるので、値を見る対象から外す
+        for key in ("api_base_url", "master_base_url", "reverb_host", "reverb_app_key"):
+            self.assertNotIn(VALID_TRANSPORT[key], output)
+        self.assertNotIn(DUMMY, output)
+
+    def test_product_replaces_existing_nexus_keys(self):
+        """期待: 元の [nexus] の開発の値は置き換わり、他のセクションは残る。キーが欠けていれば足す。"""
+        self.write("project.godot", PROJECT_GODOT + NEXUS_SECTION.replace('reverb_port="8080"\n', "") + "\n[physics]\n\nx=1\n")
+        code, _output = self.run_product()
+        self.assertEqual(0, code)
+        text = self.read_out("project.godot")
+        self.assertEqual(VALID_TRANSPORT, prp.parse_nexus_section(text))
+        self.assertIn("[physics]", text)
+        self.assertNotIn("localhost", text)
+
+    def test_unset_empty_or_bad_env_returns_5_and_leaves_no_output(self):
+        """期待: 接続先の環境変数が未設定・空・不正なら 5。古い複製も消え、出力に値が出ない。"""
+        bad = {
+            "api_http": ("api_base_url", "http://api.example.invalid/api"),
+            "api_quote": ("api_base_url", 'https://a.example.invalid/"x'),
+            "master_path": ("master_base_url", "https://master.example.invalid/path"),
+            "host_local": ("reverb_host", "localhost"),
+            "host_local_dot_upper": ("reverb_host", "LocalHost."),
+            "host_127_range": ("reverb_host", "127.1.2.3"),
+            "host_any": ("reverb_host", "0.0.0.0"),
+            "host_ipv6": ("reverb_host", "::1"),
+            "host_dots": ("reverb_host", "a..b"),
+            "host_dash": ("reverb_host", "-"),
+            "host_dash_end": ("reverb_host", "a.example.invalid-"),
+            "api_localhost": ("api_base_url", "https://localhost/api"),
+            "api_loopback": ("api_base_url", "https://127.0.0.1:8443/api"),
+            "master_localhost": ("master_base_url", "https://LOCALHOST."),
+            "api_port_zero": ("api_base_url", "https://api.example.invalid:0/api"),
+            "api_port_big": ("api_base_url", "https://api.example.invalid:99999/api"),
+            "master_port_big": ("master_base_url", "https://m.example.invalid:70000"),
+            "port_text": ("reverb_port", "abc"),
+            "port_range": ("reverb_port", "70000"),
+            "scheme_ws": ("reverb_scheme", "ws"),
+            "key_space": ("reverb_app_key", "a b"),
+            "empty": ("reverb_app_key", ""),
+            "unset": ("api_base_url", None),
+        }
+        for label, (key, value) in bad.items():
+            with self.subTest(label):
+                os.makedirs(self.out, exist_ok=True)
+                with unittest.mock.patch.dict(os.environ):
+                    if value is None:
+                        del os.environ[self.ENV[key]]
+                    else:
+                        os.environ[self.ENV[key]] = value
+                    code, output = self.run_product()
+                self.assertEqual(5, code)
+                self.assertFalse(os.path.lexists(self.out))
+                if value and key not in ("reverb_scheme", "reverb_port"):
+                    self.assertNotIn(value, output)
+
+    def test_verify_failure_in_product_removes_output(self):
+        """期待: 複製を作った後の検査（リテラル）が不合格なら 6 で、製品用の複製が残らない。"""
+        self.write("core/new.gd", 'const A := "http://x.example.invalid"\n')
+        code, output = self.run_product()
+        self.assertEqual(6, code)
+        self.assertFalse(os.path.lexists(self.out))
+        self.assertNotIn("example.invalid", output)
+
+    def test_stale_allowlist_in_product_removes_output(self):
+        """期待: 許可リストの項目が元に無い（古くなった）と、製品の作成が 6 で失敗し複製が残らない。"""
+        os.remove(os.path.join(self.root, "core/data/http/document_url.gd"))
+        code, _output = self.run_product()
+        self.assertEqual(6, code)
+        self.assertFalse(os.path.lexists(self.out))
+
+    # --- 引数 ---
+
+    def test_main_exit_codes(self):
+        """期待: main --verify-transport は 0 / 6 を返す。"""
+        directory = self.make_copy(nexus_text())
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(0, prp.main(["--verify-transport", directory]))
+            self.assertEqual(0, prp.main(["--verify-transport", directory, "--literals-only"]))
+            self.assertEqual(6, prp.main(["--verify-transport", self.make_copy(NEXUS_SECTION)]))
+
+    def test_uppercase_insecure_literal_is_detected(self):
+        """期待: HTTP:// ・ WS:// も検出する。許可リストの行の大文字違いは許可されない。"""
+        for text in ('var a = "HTTP://x.example.invalid"\n', 'var a = "Ws://x.example.invalid"\n'):
+            with self.subTest(text):
+                files = {"core/c.gd": text}
+                self.assertEqual(6, self.verify(self.make_copy(nexus_text(), files), literals_only=True)[0])
+        rel = "core/data/http/document_url.gd"
+        upper = "extends Node\n" + prp.LITERAL_ALLOWLIST[rel][0][0].upper() + "\n"
+        self.assertEqual(6, self.verify(self.make_copy(nexus_text(), {rel: upper}), literals_only=True)[0])
+
+    def test_verify_rejects_local_host_variants(self):
+        """期待: 複製の reverb_host が 127.0.0.0/8・0.0.0.0・末尾ドットの localhost でも 6。"""
+        for host in ("127.0.0.2", "0.0.0.0", "localhost.", "LOCALHOST"):
+            with self.subTest(host):
+                self.assertEqual(6, self.verify(self.make_copy(nexus_text(reverb_host=host)))[0])
+
+    def test_usage_errors_return_2(self):
+        """期待: --literals-only の単独・他の動作の引数との併用・接続先の引数の一部だけは引数エラー（2）。"""
+        directory = self.make_copy(nexus_text())
+        cases = [
+            ["--literals-only"],
+            ["--literals-only", "--out", "build/x"],
+            ["--verify-transport", directory, "--out", "x"],
+            ["--verify-transport", directory, "--root", "."],
+            ["--verify-transport", directory, "--force"],
+            ["--verify-transport", directory, "--embed-secret-env", ENV_NAME],
+            ["--verify-transport", directory, "--api-base-url-env", "X"],
+            ["--verify-transport", directory, "--verify-embedded", directory],
+            ["--verify-embedded", directory, "--literals-only"],
+            ["--verify-embedded", directory, "--api-base-url-env", "X"],
+            ["--out", "build/x", "--api-base-url-env", "X"],
+            ["--out", "build/x", "--embed-secret-env", ENV_NAME],
+            ["--out", "build/x"] + sum([[a, "X"] for _k, a in prp.TRANSPORT_ENV_ARGS], []),
+        ]
+        for args in cases:
+            with self.subTest(args):
+                with contextlib.redirect_stderr(io.StringIO()):
+                    with self.assertRaises(SystemExit) as raised:
+                        prp.main(args)
+                self.assertEqual(2, raised.exception.code)
 
 
 class Verify(Case):

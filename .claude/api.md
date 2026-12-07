@@ -3,6 +3,7 @@
 ## 基本情報
 
 - **ベースURL**: `http://localhost:8090/api`（開発環境）。マスターデータの配信ホストは、サーバーが version 応答の `master.base_url` で返す値を優先し、無い・不正なときは設定値（`ApiConfig.master_base_url()`。開発の既定は `http://localhost:8091`）
+  - 製品（release ビルド）は https / wss のみ。http / ws は debug ビルドだけ（`TransportPolicy`。製品の接続先は複製の `project.godot` の `[nexus]` に `make release-product` が書く）
   - どちらも `core/data/config/api_config.gd`（`ApiConfig`）の 1 か所。環境変数 `NEXUS_API_BASE_URL` / `NEXUS_MASTER_BASE_URL`、または `project.godot` の `[nexus]` で変える
   - ポート 8080 は API ではなく Reverb（WebSocket。`contexts/notification/data/realtime/reverb_client.gd`。この機能の対象外）。接続先は `ApiConfig` が決める: 環境変数 `NEXUS_REVERB_HOST` / `NEXUS_REVERB_PORT` / `NEXUS_REVERB_SCHEME`（`ws` / `wss`。`http` / `https` も可）/ `NEXUS_REVERB_APP_KEY`、または `[nexus]` の `reverb_host` / `reverb_port` / `reverb_scheme` / `reverb_app_key`（既定 `localhost` / `8080` / `ws` / `nexus-local-key`）
   - private / presence チャンネルの認証（`POST /broadcasting/auth`）は Reverb ではなく **API サーバー**（:8090。`/api` の下ではない）にある。URL は API のベース URL の origin + `/broadcasting/auth`（`ApiConfig.broadcasting_auth_url()`）
