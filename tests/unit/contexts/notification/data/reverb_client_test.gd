@@ -1,8 +1,8 @@
 ## ReverbClient（Reverb の接続・Pusher プロトコル・チャンネル認証の組み立て）のテスト。
 ##
 ## 旧 toast_test.gd の 4 テストの移設先（client-architecture S3）。実際の WebSocket 接続・HTTP 送信はしない
-## （WebSocketPeer は差し替えられないので、_handle_message に文字列を渡して振り分けを確かめる）。
-## 接続・再接続の実動作は単体テストでは確かめられない（docs/DEVICE_CHECKS.md の C8・N2 で確認する）。
+## （このファイルは _handle_message に文字列を渡して振り分けを確かめる。WebSocket の差し替えは reverb_client_socket_test.gd）。
+## 再接続の状態遷移は reverb_client_socket_test.gd。実ネットワークでの動作は docs/DEVICE_CHECKS.md の C8・N2 で確認する。
 extends GdUnitTestSuite
 
 const ENDPOINT_WS := "ws://reverb.test:6001/app/k"
@@ -119,7 +119,7 @@ func test_subscription_succeeded_marks_subscribed() -> void:
 ## 前提: ping のタイマーが進んでいる。操作: pusher:ping（WebSocket は未接続なので送信は実際には行われない）。
 ## 期待: ping タイマーが 0 に戻る（タイムアウトで切らない）。
 func test_ping_resets_timer() -> void:
-	_client._ws = WebSocketPeer.new()
+	_client._ws = ReverbSocket.new()
 	_client._ping_timer = 20.0
 	_client._handle_message(JSON.stringify({"event": "pusher:ping", "data": {}}))
 	assert_float(_client._ping_timer).is_equal(0.0)

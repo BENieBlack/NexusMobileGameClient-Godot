@@ -100,7 +100,7 @@ presentation ──▶ domain ◀── data（domain の契約を実装する�
 | `domain/repositories/` | Repository の**契約**（基底クラス）。テストで偽物に差し替える Repository にだけ作る | メソッドは `push_error("未実装")` を持つ。UseCase はこの型で受ける |
 | `data/api/` | API 呼び出しの部品と、項目の多い API 応答の型（`*_response.gd`） | 応答を型付きに変換し、null と欠落（D3）を処理する。`ApiClient` を使う |
 | `data/local/` | ローカル保存の部品（ファイル・SQLite・設定） | |
-| `data/realtime/` | リアルタイム通信の部品（notification の `ReverbClient` = WebSocket の接続・再接続・Pusher プロトコル・チャンネル認証。`Node`。`AppContext` の子として置く） | 受け取った通知は自分のシグナルで出し、`EventBus` へは出さない（`AppContext` が中継する）。契約 `NotificationRealtimeRepository` の実装（`data/repositories/notification_realtime_api_repository.gd`）が使う |
+| `data/realtime/` | リアルタイム通信の部品（notification の `ReverbClient` = WebSocket の接続・再接続・Pusher プロトコル・チャンネル認証。`Node`。`AppContext` の子として置く） | 受け取った通知は自分のシグナルで出し、`EventBus` へは出さない（`AppContext` が中継する）。契約 `NotificationRealtimeRepository` の実装（`data/repositories/notification_realtime_api_repository.gd`）が使う。テスト用の差し替え口: WebSocket は `ReverbSocket`（`WebSocketPeer` の薄い包み）を `socket_factory`、認証の POST を `auth_post_sender` で渡す。製品のコードは設定しない |
 | `data/repositories/` | 契約の実装（`*_api_repository.gd`、`*_http_repository.gd`、`local_*_repository.gd`） | `ApiResult` を `AppError` に直して `Result` で返す |
 
 **`Resource` か `RefCounted` か**: 既定は `RefCounted`。`Resource` は、`.tres` / `ResourceSaver` / `@export` を**実際に使う**ものだけ。

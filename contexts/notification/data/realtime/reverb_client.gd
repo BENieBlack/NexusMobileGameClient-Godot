@@ -19,6 +19,11 @@
 ##     接続・認証しない。出口 3 点（WebSocket の接続前 _do_connect、チャンネル認証の 2 送信点 =
 ##     _authenticate_channel と subscribe_guild。後者 2 つは _build_auth_request に検査を寄せる）。違反は
 ##     画面に出さず、ログを 1 回（URL・app_key は出さない）。HTTP の API には影響しない。debug は ws / http も通る
+##   - 差し替え口（テスト用。製品のコードは設定しない。allow_insecure と同じ扱い）: WebSocket は socket_factory
+##     （既定は ReverbSocket = WebSocketPeer の薄い包み）、認証の POST は auth_post_sender
+##     （既定は HTTPRequest.request）。
+##     WebSocketPeer・HTTPRequest のメソッドは仮想でなく継承では差し替えられないため、Callable で生成・送信を渡す。
+##     時間は _process(delta) をテストから呼んで進める（実時間を待たない）
 ##   - _process で受信するので、AppContext の子 Node として置く。_ready では接続しない
 class_name ReverbClient
 extends Node
@@ -44,7 +49,17 @@ const KNOWN_EVENTS: Array[String] = [
 ## テストが製品相当（偽）を作るために差し替える。製品のコードは設定しない
 var allow_insecure: bool = TransportPolicy.allow_insecure_default()
 
-var _ws: WebSocketPeer = null
+## WebSocket の生成。既定は実物（ReverbSocket）。テストが偽の物を返す Callable（() -> ReverbSocket）に差し替える
+var socket_factory: Callable = func() -> ReverbSocket: return ReverbSocket.new()
+
+## チャンネル認証の POST の送信。引数は (http: HTTPRequest, url, headers, body)、戻り値は request の結果（int）。
+## テストが、実ネットワークへ送らず記録する Callable に差し替える
+var auth_post_sender: Callable = func(
+	http: HTTPRequest, url: String, headers: PackedStringArray, body: String
+) -> int:
+	return http.request(url, headers, HTTPClient.METHOD_POST, body)
+
+var _ws: ReverbSocket = null
 var _socket_id: String = ""
 var _is_subscribed: bool = false
 var _reconnect_attempts: int = 0
@@ -154,7 +169,7 @@ func subscribe_guild(guild_id: int) -> void:
 	var url: String = request["url"]
 	var headers: PackedStringArray = request["headers"]
 	var body: String = request["body"]
-	auth_http.request(url, headers, HTTPClient.METHOD_POST, body)
+	auth_post_sender.call(auth_http, url, headers, body)
 
 
 ## ギルドから脱退したときに呼び出す（presence-guild.{guild_id} の購読を解除する）
@@ -184,7 +199,7 @@ func _do_connect() -> void:
 		_reconnect_attempts = MAX_RECONNECT_ATTEMPTS
 		return
 
-	_ws = WebSocketPeer.new()
+	_ws = socket_factory.call()
 	var err: int = _ws.connect_to_url(_endpoint.ws_url)
 	if err != OK:
 		push_warning("[Reverb] WebSocket 接続失敗（err=%d）" % err)
@@ -299,7 +314,7 @@ func _authenticate_channel() -> void:
 	var body: String = request["body"]
 
 	print("[Reverb] チャンネル認証リクエスト送信")
-	_auth_http.request(url, headers, HTTPClient.METHOD_POST, body)
+	auth_post_sender.call(_auth_http, url, headers, body)
 
 
 ## チャンネル認証の POST の組み立て（送信はしない）。url は endpoint の auth_url、
