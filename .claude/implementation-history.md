@@ -260,3 +260,14 @@
 - 許可リスト: U1 の `apply_login_information_use_case.gd` 1・U2 の `login_data_result.gd` 2 を削除（U1 は空、U2 は恒久の `table_hashes()` 1 件だけ）
 - 挙動の差: なし（辞書でない要素・ID が数値でない行・重複 ID を捨てる規則と警告は、変換の場所が `LoginResponse` に移っただけ。警告の文言は「お知らせの一覧で読めない行・重複を N 件捨てました」の 1 本になった）
 - テスト: `login_response_test.gd`（型付きの出力・読めない行と重複 ID の除去を追加）、`login_use_case_test.gd`（型付きの入力）
+
+## AppContext の分割（client-architecture S7。2026-12）
+
+設計: [docs/design/client-architecture/client_design.md](../docs/design/client-architecture/client_design.md) 2-4。`app/app_context.gd`（592 行）を、コンテキストごとの組み立て（`app/modules/*_module.gd`）に分けた。ほとんどが移動で、公開 API・組み立ての順序・副作用は変えていない。
+
+- 新規 `app/modules/`: `core_module`（時計・月）・`master_data_module`・`auth_module`・`player_module`・`information_module`・`login_module`・`mailbox_module`・`notification_module`・`agreement_module`（9 つ。`RefCounted`・`class_name` あり。`build(shared)` と取得メソッド）と、共有の束 `module_shared.gd`（`ModuleShared`。`ApiClient`・時計・保存先・トークンと マスターの保存実装・`parent`・先に作ったモジュール）
+- `AppContext` は、保存の窓口と時計・ApiClient（`add_child`・`configure`）を作ったあと、モジュールを core → master_data → auth → player → information → login → mailbox → notification → agreement の順に作る（旧 `_build` と同じ順。`ReverbClient` の `add_child` は `ApiClient` の後のまま）。取得メソッド（`debug_*` も含む 51 件）は各モジュールへの 1 行の委譲で、名前・型は変えない。592 → 383 行
+- イベント接続・受け手は `AppContext` に残した（`_register_event_bus`・`_on_notification_arrived` など）。`_on_session_expired` は各モジュールの `clear_session()` を旧と同じ順に呼ぶ（auth → player → login → information → notification。通知は未読を空にしてから購読を止める）。`_on_notification_received` は notification の `mark_received()`、`_on_master_update_required` は master_data の同期 UseCase を呼ぶ
+- 許可リスト: F1 の `app/app_context.gd` 1 行を削除（F1 は presenter の見送り 4 件だけ）
+- テスト: 新規 `tests/unit/app/modules/app_modules_test.gd`（モジュールごとの組み立てと取得メソッドが非 null、notification の `mark_received`・`clear_session`、`AppContext` の公開メソッド 51 件が残ること）。`app_context_test.gd` は、AppContext の private な持ち物を直接読んでいた所だけを、取得メソッド（`debug_*`）かモジュールの持ち物への経路に書き換えた（検証の中身は同じ）
+- AppContext の private なフィールド名は `_xxx_module`（`_notification` は `Node` の組み込みメソッドと衝突するため、全モジュールで `_module` を付けた）

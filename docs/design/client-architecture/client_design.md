@@ -169,6 +169,7 @@ ADR 0009 の決定のとおり、次の 7 つ。
 | `app/app_context.gd`（オートロード） | 保存先のルート（`storage_root`）、`ApiClient`・`SystemClock` など共有の依存の生成、各モジュールの生成と呼び出し、`ApiClient` のシグナルの `EventBus` への中継と受け手の登録、presenter 向けの取得メソッド（各モジュールへの 1 行の委譲）。目標は 400 行以下（検査 F1 の許可リストから外す） |
 | `app/modules/<name>_module.gd`（`RefCounted`。`class_name` あり） | そのコンテキストの Repository 実装・UseCase を作り、`<use_case>()` の取得メソッドを持つ。名前は `master_data`・`auth`・`player`・`login`・`mailbox`・`information`・`notification`・`agreement` と、`core`（月・時計）の 9 つ（既定。確認事項 Q5） |
 | 共有の依存 | モジュールの `build(shared)` に束で渡す（`shared` = `ApiClient`・`Clock`・`storage_root`・マスターの Repository 群など。**他モジュールの UseCase を使う依存**〔例: `login` が `player` の `ApplyLoginDataUseCase` を使う〕は、組み立ての順序（master_data → auth → player → information → login → mailbox → notification → agreement）で先に作ったものを渡す。今の `_build` の順序を保つ） |
+| `ModuleShared`（`app/modules/module_shared.gd`。束の実体） | 値の入れ物だけ（処理なし）。`ApiClient`・`Clock`・保存先のルート・トークン保存・マスター DB と保存実装・親 Node（`ReverbClient` の `add_child` 先）・先に作ったモジュール（master_data・auth・player・information）を持つ。モジュールは `build(shared)` の間だけ使い、保持しない |
 
 - `app/` は参照の制限を受けない（architecture.md 2 節）ので、`app/modules/` が各コンテキストの data 層の実装を参照してよい（今の `app_context.gd` と同じ）。`app/` の直下にファイルを足す・ディレクトリを足すだけで、リポジトリ直下は変わらないので、`tools/prepare_release_project.py` の分類は不要（実装の段で `make check-release` で確かめる）。
 - `debug_*` の取得メソッド（6 件。`debug_auth_token_repository` など）は e2e が使う。**今回は動かさず** `core` モジュールか `AppContext` に残す（debug の置き場の見直しは対象外）。
