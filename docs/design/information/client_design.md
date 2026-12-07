@@ -2,6 +2,8 @@
 
 > 注（client-architecture S6）: `LoginBonusRepository` は `LoginBonusStateRepository` に改名した。型・名前は [client-architecture](../client-architecture/client_design.md) 4 節で変わった。以下の記述は設計当時の名前のまま残す（履歴）。
 
+> 注（client-architecture S5c）: `InformationItem` は `SysInformation` に改名して `core/domain/models/` に移った（`from_dict`・`parse_list` の規則は同じ）。login の `information_list` は `LoginResponse` が `Array[SysInformation]` に変換し、`ApplyLoginInformationUseCase.handle(items: Array[SysInformation])` が受ける。**辞書を渡す理由（IN-P10）は、受け渡しの型を core に置いたことで無くなった**。型・名前は [client-architecture](../client-architecture/client_design.md) 2-2 で変わった。以下の記述は設計当時の名前・型のまま残す（履歴）。
+
 - 要件（正。ここには複製せず記号で指す）: `Nexus/docs/requirements/information.md`（F = 機能要件、Q = 確認事項）
 - 全体設計（入力。マージ済み）: `Nexus/docs/design/information/overview.md`（N1〜N13 = 設計で出た仮置き。5 節が画面への取り込み、9 節が S4 のやること）
 - サーバー設計（入力。**マージ済み**）: `NexusMobileGameServer-Laravel/docs/design/information/{db,api,sequence}.md`。**API の項目名・型・null・エラー・並び・件数の正はサーバーの api.md（3・4 節）、シーダーは db.md 10 節**。ここには、クライアントが何を読み、どう扱うかだけを書く。下書きの仮の値は、この版で確定値に直した（9-0 に対応表）

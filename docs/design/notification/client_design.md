@@ -4,6 +4,8 @@
 
 > 注（client-architecture S3）: Toast は表示だけになり、Reverb の接続・認証・受信は notification の `ReverbClient`、購読の開始は `StartRealtimeUseCase`（`NotificationRealtimeRepository.start`）に移った（`Toast.connect_to_reverb()` と `Toast` の `_on_notification_created` は無くなり、`EventBus.toast_requested` → `notification_received` の順に `AppContext` が出す。`/broadcasting/auth` は `ReverbClient` が自前の `HTTPRequest` で行う）。型・名前は [client-architecture](../client-architecture/client_design.md) 2-3 で変わった。以下の記述は設計当時の名前・構成のまま残す（履歴）。
 
+> 注（client-architecture S7）: `AppContext._on_session_expired` が各状態を空にする処理は、`app/modules/` の各モジュールの `clear_session()` を旧と同じ順に呼ぶ形になった（通知は未読を空にしてから購読を止める）。型・名前は [client-architecture](../client-architecture/client_design.md) 2-4 で変わった。以下の記述は設計当時の名前・型のまま残す（履歴）。
+
 
 - 要件（正。ここには複製せず記号で指す）: `Nexus/docs/requirements/notification.md`（F = 機能要件、Q = 確認事項）、`Nexus/docs/requirements/home-player-info.md`（F8・F11）
 - 全体設計（入力。マージ済み）: `Nexus/docs/design/notification/overview.md`（N1〜N8 = 論点、C1〜C6 = 人の回答）、`Nexus/docs/design/home-player-info/overview.md`、台帳 `Nexus/docs/progress/notification/progress.md`
