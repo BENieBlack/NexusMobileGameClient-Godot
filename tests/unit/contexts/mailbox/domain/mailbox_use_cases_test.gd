@@ -76,11 +76,16 @@ func test_receive_unread_opens_first_and_applies_resources() -> void:
 		. new(
 			null,
 			contents,
-			{
-				"trx_item_list": [{"mst_item_id": "free_diamond", "free_amount": 101}],
-				"trx_wallet_list": [{"mst_item_id": "coin", "amount": 7}],
-				"trx_stamina_list": [{"type": "recovery", "amount": 9}],
-			}
+			(
+				UpdatedResourcesResponse
+				. from_variant(
+					{
+						"trx_item_list": [{"mst_item_id": "free_diamond", "free_amount": 101}],
+						"trx_wallet_list": [{"mst_item_id": "coin", "free_amount": 7}],
+						"trx_stamina_list": [{"type": "recovery", "current_stamina": 9}],
+					}
+				)
+			)
 		)
 	)
 	var mail := FakeMailboxRepositories.mail(
@@ -100,8 +105,8 @@ func test_receive_unread_opens_first_and_applies_resources() -> void:
 	assert_str(result.views[1].name).is_equal("スタミナ")
 	var state := _player.current()
 	assert_int(state.trx_list("trx_item_list")[0]["free_amount"]).is_equal(101)
-	assert_int(state.trx_list("trx_wallet_list")[0]["amount"]).is_equal(7)
-	assert_int(state.trx_list("trx_stamina_list")[0]["amount"]).is_equal(9)
+	assert_int(state.trx_list("trx_wallet_list")[0]["free_amount"]).is_equal(7)
+	assert_int(state.trx_list("trx_stamina_list")[0]["current_stamina"]).is_equal(9)
 
 
 ## 前提: 既読のメール。期待: open を呼ばず receive だけ。
@@ -129,7 +134,11 @@ func test_open_failure_stops_before_receive() -> void:
 ## updated_resources が付いていても反映しない。
 func test_receive_failure_does_not_apply() -> void:
 	var failed := ReceiveMailResult.new(
-		_business(20002), [], {"trx_item_list": [{"mst_item_id": "x", "free_amount": 1}]}
+		_business(20002),
+		[],
+		UpdatedResourcesResponse.from_variant(
+			{"trx_item_list": [{"mst_item_id": "x", "free_amount": 1}]}
+		)
 	)
 	_api.receive_result = failed
 	var result := await _receive.handle(FakeMailboxRepositories.mail(5, false), "o", "r")
@@ -152,8 +161,22 @@ func test_receive_all_success() -> void:
 	var contents: Array[MailContent] = [
 		MailContent.new("gold", "gold", 5), MailContent.new("gold", "gold", 7)
 	]
-	_api.receive_all_result = ReceiveAllMailResult.new(
-		null, 2, contents, {"trx_wallet_list": [{"mst_item_id": "coin", "amount": 12}]}
+	_api.receive_all_result = (
+		ReceiveAllMailResult
+		. new(
+			null,
+			2,
+			contents,
+			(
+				UpdatedResourcesResponse
+				. from_variant(
+					{
+						"trx_wallet_list": [{"mst_item_id": "coin", "free_amount": 12}],
+						"trx_stamina_list": [{"type": "recovery", "current_stamina": 4}],
+					}
+				)
+			)
+		)
 	)
 	var mails: Array[MailItem] = [
 		FakeMailboxRepositories.mail(
@@ -171,7 +194,8 @@ func test_receive_all_success() -> void:
 	assert_bool(reward.ok).is_true()
 	assert_array(_api.categories).contains_exactly(["", "reward"])
 	assert_array(_api.keys).contains_exactly(["k1", "k2"])
-	assert_int(_player.current().trx_list("trx_wallet_list")[0]["amount"]).is_equal(12)
+	assert_int(_player.current().trx_list("trx_wallet_list")[0]["free_amount"]).is_equal(12)
+	assert_int(_player.current().trx_list("trx_stamina_list")[0]["current_stamina"]).is_equal(4)
 
 
 ## 前提: 一括が 20001（受け取るものが無い）。期待: 反映せず error を返す（文は呼び出し側）。

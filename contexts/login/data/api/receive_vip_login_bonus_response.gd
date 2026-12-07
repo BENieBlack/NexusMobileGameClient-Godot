@@ -4,14 +4,16 @@
 ## 取り出し（どのキーが欠けても失敗にしない）:
 ##   login_bonus_list          今回配った報酬（LoginResponse と同じ変換）。無い・null → 空
 ##   vip_login_bonus_calendar  VIP の段（LoginBonusCalendarResponse。読めなければ null。代替は UseCase）
-##   updated_resources         辞書のまま（ApplyUpdatedResourcesUseCase の入力）。無い・null・型違い → {}
+##   updated_resources         UpdatedResources に変換する（UpdatedResourcesResponse。
+##                             ApplyUpdatedResourcesUseCase の入力）。
+##                             無い・null・型違いは何も持たない値（現状維持）
 ##   trx_vip_login_bonus       使わない（照合のみ。received_at の書式は未確認なので読まない）
 class_name ReceiveVipLoginBonusResponse
 extends RefCounted
 
 var rewards: Array[LoginBonus] = []
 var vip_calendar: LoginBonusCalendar = null
-var updated_resources: Dictionary = {}
+var updated_resources: UpdatedResources = UpdatedResources.new()
 
 
 static func from_dict(data: Dictionary) -> ReceiveVipLoginBonusResponse:
@@ -20,7 +22,9 @@ static func from_dict(data: Dictionary) -> ReceiveVipLoginBonusResponse:
 	response.vip_calendar = LoginBonusCalendarResponse.from_variant(
 		data.get(LoginBonusCalendarsResponse.VIP_KEY, null), true
 	)
-	response.updated_resources = JsonReader.get_dict(data, "updated_resources")
+	response.updated_resources = UpdatedResourcesResponse.from_variant(
+		data.get("updated_resources", null)
+	)
 	return response
 
 

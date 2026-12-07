@@ -63,21 +63,15 @@ func trx_list(key: String) -> Array:
 ## 行の is_delete が「削除済み」か。サーバーは真偽値で返す（Q8）が、移行の間は 0/1 の整数も来うる
 ## （api.md 3.1）ので両方読む。true と 0 以外の数値は削除、false・0・キー無し・null・その他の型は有効。
 ## サーバーは削除済みの行を返さないので実際は保険。スタミナ・ウォレット・アイテム・ダイヤの行の除外に使う。
+## 判定は行の型と共通の TrxRowValue.is_deleted（S5a。S5b で行が型付きになると呼び出しごと型の側へ移る）。
 static func is_row_deleted(row: Dictionary) -> bool:
-	var value: Variant = row.get("is_delete", false)
-	if value is bool:
-		return value
-	if value is int or value is float:
-		return value != 0
-	return false
+	return TrxRowValue.is_deleted(row.get("is_delete", false))
 
 
 ## 数量・件数の値を整数にする。JSON の数値は float で来るので int() に直す。
 ## 数値以外（null・文字列・キー無しの既定値以外）は 0。int(null) などでエラーにしないための入口。
 static func to_int(value: Variant) -> int:
-	if value is int or value is float:
-		return int(value)
-	return 0
+	return TrxRowValue.to_int(value)
 
 
 ## ログイン前（またはセッション破棄後）で何も持っていないか。

@@ -35,7 +35,9 @@ func handle(mail: MailItem, open_key: String, receive_key: String) -> ReceiveMai
 	if mail.is_unread:
 		var opened := await _open_mail.handle(mail.trx_mailbox_id, open_key)
 		if not opened.ok:
-			return ReceiveMailResult.new(opened.error, [], {}, ReceiveMailResult.FailedStep.OPEN)
+			return ReceiveMailResult.new(
+				opened.error, [], UpdatedResources.new(), ReceiveMailResult.FailedStep.OPEN
+			)
 
 	# --- 2. receive ---
 	var result := await _repository.receive(mail.trx_mailbox_id, receive_key)

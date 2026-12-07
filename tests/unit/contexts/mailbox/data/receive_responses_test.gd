@@ -3,7 +3,8 @@
 extends GdUnitTestSuite
 
 
-## 前提: 単体の応答（updated_resources がオブジェクト）。期待: 添付が MailContent になり id は文字列、辞書はそのまま。
+## 前提: 単体の応答（updated_resources がオブジェクト）。期待: 添付が MailContent になり id は文字列、
+## updated_resources は UpdatedResources（スタミナの行だけ「ある」）に変換される。
 func test_receive_parses_contents_and_resources() -> void:
 	var result := (
 		ReceiveMailResponse
@@ -21,11 +22,15 @@ func test_receive_parses_contents_and_resources() -> void:
 	assert_int(result.contents.size()).is_equal(1)
 	assert_str(result.contents[0].content_mst_id).is_equal("100")
 	assert_int(result.contents[0].amount).is_equal(10)
-	assert_bool(result.updated_resources.has("trx_stamina_list")).is_true()
+	assert_bool(result.updated_resources.has_staminas).is_true()
+	assert_str(result.updated_resources.staminas[0].type).is_equal("recovery")
+	assert_bool(result.updated_resources.has_items).is_false()
+	assert_bool(result.updated_resources.has_wallets).is_false()
+	assert_bool(result.updated_resources.has_diamond()).is_false()
 
 
 ## 前提: D7。updated_resources が []・null・欠落、received_content_list が []・null・欠落。
-## 期待: どれも空（空の辞書・空配列）で落ちない。
+## 期待: どれも何も持たない UpdatedResources（現状維持）・空の添付で落ちない。
 func test_receive_empty_variants() -> void:
 	for data: Dictionary in [
 		{"updated_resources": [], "received_content_list": []},
@@ -33,7 +38,7 @@ func test_receive_empty_variants() -> void:
 		{},
 	]:
 		var result := ReceiveMailResponse.from_dict(data).to_domain()
-		assert_dict(result.updated_resources).is_empty()
+		_assert_nothing(result.updated_resources)
 		assert_int(result.contents.size()).is_equal(0)
 
 
@@ -60,7 +65,9 @@ func test_receive_all_parses() -> void:
 	assert_int(result.total_count).is_equal(3)
 	assert_int(result.contents.size()).is_equal(2)
 	assert_int(result.contents[1].amount).is_equal(7)
-	assert_bool(result.updated_resources.has("trx_item_list")).is_true()
+	# 空の配列でもキーはある（上書きの意味は ApplyUpdatedResourcesUseCase のテストで確かめる）
+	assert_bool(result.updated_resources.has_items).is_true()
+	assert_int(result.updated_resources.items.size()).is_equal(0)
 
 
 ## 前提: delivery_content_list がキーごと無い（添付が 1 件も無い）・updated_resources が []。
@@ -71,4 +78,12 @@ func test_receive_all_missing_keys() -> void:
 	)
 	assert_int(result.total_count).is_equal(0)
 	assert_int(result.contents.size()).is_equal(0)
-	assert_dict(result.updated_resources).is_empty()
+	_assert_nothing(result.updated_resources)
+
+
+## 何も持たない UpdatedResources（4 種とも「無い」）か。
+func _assert_nothing(resources: UpdatedResources) -> void:
+	assert_bool(resources.has_items).is_false()
+	assert_bool(resources.has_wallets).is_false()
+	assert_bool(resources.has_staminas).is_false()
+	assert_bool(resources.has_diamond()).is_false()
