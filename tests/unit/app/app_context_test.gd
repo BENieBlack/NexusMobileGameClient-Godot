@@ -125,7 +125,8 @@ func test_session_expired_clears_auth_player_and_login_bonus() -> void:
 ## 前提: お知らせの一覧（メモリ）を持ち、端末の既読もある。操作: session_expired。
 ## 期待: メモリの一覧は空になるが、端末の既読は残る（再起動後も。お知らせは全員共通で既読は端末の持ち物）。
 func test_session_expired_clears_information_list_but_keeps_read() -> void:
-	_context.apply_login_information_use_case().handle([{"sys_information_id": 1}])
+	var items: Array[SysInformation] = [SysInformation.new(1)]
+	_context.apply_login_information_use_case().handle(items)
 	_context.mark_information_read_use_case().handle(1)
 	assert_bool(_context.has_unread_information_use_case().handle()).is_false()
 	assert_int(_context.get_information_list_use_case().handle().size()).is_equal(1)

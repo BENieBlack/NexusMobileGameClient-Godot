@@ -107,7 +107,7 @@ X-Client-Signature: HMAC-SHA256("{timestamp}:{nonce}:{request_body}")
 | `trx_diamond` | `TrxDiamond` として `player` の Repository（`PlayerState.diamond`）へ。**単数のオブジェクト**（`X-Platform` の platform の 1 行。有償は `paid_amount`。`free_amount` は無い。無償は `trx_item_list` の `free_diamond`）。行が無い・null・型違い・空の辞書は null。旧キー `trx_diamond_list` は読まない |
 | `is_delete`（各行） | 真偽値。移行の間は 0/1 も来うるので、変換（`TrxRowValue.is_deleted`）で真偽値にして行の型の `is_delete` に持つ |
 | `login_bonus_list` | `login` の Repository。要素は `unique_id` / `type` / `id` / `amount` / `expire_at`（常に null）/ `metadata`（null 可。`grade` があるときだけグレードを表示する） |
-| `information_list` | `information` の Repository（メモリ）。**辞書のまま** `ApplyLoginInformationUseCase` に渡し、`InformationItem.from_dict` が読む（項目はサーバーの api.md。キー無し・null・配列でないは空。辞書でない要素は捨てる。login が失敗したときは触らない）。端末の既読は login 成功のたびに、一覧が 1 件以上のときだけ一覧に無い ID を捨てる |
+| `information_list` | `information` の Repository（メモリ）。`LoginResponse` が `SysInformation.parse_list`（`core/domain/models/`）で `Array[SysInformation]` にし、`ApplyLoginInformationUseCase` に渡す（項目はサーバーの api.md。キー無し・null・配列でないは空。辞書でない要素・ID が数値でない行・重複 ID（最初の 1 件を残す）は捨てる。login が失敗したときは触らない）。端末の既読は login 成功のたびに、一覧が 1 件以上のときだけ一覧に無い ID を捨てる |
 | `login_bonus_calendar` / `vip_login_bonus_calendar` | `login` の Repository（`LoginBonusCalendars`。通常の段・VIP の段の**進捗**だけ。日ごとの報酬・周期の日数は応答に無く、マスターから引く）。キーの欠落・null は「その段なし」（旧サーバーの応答は両方 null）。`LoginBonusCalendarsResponse` が変換する |
 
 保持はメモリのみ（永続化しない）。

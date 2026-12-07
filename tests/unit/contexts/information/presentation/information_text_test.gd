@@ -57,7 +57,7 @@ func test_format_date() -> void:
 
 ## 前提: 日付あり・日付なし・未知のカテゴリ。期待: 「カテゴリ｜日付」、日付が読めなければ区切りごと省く。
 func test_meta_line() -> void:
-	var item := InformationItem.new(1, "t", "important", "/a.html", "2026-12-05 00:00:00")
+	var item := SysInformation.new(1, "t", "important", "/a.html", "2026-12-05 00:00:00")
 	assert_str(InformationText.meta_line(item)).is_equal("重要｜2026/12/05")
 	item.start_at = ""
 	assert_str(InformationText.meta_line(item)).is_equal("重要")

@@ -85,7 +85,7 @@ static func format_date(start_at: String) -> String:
 
 
 ## 2 行目「カテゴリ｜公開日」。日付が読めないときは区切りごと省く。
-static func meta_line(item: InformationItem) -> String:
+static func meta_line(item: SysInformation) -> String:
 	var date := format_date(item.start_at)
 	if date == "":
 		return category_label(item.category)

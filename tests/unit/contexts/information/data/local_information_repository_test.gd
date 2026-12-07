@@ -7,12 +7,12 @@ func test_replace_list_clear() -> void:
 	var repository := LocalInformationRepository.new()
 	assert_array(repository.list()).is_empty()
 
-	var items: Array[InformationItem] = [InformationItem.new(2), InformationItem.new(1)]
+	var items: Array[SysInformation] = [SysInformation.new(2), SysInformation.new(1)]
 	repository.replace(items)
 	assert_int(repository.list()[0].id).is_equal(2)
 	assert_int(repository.list()[1].id).is_equal(1)
 
-	var empty: Array[InformationItem] = []
+	var empty: Array[SysInformation] = []
 	repository.replace(empty)
 	assert_array(repository.list()).is_empty()
 
@@ -30,8 +30,8 @@ func test_list_returns_copy_so_caller_changes_do_not_affect_memory() -> void:
 		"url": "/x.html",
 		"start_at": "2026-12-05 00:00:00",
 	}
-	var item := InformationItem.from_dict(raw)
-	repository.replace([item] as Array[InformationItem])
+	var item := SysInformation.from_dict(raw)
+	repository.replace([item] as Array[SysInformation])
 	var first := repository.list()
 	first.clear()
 	assert_int(repository.list().size()).is_equal(1)
