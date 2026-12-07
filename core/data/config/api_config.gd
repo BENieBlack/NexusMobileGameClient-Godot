@@ -106,7 +106,8 @@ static func api_origin() -> String:
 	return _origin_of(api_base_url())
 
 
-## Toast へ渡す、Reverb の接続先と認証先の入れ物を作る。
+## Reverb の接続先と認証先の入れ物を作る。AppContext が組み立て時に NotificationRealtimeApiRepository へ渡し、
+## ReverbClient が使う。
 static func reverb_endpoint() -> ReverbEndpoint:
 	return ReverbEndpoint.new(reverb_ws_url(), broadcasting_auth_url())
 

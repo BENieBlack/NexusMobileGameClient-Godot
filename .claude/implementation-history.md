@@ -216,6 +216,7 @@
 
 - 新規: `ReverbClient`（`contexts/notification/data/realtime/`。`Node`。WebSocketPeer の接続・`_process` での受信・再接続・Pusher プロトコル・チャンネル認証の HTTPRequest。処理は関数単位でそのまま移し、型だけ付けた）、契約 `NotificationRealtimeRepository`（`start(user_id, access_token)`・`stop()`。`connect`/`disconnect` は `Object` と衝突するため使わない）、実装 `NotificationRealtimeApiRepository`、`StartRealtimeUseCase`（`GetPlayerIdUseCase`・`GetAccessTokenUseCase` から値を取って `start`）
 - `ReverbClient` のシグナル: `notification_arrived(title, body, type)`（個人宛）と、`guild_notification_arrived(title, body, type)`（ギルド全員宛。旧の `_handle_guild_notification` が `show_toast` だけして未読にしない挙動を、`AppContext` の中継で保つために足した。設計は `notification_arrived` だけを書いていた）
+- `ReverbClient` のシグナルへ渡す `type` は `str(type)` を通すので、type が非文字列のときだけ元と扱いが変わる（元は型エラーになりうる側。改善の側）。チャンネル認証の `auth` は元どおり型なし（Variant）で読む
 - `EventBus` のシグナルを 3 → 4（`toast_requested`）。`AppContext` が `notification_arrived` を受けて `toast_requested` → `notification_received` の順に出す（旧の `show_toast` → `notification_received` と同じ）。ギルド宛は `toast_requested` だけ。`Toast` は `toast_requested` を購読して表示する
 - 切断: 旧は Toast が自分で `session_expired` を購読していたのを、`AppContext._on_session_expired` が `stop()` を呼ぶ形に。`_ready` では接続も切断もしない（中継の登録だけ）
 - `TitlePresenter`: `_toast` は「マスターデータ」のトースト用に残し、`_get_player_id`・`_get_access_token`・`_reverb_endpoint`・`AppContext.reverb_endpoint()` を消して `StartRealtimeUseCase.handle()` を呼ぶ。`ReverbEndpoint` は `AppContext` が `ApiConfig` から作って `NotificationRealtimeApiRepository` へ渡す

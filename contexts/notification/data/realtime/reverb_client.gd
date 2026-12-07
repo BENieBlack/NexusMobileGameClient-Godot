@@ -291,7 +291,7 @@ func _on_auth_completed(
 		print("[Reverb] 認証レスポンスのパース失敗")
 		return
 
-	var auth_str: String = res.get("auth", "")
+	var auth_str: Variant = res.get("auth", "")
 	if auth_str == "":
 		print("[Reverb] auth が空です")
 		return
@@ -354,7 +354,7 @@ func _on_guild_auth_completed(
 		print("[Reverb] ギルドチャンネル認証レスポンスのパース失敗")
 		return
 
-	var auth_str: String = res.get("auth", "")
+	var auth_str: Variant = res.get("auth", "")
 	if auth_str == "":
 		print("[Reverb] ギルドチャンネル認証: auth が空です")
 		return
