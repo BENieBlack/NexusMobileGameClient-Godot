@@ -65,7 +65,9 @@ func test_receive_success_updates_vip_only_and_applies_resources() -> void:
 		null,
 		rewards,
 		LoginBonusCalendar.new("vip5", 2, true, true, false, 5),
-		{"trx_item_list": [{"mst_item_id": "free_diamond", "free_amount": 301}]}
+		UpdatedResourcesResponse.from_variant(
+			{"trx_item_list": [{"mst_item_id": "free_diamond", "free_amount": 301}]}
+		)
 	)
 	var result := await _receive.handle("vip5", "key-1")
 
@@ -112,7 +114,12 @@ func test_receive_failure_applies_nothing() -> void:
 	var business := _error(AppError.Kind.BUSINESS)
 	business.error_code = 26001
 	_api.receive_result = ReceiveVipLoginBonusResult.new(
-		business, [], null, {"trx_item_list": [{"mst_item_id": "x", "free_amount": 999}]}
+		business,
+		[],
+		null,
+		UpdatedResourcesResponse.from_variant(
+			{"trx_item_list": [{"mst_item_id": "x", "free_amount": 999}]}
+		)
 	)
 	var result := await _receive.handle("vip5", "k")
 

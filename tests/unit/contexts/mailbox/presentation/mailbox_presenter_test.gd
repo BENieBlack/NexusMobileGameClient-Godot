@@ -427,7 +427,7 @@ func test_receive_unread_mail_open_then_receive_then_reload() -> void:
 	_set_list([mail], {"system": 1}, 1)
 	var screen := await _show()
 	_api.receive_result = ReceiveMailResult.new(
-		null, [FakeMailboxRepositories.content("gold", "gold", 5000)], {}
+		null, [FakeMailboxRepositories.content("gold", "gold", 5000)]
 	)
 	await _tap_row(screen, 0)
 	await _press(screen, DETAIL + "/VBox/ReceiveButton")
@@ -512,7 +512,7 @@ func test_receive_retry_reuses_key_after_network_error() -> void:
 	assert_str((_node(screen, DETAIL + "/VBox/NoticeLabel") as Label).text).is_equal(
 		"通信できませんでした。電波の良い場所でお試しください"
 	)
-	_api.receive_result = ReceiveMailResult.new(null, _gold(), {})
+	_api.receive_result = ReceiveMailResult.new(null, _gold())
 	await _press(screen, DETAIL + "/VBox/RetryButton")
 	assert_int(_api.keys.size()).is_equal(2)
 	assert_bool(_api.keys[0] == _api.keys[1]).is_true()
@@ -548,7 +548,7 @@ func test_receive_failure_after_open_resends_open_with_same_key() -> void:
 	_api.open_result = Result.success()
 	_api.receive_result = ReceiveMailResult.new(AppError.new(AppError.Kind.NETWORK))
 	await _press(screen, DETAIL + "/VBox/ReceiveButton")
-	_api.receive_result = ReceiveMailResult.new(null, _gold(), {})
+	_api.receive_result = ReceiveMailResult.new(null, _gold())
 	await _press(screen, DETAIL + "/VBox/RetryButton")
 	# keys: open（詳細の裏・失敗）, open, receive（失敗）, open, receive（成功）
 	assert_int(_api.keys.size()).is_equal(5)
@@ -661,7 +661,7 @@ func test_receive_all_keys_are_per_category() -> void:
 
 
 func _all_result(total: int, views: Array[MailContent]) -> ReceiveAllMailResult:
-	return ReceiveAllMailResult.new(null, total, views, {})
+	return ReceiveAllMailResult.new(null, total, views)
 
 
 ## 前提: カテゴリ「すべて」で一括受け取り。期待: 確認の対象は「すべてのカテゴリ」・注意文なし。受け取るで receive_all

@@ -224,3 +224,15 @@
 - 許可リスト: H1 `toast.gd` 11 → 0（設計の初期値 13 は S1 の実測で 11）、V2 `toast.gd` 37 → 0、F1 `toast.gd` 544 の行を削除。F1 `app_context.gd` は 564 → 592（+28 行。取得メソッド・組み立て・中継・`stop()` の追加）
 - テスト: 旧 `toast_test.gd` の 4 テストを `reverb_client_test.gd`（認証要求の組み立て・接続先 null・個人宛が `notification_arrived`・ギルド宛は出ない）と `app_context_test.gd`（`toast_requested` → `notification_received` の順・ギルド宛は toast のみ・`session_expired` で停止）へ移した。`toast_test.gd` は表示だけのテスト（購読・アイコン・キュー）に差し替え。新規 `start_realtime_use_case_test.gd`。`screen_test_doubles.gd` の `FakeToast` から `connect_to_reverb` を外し、`FakeStartRealtime` を足した
 - 未確認: Reverb の実動作（接続・再接続・認証・機内モードから戻したとき）は単体テストでは確かめられない。`docs/DEVICE_CHECKS.md` の C8・N2 を実サーバー（Reverb 起動）で行う
+
+## 辞書の境界その 1: updated_resources を型付きにする（client-architecture S5a。2026-12）
+
+設計: [docs/design/client-architecture/client_design.md](../docs/design/client-architecture/client_design.md) 2-2。メール 2 つ（receive・receive_all）と VIP の再受け取りが返す `updated_resources` を、辞書から型付きの `UpdatedResources` に変えた。見た目・挙動は変えていない。
+
+- 新規 `core/domain/models/`: `TrxItem`・`TrxWallet`・`TrxStamina`・`TrxDiamond`（行の型。すべて `RefCounted`。`to_dict()` で応答と同じキーの辞書に戻せる）、`UpdatedResources`（`items`・`wallets`・`staminas`・`diamond`。種別ごとに「あるか」を `has_items`・`has_wallets`・`has_staminas`・`has_diamond()` で持つ。キーがあれば上書き・無ければ現状維持を保つ）、`TrxRowValue`（`is_delete` の判定・数量の整数化・文字列化。`PlayerState.is_row_deleted`・`to_int` も同じ関数を呼ぶ）
+- 新規 `core/data/api/UpdatedResourcesResponse.from_variant()`: 3 つの `*_response.gd` が共有する変換。null と欠落の規則 D3 はここに閉じ込めた（辞書でない入力・null・[]・型違いは何も持たない。一覧は配列ならキーあり、辞書でない行と主キーが空の行は捨てる。主キーが null の行も捨てる〔旧は `str(null)` = `<null>` で取り込んでいた。読む道は無く、バグ側の修正〕。`trx_diamond` は非空の辞書だけ）
+- 結果型 3 件（`ReceiveMailResult`・`ReceiveAllMailResult`・`ReceiveVipLoginBonusResult`）の `updated_resources` を `UpdatedResources` に。`ApplyUpdatedResourcesUseCase.handle(updated: UpdatedResources)`。呼び出し側の `receive_*_use_case.gd` は値をそのまま渡す（`ReceiveMailUseCase` の open 失敗の戻り値だけ `{}` を `UpdatedResources.new()` に）
+- 一時のつなぎ（S5b で消す）: `PlayerState` がまだ辞書で持つので、`ApplyUpdatedResourcesUseCase` の中で型付きの行を `to_dict()` で辞書に戻してマージする。このため `apply_updated_resources_use_case.gd` は U1 の許可リストに残る（10 件のまま。理由の文言を書き換えた）
+- スタミナの `recovery_rate_multiplier`・`last_recovery_at` は文字列で持つ（読めない値は空文字。読む側は元から「読めなければ 0・-1」なので結果は同じ）
+- 許可リスト: U2 の 3 ファイル（`receive_vip_login_bonus_result.gd`・`receive_all_mail_result.gd`・`receive_mail_result.gd` 各 2 件）を削除（U2 は 15 → 9 件）。U1 は 17 件のまま
+- テスト: 新規 `trx_models_test.gd`・`updated_resources_response_test.gd`。`apply_updated_resources_use_case_test.gd` は辞書の入力を `UpdatedResourcesResponse.from_variant` で型付きにして渡す形にし、型付きの直接入力・`has_*` が偽・削除行のテストを足した。応答・結果型を使うテストは型付きの値に書き換え

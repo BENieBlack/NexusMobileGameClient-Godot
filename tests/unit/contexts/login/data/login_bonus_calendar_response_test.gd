@@ -135,10 +135,12 @@ func test_receive_response_extracts_all_keys() -> void:
 	assert_int(result.rewards[0].amount).is_equal(300)
 	assert_bool(result.vip_calendar.is_granted_now).is_true()
 	assert_bool(result.vip_calendar.can_re_receive).is_false()
-	assert_int(result.updated_resources["trx_item_list"].size()).is_equal(1)
+	assert_bool(result.updated_resources.has_items).is_true()
+	assert_int(result.updated_resources.items.size()).is_equal(1)
+	assert_str(result.updated_resources.items[0].mst_item_id).is_equal("free_diamond")
 
 
-## 前提: 4 キーすべて欠落・null・型違い。期待: 失敗にせず、空の報酬・null の段・空の updated_resources。
+## 前提: 4 キーすべて欠落・null・型違い。期待: 失敗にせず、空の報酬・null の段・何も持たない updated_resources。
 func test_receive_response_tolerates_missing_keys() -> void:
 	for body: Dictionary in [
 		{},
@@ -154,4 +156,7 @@ func test_receive_response_tolerates_missing_keys() -> void:
 		assert_bool(result.ok).is_true()
 		assert_array(result.rewards).is_empty()
 		assert_object(result.vip_calendar).is_null()
-		assert_dict(result.updated_resources).is_empty()
+		assert_bool(result.updated_resources.has_items).is_false()
+		assert_bool(result.updated_resources.has_wallets).is_false()
+		assert_bool(result.updated_resources.has_staminas).is_false()
+		assert_bool(result.updated_resources.has_diamond()).is_false()

@@ -161,11 +161,16 @@ func test_success_labels_not_collapsed() -> void:
 func test_success_applies_updated_resources_to_player() -> void:
 	_repository.replace_calendars(FX.offer_calendars(true))
 	var result := FX.received()
-	result.updated_resources = {
-		"trx_wallet_list": [{"mst_item_id": "coin", "free_amount": 1500}],
-		"trx_item_list": [{"mst_item_id": "free_diamond", "free_amount": 70}],
-		"trx_stamina_list": [{"type": "normal", "current_stamina": 40}],
-	}
+	result.updated_resources = (
+		UpdatedResourcesResponse
+		. from_variant(
+			{
+				"trx_wallet_list": [{"mst_item_id": "coin", "free_amount": 1500}],
+				"trx_item_list": [{"mst_item_id": "free_diamond", "free_amount": 70}],
+				"trx_stamina_list": [{"type": "normal", "current_stamina": 40}],
+			}
+		)
+	)
 	_calendar.receive_results = [result]
 	var made := await _open(false)
 	_button(made[0]).pressed.emit()
