@@ -31,11 +31,6 @@ func before_test() -> void:
 	_router = ScreenTestDoubles.FakeRouter.new()
 
 
-func after_test() -> void:
-	# カウントダウンの待ちを短くしたテストの後始末（失敗しても必ず戻す）
-	ErrorView.tick_seconds = 1.0
-
-
 func _error(kind: AppError.Kind) -> AppError:
 	return AppError.new(kind)
 
@@ -477,19 +472,20 @@ func test_retry_after_rate_limit_locks_button_each_failure() -> void:
 	assert_bool(button.disabled).is_true()
 
 
-## 前提: 取得が 429（待ち 3 秒・1 刻みを 0.05 秒にする）。期待: 中央の文は「。」のあとの改行を保ったまま毎秒書き換わり、
+## 前提: 取得が 429（待ち 2 秒。実時間の 1 秒刻みで待つ）。期待: 中央の文は「。」のあとの改行を保ったまま毎秒書き換わり、
 ## 0 で「もう一度」の文になって再試行が有効になる（改行が二重にならない）。
 func test_rate_limit_countdown_keeps_line_break() -> void:
-	ErrorView.tick_seconds = 0.05
 	var limited := _error(AppError.Kind.RATE_LIMITED)
-	limited.retry_after = 3
+	limited.retry_after = 2
 	_api.list_result = FetchNotificationListResult.new(limited)
 	var screen := await _show_with_current_result()
 	var label := _node(screen, STATUS) as Label
-	assert_str(label.text).contains("。\nあと約 3 秒後")
-	await await_millis(80)
 	assert_str(label.text).contains("。\nあと約 2 秒後")
-	await await_millis(400)
+	# 1 秒の刻みの中間（境界を避ける）
+	await await_millis(1300)
+	assert_str(label.text).contains("。\nあと約 1 秒後")
+	# 累計 2.5 秒（境界 2.0・3.0 の中間）
+	await await_millis(1200)
 	assert_str(label.text).is_equal("アクセスが集中しています。\nもう一度お試しください")
 	assert_bool((_node(screen, RETRY) as Button).disabled).is_false()
 

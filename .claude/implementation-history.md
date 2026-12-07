@@ -173,7 +173,7 @@
 設計: [docs/design/title-to-home/client_design.md](../docs/design/title-to-home/client_design.md) 1-3「429 のカウントダウン」。
 
 - `ErrorMessages.rate_limited_countdown_text(remaining)` を追加し、`_rate_limited_text` を置き換え（`retry_after` が 0 以下の文は `text(error)` に残す）
-- `ErrorView`: `show_error` が 429 で `ErrorView.tick_seconds`（既定 1.0。単体テストだけ短くして必ず戻す）ごとに残りを減らして文を書き換え、0 で「もう一度お試しください」の文にしてボタンを有効にする。`show_error` の第 4 引数 `format`（任意の整形 Callable）。ボタンの meta に予約番号・エラーの参照・状態（`LockState`）を持ち、最新のエラー表示だけが更新する。止める 3 条件（破棄・ボタンが隠れた・番号の置き換え）を `await` のあと毎回確かめる。公開関数 `invalidate`（`hide_retry` も番号を新しくする）。同じ `AppError` の再表示は、動作中・終了済みなら何もしない
+- `ErrorView`: `show_error` が 429 で `ErrorView.tick_seconds`（既定 1.0。単体テストだけ短くして必ず戻す。**S4 で `show_error` の引数に変更**）ごとに残りを減らして文を書き換え、0 で「もう一度お試しください」の文にしてボタンを有効にする。`show_error` の第 4 引数 `format`（任意の整形 Callable）。ボタンの meta に予約番号（**S4 で `RefCounted` の参照に変更**）・エラーの参照・状態（`LockState`）を持ち、最新のエラー表示だけが更新する。止める 3 条件（破棄・ボタンが隠れた・番号の置き換え）を `await` のあと毎回確かめる。公開関数 `invalidate`（`hide_retry` も番号を新しくする）。同じ `AppError` の再表示は、動作中・終了済みなら何もしない
 - 待つ間に解放された参照を型付きの引数で扱うと実行時エラーになるので、`_count_down`・`_is_alive` の引数は `Variant`（`is_instance_valid` のあとで `as` する）
 - 呼び出し側: `MailboxText.show_error` の専用文の枝で `invalidate`。notification は `_show_error_text` が整形 Callable を受け、SESSION_EXPIRED の枝（`hide_retry` を先に）と中央の失敗の `show_error` に渡し、`_render` の事後 `replace` を削除。agreement の `_fail`・login_bonus の `_show_load_error` の SESSION_EXPIRED の枝に `hide_retry` を足した
 - login_bonus の受け取り失敗（通信断・409・503・429）は `ErrorView.show_error(_receive_message, _receive_button, error)` に寄せ、`_lock_button_for_rate_limit` を削除。`_set_receive_message` の先頭で `invalidate`
@@ -271,3 +271,13 @@
 - 許可リスト: F1 の `app/app_context.gd` 1 行を削除（F1 は presenter の見送り 4 件だけ）
 - テスト: 新規 `tests/unit/app/modules/app_modules_test.gd`（モジュールごとの組み立てと取得メソッドが非 null、notification の `mark_received`・`clear_session`、`AppContext` の公開メソッド 51 件が残ること）。`app_context_test.gd` は、AppContext の private な持ち物を直接読んでいた所だけを、取得メソッド（`debug_*`）かモジュールの持ち物への経路に書き換えた（検証の中身は同じ）
 - AppContext の private なフィールド名は `_xxx_module`（`_notification` は `Node` の組み込みメソッドと衝突するため、全モジュールで `_module` を付けた）
+
+## 可変の static の解消（client-architecture S4。2026-12）
+
+設計: [docs/design/client-architecture/client_design.md](../docs/design/client-architecture/client_design.md) 2-5。`ErrorView` の可変の `static var` 2 件をなくした。
+
+- `tick_seconds` は `show_error` の任意の第 5 引数（`tick_seconds: float = DEFAULT_TICK_SECONDS`。定数 1.0）に。呼び出し側は変更なし。テストは引数で短くする（「後で 1.0 へ戻す」約束は不要）
+- `_next_token`（採番）は廃止。予約は `RefCounted` の新しい参照を `LOCK_TOKEN_META` に入れ、`_is_alive` が `is_same` で「最新の予約か」を見る
+- 許可リスト: V1 の `error_view.gd` 2 を削除（V1 は空。`RegEx` のキャッシュは規則で可）
+- 挙動の差: なし（更新間隔は既定 1 秒のまま。予約はボタンごとの参照で、同時表示でも最新だけが更新する）
+- テスト: `error_view_test.gd` を引数方式に。ボタンごとの予約が別であることを追加
