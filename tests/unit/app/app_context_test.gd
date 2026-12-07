@@ -114,6 +114,7 @@ func test_session_expired_clears_auth_player_and_login_bonus() -> void:
 	)
 	var bonuses: Array[LoginBonus] = [LoginBonus.new("u", "gold", "gold", 1)]
 	_context._login_module._login_bonus_repository.replace(bonuses)
+	assert_array(_context.get_login_bonuses_use_case().handle()).has_size(1)
 
 	_context.api_client().session_expired.emit()
 
@@ -217,6 +218,7 @@ func test_relays_guild_notification_to_toast_only() -> void:
 ## 再接続しない）。無効なトークンで再接続を繰り返さない。
 func test_session_expired_stops_realtime() -> void:
 	assert_object(_context._notification_module.reverb_client().get_parent()).is_same(_context)
+	assert_object(_context.api_client().get_parent()).is_same(_context)
 	assert_object(_context._notification_module.reverb_client()._ws).is_null()
 	assert_bool(_context._notification_module.reverb_client()._is_reconnecting).is_false()
 	_context._notification_module.reverb_client()._user_id = "p1"
