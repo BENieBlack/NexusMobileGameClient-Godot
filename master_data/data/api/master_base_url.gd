@@ -71,8 +71,9 @@ static func validate(raw: Variant, allow_insecure: bool) -> Dictionary:
 
 ## http を許すか。debug ビルド（エディタ・debug の書き出し）で真、release で偽。
 ## 製品ビルドを確実に https のみにするため（client_design.md 4-3）。
+## 定義は core の TransportPolicy に 1 つだけ置く（release-transport-security 設計 2-1。挙動は同じ）。
 static func allow_insecure_default() -> bool:
-	return OS.is_debug_build()
+	return TransportPolicy.allow_insecure_default()
 
 
 static func _unset() -> Dictionary:

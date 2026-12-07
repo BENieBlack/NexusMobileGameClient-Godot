@@ -311,3 +311,14 @@
 - 前後比較（設計 7 節）: しきい値 0.99 は実測と矛盾しない（タイトル画面以外）。タイトル画面だけは未決（各段で揺れとして別報告した。#47 本文の提案「より低いしきい値か目視で扱う必要がある」）。揺れはトースト（マスターデータ）の位置で 0.91〜0.98（#48 の info のタイトルが 0.978。何も変えない main 同士でも最小 0.912）。それ以外は、#51〜#55 は最小 0.9987 以上、#49 は最小 0.998、#48 は「ほかの 40 枚は 0.99 以上」
 - 見送り（ADR 0009）: Repository のテーブル単位の分割・UseCase ごとの結果型の分割・presenter の分割・Mst の 1 テーブル 1 Repository・ローカル保存の共通化。再検討は、許可リストの残りと変更のしやすさを見て人が決める
 - 未確認: Reverb の実動作（S3）は単体テストと e2e では通らない。`docs/DEVICE_CHECKS.md` の C8・N2 を実サーバーで行うまで「未」
+
+## 製品ビルドの通信の安全 PR 1: 実行時の強制（release-transport-security。2026-12）
+
+設計: [docs/design/release-transport-security/client_design.md](../docs/design/release-transport-security/client_design.md)（判断は Nexus の ADR 0010）。実装は 3 本（PR 1 実行時の強制、PR 2 複製の検査と本番値の注入、PR 3 docs）の 1 本目。
+
+- `core/data/config/TransportPolicy`（純粋関数）: https / wss は常に可、http / ws は `allow_insecure`（debug ビルドで真）のときだけ。スキームは小文字完全一致、ホストは空でないこと。localhost も特別扱いしない。`allow_insecure_default()`（`OS.is_debug_build()`）の定義を core に置き、`MasterBaseUrl.allow_insecure_default()` はそれを呼ぶ（core → master_data の依存は作らない。`make check-deps` で確認）
+- `ApiClient._send_http` を「検査 → `_transmit`（実送信）」の 2 段にした。検査は `_send_http` の冒頭 1 か所で、`request`・`_refresh`・`download` が通る。違反は送らず `Kind.LOCAL`（文言は仮置き「接続先の設定が正しくありません（https が必要です）」。URL は出さない）。通信していないので、`NOT_TRIED_KINDS` に `LOCAL` を足し、refresh の違反でセッションを破棄しない。`allow_insecure` はメンバーで注入できる（テストが製品相当を作る）。`FakeApiClient` は従来どおり `_send_http` を差し替える（検査は通らない）
+- `ReverbClient`: `_do_connect`（ws_url）と、チャンネル認証の 2 点（`_authenticate_channel`・`subscribe_guild`。`_build_auth_request` に検査を寄せ、違反なら空の辞書）。違反は画面に出さず `push_error` を 1 回（URL を出さない）。接続しないときは再接続もしない。`reverb_scheme()` の不正値が ws になる挙動は変えず、解決後の `ws_url` を検査するので、製品では不正値も拒否される。接続中のログは製品では URL（app_key を含む）を出さない
+- debug ビルド（エディタ・ヘッドレス・e2e・録画・前後比較）では `http://localhost` が従来どおり通る
+- テスト: `transport_policy_test.gd`（純粋関数・環境変数と `[nexus]` の解決後の URL）、`api_client_transport_test.gd`（`request`・`_refresh`・`download`・`DocumentUrl` の http 絶対 URL）、`reverb_client_transport_test.gd`（ws・通常認証・ギルド認証）
+- 許可リスト `tools/dependency_pending.txt` は変更なし
