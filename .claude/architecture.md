@@ -16,7 +16,8 @@ GDScript の書き方は [coding-standards.md](./coding-standards.md)、サー�
 ```
 res://
 ├── app/                          # 合成ルート（起動・DI・オートロード）
-│   ├── app_context.gd            # 依存の組み立て（Repository 実装を UseCase に渡す）
+│   ├── app_context.gd            # 合成ルート（共有の依存・ApiClient の生成、モジュールの呼び出し、EventBus の中継と受け手、取得メソッドの委譲）
+│   ├── modules/                  # コンテキストごとの組み立て（*_module.gd。core・master_data・auth・player・information・login・mailbox・notification・agreement と、共有の束 module_shared.gd）
 │   └── scene_router.gd           # 画面遷移（旧 SceneManager）
 ├── core/                         # ゲーム非依存の基盤（HTTP・設定・Result 等。どこからも使える）
 │   ├── domain/                   # result.gd, app_error.gd, event_bus.gd, json_reader.gd 等。models/（複数コンテキストが共有する行の型）
@@ -116,7 +117,7 @@ presentation ──▶ domain ◀── data（domain の契約を実装する�
 
 | ファイル | 責務 |
 | --- | --- |
-| `app_context.gd`（オートロード） | 起動時に ApiClient・Repository 実装・UseCase を組み立てる唯一の場所。presenter へ UseCase を渡す（`AppContext.login_use_case()` のような取得メソッド。presenter はオートロード名で参照する）。EventBus の購読（受け手）の登録と、`ApiClient` のシグナル（`session_expired` / `master_update_required`）・`ReverbClient` のシグナル（`notification_arrived` → `toast_requested` → `notification_received` の順。ギルド宛は `toast_requested` だけ）の `EventBus` への中継もここ。`ReverbClient` は `ApiClient` と同じく子 Node で、`_ready` では接続せず中継の登録だけ。`_ready` では他のオートロードを呼ばない |
+| `app_context.gd`（オートロード） | 起動時に ApiClient を作り、`modules/` の各モジュール（`RefCounted`。`build(shared)` でそのコンテキストの Repository 実装・UseCase を作り、取得メソッドを持つ）を依存の向きの順（core → master_data → auth → player → information → login → mailbox → notification → agreement）に作って結ぶ唯一の場所。共有の依存（`ApiClient`・時計・保存先・マスターの保存実装・先に作ったモジュール）は `module_shared.gd`（`ModuleShared`）の束で渡す。取得メソッドは各モジュールへの 1 行の委譲で、presenter の呼び出しは変わらない。presenter へ UseCase を渡す（`AppContext.login_use_case()` のような取得メソッド。presenter はオートロード名で参照する）。EventBus の購読（受け手）の登録と、`ApiClient` のシグナル（`session_expired` / `master_update_required`）・`ReverbClient` のシグナル（`notification_arrived` → `toast_requested` → `notification_received` の順。ギルド宛は `toast_requested` だけ）の `EventBus` への中継もここ。`ReverbClient` は `ApiClient` と同じく子 Node で、`_ready` では接続せず中継の登録だけ。`_ready` では他のオートロードを呼ばない |
 | `scene_router.gd`（オートロード） | 画面遷移。遷移先はコンテキストの presentation のシーン。presenter が `SceneRouter.goto_*()` で呼ぶ |
 
 ## 4. 3 層にした理由と、DDD を軽量にする方針

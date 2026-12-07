@@ -77,12 +77,16 @@ func test_builds_dependencies() -> void:
 ## 期待: 同じ保存先で作り直した AppContext が、そのトークンで認証付きリクエストを組み立てられる
 ## （トークンの持ち主が LocalAuthTokenRepository 1 つで、ApiClient に渡っている）。
 func test_token_store_is_shared_with_api_client() -> void:
-	_context._auth_token_repository.save_tokens("acc", "ref")
+	_context.debug_auth_token_repository().save_tokens("acc", "ref")
 	var restarted := _new_context()
-	assert_str(restarted._auth_token_repository.access_token()).is_equal("acc")
+	assert_str(restarted.debug_auth_token_repository().access_token()).is_equal("acc")
 	# ApiClient が参照する供給元は、AppContext の持つ Repository と同じ（_build が同じ 1 つを configure に渡す）
-	assert_object(restarted.api_client()._auth_provider).is_same(restarted._auth_token_repository)
-	assert_object(restarted.api_client()._master_hash_provider).is_same(restarted._master_storage)
+	assert_object(restarted.api_client()._auth_provider).is_same(
+		restarted.debug_auth_token_repository()
+	)
+	assert_object(restarted.api_client()._master_hash_provider).is_same(
+		restarted._shared.master_storage
+	)
 
 
 ## 前提: ApiClient が session_expired を出す。期待: EventBus.session_expired に中継される
@@ -101,25 +105,25 @@ func test_relays_session_expired_to_event_bus() -> void:
 ## 期待: トークン・所持データ・ログインボーナスが全部空になる。device_id は残る
 ## （別の端末として sign_up され、同じ利用者に戻れなくなるのを防ぐ）。
 func test_session_expired_clears_auth_player_and_login_bonus() -> void:
-	_context._auth_token_repository.save_tokens("acc", "ref")
-	var device_id: String = _context._auth_token_repository.device_id()
+	_context.debug_auth_token_repository().save_tokens("acc", "ref")
+	var device_id: String = _context.debug_auth_token_repository().device_id()
 	_context.apply_login_data_use_case().handle(
 		PlayerFixtures.snapshot(
 			{"sys_player": {"my_id": "abc"}, "trx_item_list": [{"mst_item_id": "x"}]}
 		)
 	)
 	var bonuses: Array[LoginBonus] = [LoginBonus.new("u", "gold", "gold", 1)]
-	_context._login_bonus_repository.replace(bonuses)
+	_context._login_module._login_bonus_repository.replace(bonuses)
 
 	_context.api_client().session_expired.emit()
 
-	assert_str(_context._auth_token_repository.access_token()).is_empty()
-	assert_str(_context._auth_token_repository.refresh_token()).is_empty()
-	assert_bool(_context._player_repository.current().is_empty()).is_true()
-	assert_array(_context._login_bonus_repository.list()).is_empty()
-	assert_str(_context._auth_token_repository.device_id()).is_equal(device_id)
+	assert_str(_context.debug_auth_token_repository().access_token()).is_empty()
+	assert_str(_context.debug_auth_token_repository().refresh_token()).is_empty()
+	assert_bool(_context.debug_player_state().is_empty()).is_true()
+	assert_array(_context.get_login_bonuses_use_case().handle()).is_empty()
+	assert_str(_context.debug_auth_token_repository().device_id()).is_equal(device_id)
 	# 保存側も空（再起動しても未ログイン）
-	assert_str(_new_context()._auth_token_repository.refresh_token()).is_empty()
+	assert_str(_new_context().debug_auth_token_repository().refresh_token()).is_empty()
 
 
 ## 前提: お知らせの一覧（メモリ）を持ち、端末の既読もある。操作: session_expired。
@@ -134,7 +138,7 @@ func test_session_expired_clears_information_list_but_keeps_read() -> void:
 	_context.api_client().session_expired.emit()
 
 	assert_array(_context.get_information_list_use_case().handle()).is_empty()
-	assert_bool(_new_context()._information_read_repository.is_read(1)).is_true()
+	assert_bool(_new_context().debug_information_read_repository().is_read(1)).is_true()
 
 
 ## 前提: 通知の未読の状態（未読数・取得済み）を持つ。操作: session_expired。
@@ -175,7 +179,9 @@ func test_relays_personal_notification_in_toast_then_received_order() -> void:
 	EventBus.toast_requested.connect(on_toast)
 	EventBus.notification_received.connect(on_received)
 
-	_context._reverb_client.notification_arrived.emit("t", "b", "friend_apply_received")
+	_context._notification_module.reverb_client().notification_arrived.emit(
+		"t", "b", "friend_apply_received"
+	)
 
 	EventBus.toast_requested.disconnect(on_toast)
 	EventBus.notification_received.disconnect(on_received)
@@ -195,7 +201,9 @@ func test_relays_guild_notification_to_toast_only() -> void:
 	EventBus.toast_requested.connect(on_toast)
 	EventBus.notification_received.connect(on_received)
 
-	_context._reverb_client.guild_notification_arrived.emit("g", "b", "guild_level_up")
+	_context._notification_module.reverb_client().guild_notification_arrived.emit(
+		"g", "b", "guild_level_up"
+	)
 
 	EventBus.toast_requested.disconnect(on_toast)
 	EventBus.notification_received.disconnect(on_received)
@@ -208,17 +216,17 @@ func test_relays_guild_notification_to_toast_only() -> void:
 ## 操作: session_expired（ApiClient から）。期待: 通知の購読を止める（stop。保持した ID・トークンを空にし、
 ## 再接続しない）。無効なトークンで再接続を繰り返さない。
 func test_session_expired_stops_realtime() -> void:
-	assert_object(_context._reverb_client.get_parent()).is_same(_context)
-	assert_object(_context._reverb_client._ws).is_null()
-	assert_bool(_context._reverb_client._is_reconnecting).is_false()
-	_context._reverb_client._user_id = "p1"
-	_context._reverb_client._access_token = "tok"
+	assert_object(_context._notification_module.reverb_client().get_parent()).is_same(_context)
+	assert_object(_context._notification_module.reverb_client()._ws).is_null()
+	assert_bool(_context._notification_module.reverb_client()._is_reconnecting).is_false()
+	_context._notification_module.reverb_client()._user_id = "p1"
+	_context._notification_module.reverb_client()._access_token = "tok"
 
 	_context.api_client().session_expired.emit()
 
-	assert_str(_context._reverb_client._user_id).is_empty()
-	assert_str(_context._reverb_client._access_token).is_empty()
-	assert_int(_context._reverb_client._reconnect_attempts).is_equal(
+	assert_str(_context._notification_module.reverb_client()._user_id).is_empty()
+	assert_str(_context._notification_module.reverb_client()._access_token).is_empty()
+	assert_int(_context._notification_module.reverb_client()._reconnect_attempts).is_equal(
 		ReverbClient.MAX_RECONNECT_ATTEMPTS
 	)
 
@@ -231,12 +239,12 @@ func test_session_expired_keeps_master_state() -> void:
 	file.store_string(JSON.stringify(state))
 	file.close()
 	var restarted := _new_context()
-	assert_int(restarted._master_storage.deploy_id()).is_equal(9)
+	assert_int(restarted._shared.master_storage.deploy_id()).is_equal(9)
 
 	restarted.api_client().session_expired.emit()
 
-	assert_int(restarted._master_storage.deploy_id()).is_equal(9)
-	assert_str(restarted._master_storage.master_hash()).is_equal("mh")
+	assert_int(restarted._shared.master_storage.deploy_id()).is_equal(9)
+	assert_str(restarted._shared.master_storage.master_hash()).is_equal("mh")
 
 
 ## 前提: master_data の同期 UseCase を、呼ばれた回数を数える物に差し替える。
@@ -244,7 +252,7 @@ func test_session_expired_keeps_master_state() -> void:
 ## 期待: EventBus に中継され、master_data の受け手が同期を 1 回呼ぶ。session_expired では呼ばれない。
 func test_master_update_required_triggers_sync_in_background() -> void:
 	var spy := SpyCheckMasterData.new()
-	_context._check_master_data_use_case = spy
+	_context._master_data_module._check_master_data_use_case = spy
 
 	_context.api_client().session_expired.emit()
 	assert_int(spy.calls).is_equal(0)

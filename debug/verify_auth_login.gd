@@ -63,9 +63,9 @@ func _initialize() -> void:
 ## （切り替えの途中の 299 を見るため。AppContext の中の Repository は触らない）。
 func _authenticate(ctx: Node) -> Result:
 	var logging := LoggingAuthRepository.new(
-		AuthApiRepository.new(ctx.api_client(), ctx._auth_token_repository)
+		AuthApiRepository.new(ctx.api_client(), ctx.debug_auth_token_repository())
 	)
-	return await AuthenticateUseCase.new(logging, ctx._auth_token_repository).handle()
+	return await AuthenticateUseCase.new(logging, ctx.debug_auth_token_repository()).handle()
 
 
 ## 呼び出しの記録だけを足す AuthRepository。成功は HTTP 200、BUSINESS は HTTP 299 に対応する。
@@ -117,8 +117,8 @@ func _login_and_report(ctx: Node, label: String) -> void:
 	var result: Result = await ctx.login_use_case().handle(key)
 	_check(label + " login", result)
 	if result.ok:
-		var player: PlayerState = ctx._player_repository.current()
-		var bonuses: Array[LoginBonus] = ctx._login_bonus_repository.list()
+		var player: PlayerState = ctx.debug_player_state()
+		var bonuses: Array[LoginBonus] = ctx.get_login_bonuses_use_case().handle()
 		print(
 			(
 				"    取り込み: items=%d wallets=%d staminas=%d diamond有=%s login_bonus=%d件 user_id有=%s"
