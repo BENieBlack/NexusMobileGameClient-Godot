@@ -50,8 +50,11 @@ func test_fetch_failure_keeps_memory() -> void:
 ##   updated_resources が所持数に取り込まれる。送った ID と冪等キーが渡る。報酬が結果に載る。
 func test_receive_success_updates_vip_only_and_applies_resources() -> void:
 	_player.replace(
-		PlayerState.new(
-			{"my_id": "a"}, {"trx_item_list": [{"mst_item_id": "free_diamond", "free_amount": 1}]}
+		PlayerFixtures.state(
+			{
+				"sys_player": {"my_id": "a"},
+				"trx_item_list": [{"mst_item_id": "free_diamond", "free_amount": 1}]
+			}
 		)
 	)
 	_bonuses.replace_calendars(
@@ -80,7 +83,7 @@ func test_receive_success_updates_vip_only_and_applies_resources() -> void:
 	var normal := _bonuses.calendars().normal
 	assert_bool(normal.is_granted_now).is_false()
 	assert_int(normal.last_day).is_equal(2)
-	assert_int(int(_player.current().trx_list("trx_item_list")[0]["free_amount"])).is_equal(301)
+	assert_int(_player.current().items[0].free_amount).is_equal(301)
 
 
 ## 前提: 応答の VIP の段が読めない（null）。期待: メモリの VIP の段を再受け取り済みに複製して代える。
@@ -106,7 +109,12 @@ func test_receive_falls_back_to_duplicate_when_response_calendar_is_unreadable()
 ## 前提: 失敗（BUSINESS 26001・NETWORK）。期待: 何も反映しない（所持数・段）。BUSINESS は冪等キーを再利用できない。
 func test_receive_failure_applies_nothing() -> void:
 	_player.replace(
-		PlayerState.new({"my_id": "a"}, {"trx_item_list": [{"mst_item_id": "x", "free_amount": 1}]})
+		PlayerFixtures.state(
+			{
+				"sys_player": {"my_id": "a"},
+				"trx_item_list": [{"mst_item_id": "x", "free_amount": 1}]
+			}
+		)
 	)
 	_bonuses.replace_calendars(
 		LoginBonusCalendars.new(null, LoginBonusCalendar.new("vip5", 1, true, false, true))
@@ -127,7 +135,7 @@ func test_receive_failure_applies_nothing() -> void:
 	assert_int(result.error.error_code).is_equal(26001)
 	assert_bool(IdempotencyKey.can_reuse(result.error.kind)).is_false()
 	assert_bool(_bonuses.calendars().vip.can_re_receive).is_true()
-	assert_int(int(_player.current().trx_list("trx_item_list")[0]["free_amount"])).is_equal(1)
+	assert_int(_player.current().items[0].free_amount).is_equal(1)
 
 	_api.receive_result = ReceiveVipLoginBonusResult.new(_error(AppError.Kind.NETWORK))
 	var network := await _receive.handle("vip5", "k")

@@ -30,7 +30,9 @@ class SequencedLogin:
 	func fetch_login(idempotency_key: String) -> LoginDataResult:
 		keys.append(idempotency_key)
 		if results.is_empty():
-			return LoginDataResult.new(null, {"my_id": "p1"})
+			return LoginDataResult.new(
+				null, PlayerFixtures.snapshot({"sys_player": {"my_id": "p1"}})
+			)
 		return results.pop_front()
 
 

@@ -46,13 +46,7 @@ func handle(idempotency_key: String = "") -> Result:
 		return Result.failure(fetched.error)
 
 	# --- 3〜5. 反映（成功したときだけ。失敗時に古い状態を中途半端に書き換えない） ---
-	_apply_login_data.handle(
-		fetched.sys_player,
-		fetched.trx_lists,
-		fetched.trx_diamond,
-		fetched.server_time_offset_seconds,
-		fetched.has_server_time
-	)
+	_apply_login_data.handle(fetched.player)
 	_login_bonus_repository.replace(fetched.login_bonuses)
 	_login_bonus_repository.replace_calendars(fetched.login_bonus_calendars)
 	_apply_login_information.handle(fetched.information_list)

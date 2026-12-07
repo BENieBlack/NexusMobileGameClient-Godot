@@ -6,7 +6,9 @@ extends GdUnitTestSuite
 ## 期待: 契約の start が 1 回呼ばれ、プレイヤー ID とアクセストークンが渡る。stop は呼ばない。
 func test_handle_starts_with_player_id_and_access_token() -> void:
 	var players := LocalPlayerRepository.new()
-	ApplyLoginDataUseCase.new(players).handle({"my_id": "p1"}, {})
+	ApplyLoginDataUseCase.new(players).handle(
+		PlayerFixtures.snapshot({"sys_player": {"my_id": "p1"}})
+	)
 	var tokens := FakeApiClient.FakeAuth.new("acc", "ref")
 	var realtime := FakeNotificationRepositories.FakeRealtime.new()
 	var use_case := StartRealtimeUseCase.new(

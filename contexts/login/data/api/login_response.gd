@@ -3,9 +3,12 @@
 ## 目的: 生の Dictionary を domain に渡さず、ここで型付きに変換する。null と欠落を同じに扱う規則（D3）は
 ##       JsonReader を通してここに閉じ込める（キーが無い・null・型違いは、配列なら []、辞書なら {}）。
 ## 項目（サーバー api.md 6 節。9 項目のうち、取り込むもの）:
-##   sys_player（辞書）、trx 一覧 5 種（unit / item / wallet / equipment / stamina。要素は辞書のまま）、
-##   trx_diamond（有償ダイヤ。X-Platform の platform の 1 行の**単数オブジェクト**。行が無ければ null → {}。
+##   sys_player（SysPlayer に変換。キー無し・null・型違いは既定値の SysPlayer）、
+##   trx 一覧 3 種（item / wallet / stamina。TrxItem・TrxWallet・TrxStamina に変換。変換は core の
+##   UpdatedResourcesResponse と共有。辞書でない行・主キーが空の行は捨てる）、
+##   trx_diamond（有償ダイヤ。X-Platform の platform の 1 行の**単数オブジェクト**。TrxDiamond。行が無ければ null。
 ##   旧キー trx_diamond_list は読まない）、
+##   ユニット・装備（trx_unit_list・trx_equipment_list）は読まない（保持をやめた。設計 2-2）、
 ##   login_bonus_list（LoginBonus の配列。要素の expire_at・metadata の null は空に直す）、
 ##   login_bonus_calendar・vip_login_bonus_calendar（段の進捗。LoginBonusCalendarsResponse に任せる。
 ##   キー欠落・null は「その段なし」。旧サーバーの応答は両方 null）、
@@ -15,21 +18,9 @@
 class_name LoginResponse
 extends RefCounted
 
-## 所持データ一覧の応答キー。player の PlayerState.TRX_LIST_KEYS と同じ値（他コンテキストの
-## entities を参照できないので、応答の形として data に持つ）
-const TRX_LIST_KEYS: Array[String] = [
-	"trx_unit_list",
-	"trx_item_list",
-	"trx_wallet_list",
-	"trx_equipment_list",
-	"trx_stamina_list",
-]
-
-var sys_player: Dictionary = {}
-## キーは PlayerState.TRX_LIST_KEYS と同じ（サーバーの応答のキー名のまま）。5 種すべてが入る
-var trx_lists: Dictionary = {}
-## 有償ダイヤ（単数のオブジェクト）。null・キー無し・型違いは空の辞書
-var trx_diamond: Dictionary = {}
+## プレイヤー部分の束（sys_player・所持データ 3 種・有償ダイヤ。サーバー時刻のオフセットは Date ヘッダー由来なので、
+## ここでは既定（0・無効）で、LoginApiRepository が結果に書く）
+var player: PlayerSnapshot = PlayerSnapshot.new()
 var login_bonus_list: Array[LoginBonus] = []
 var login_bonus_calendars: LoginBonusCalendars = LoginBonusCalendars.new()
 ## お知らせの一覧（要素は辞書のまま。他コンテキストの型を作らない。client_design.md 3-4）
@@ -39,10 +30,7 @@ var information_list: Array[Dictionary] = []
 ## 応答の辞書から取り込む。キーが無い・null は既定値（D3）。
 static func from_dict(data: Dictionary) -> LoginResponse:
 	var response := LoginResponse.new()
-	response.sys_player = JsonReader.get_dict(data, "sys_player")
-	response.trx_diamond = JsonReader.get_dict(data, "trx_diamond")
-	for key in TRX_LIST_KEYS:
-		response.trx_lists[key] = JsonReader.get_array(data, key)
+	response.player = _parse_player(data)
 	response.login_bonus_list = parse_login_bonus_list(data)
 	response.login_bonus_calendars = LoginBonusCalendarsResponse.from_dict(data)
 	response.information_list = _parse_information_list(data)
@@ -61,15 +49,37 @@ static func parse_login_bonus_list(data: Dictionary) -> Array[LoginBonus]:
 ## domain の結果型に直す。
 func to_domain() -> LoginDataResult:
 	return LoginDataResult.new(
-		null,
-		sys_player,
-		trx_lists,
-		login_bonus_list,
-		trx_diamond,
-		0,
-		false,
-		login_bonus_calendars,
-		information_list
+		null, player, login_bonus_list, login_bonus_calendars, information_list
+	)
+
+
+## data の sys_player・所持データ 3 種・trx_diamond を PlayerSnapshot にする。
+static func _parse_player(data: Dictionary) -> PlayerSnapshot:
+	var snapshot := PlayerSnapshot.new()
+	snapshot.sys_player = _parse_sys_player(JsonReader.get_dict(data, "sys_player"))
+	# 一覧 3 種と trx_diamond の変換は updated_resources と共有する（行の読み方を分けない）
+	var rows := UpdatedResourcesResponse.from_variant(data)
+	snapshot.items = rows.items
+	snapshot.wallets = rows.wallets
+	snapshot.staminas = rows.staminas
+	snapshot.diamond = rows.diamond
+	return snapshot
+
+
+## sys_player の辞書を SysPlayer にする。level は数値のときだけ（読めなければ -1）、name・last_login_at は
+## 文字列のときだけ（それ以外は空文字）。数量は整数にする（JSON の数値は float で来る）。
+static func _parse_sys_player(raw: Dictionary) -> SysPlayer:
+	var raw_name: Variant = raw.get("name", null)
+	var raw_level: Variant = raw.get("level", null)
+	var raw_login_at: Variant = raw.get("last_login_at", null)
+	return SysPlayer.new(
+		TrxRowValue.to_text(raw.get("my_id", null)),
+		raw_name if raw_name is String else "",
+		int(raw_level) if (raw_level is int or raw_level is float) else -1,
+		TrxRowValue.to_int(raw.get("level_exp", null)),
+		TrxRowValue.to_int(raw.get("vip_point", null)),
+		TrxRowValue.to_int(raw.get("total_paid_amount", null)),
+		raw_login_at if raw_login_at is String else ""
 	)
 
 

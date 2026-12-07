@@ -74,7 +74,9 @@ func test_next_action_reopen_only_in_repeat_before_end() -> void:
 func _show_home(stamina_rows: Array) -> Node:
 	var repository := LocalPlayerRepository.new()
 	repository.replace(
-		PlayerState.new({"my_id": "a", "level": 1}, {"trx_stamina_list": stamina_rows}, {})
+		PlayerFixtures.state(
+			{"sys_player": {"my_id": "a", "level": 1}, "trx_stamina_list": stamina_rows}
+		)
 	)
 	var clock := FakeMstRepositories.FixedClock.new()
 	clock.now = ServerDatetime.parse_to_unix(LAST_AT)

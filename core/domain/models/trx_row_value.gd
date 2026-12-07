@@ -1,7 +1,7 @@
 ## 所持データの行（trx_*）の値の読み方（client_design.md 2-2。S5a）。
 ##
 ## 目的: 行の型（TrxItem など）が共通で使う「is_delete の判定」と「数量の整数化」を 1 か所に置く。
-##       S5a のあいだは PlayerState.is_row_deleted・to_int も同じ関数を呼ぶ（読み方を分けない）。
+##       変換は data 層の応答（UpdatedResourcesResponse・LoginResponse）が使う。
 ## 状態を持たない静的関数だけ。
 class_name TrxRowValue
 extends RefCounted

@@ -32,18 +32,11 @@ func handle() -> HomeSummary:
 		return summary
 	summary.is_logged_in = true
 	summary.player_id = state.user_id()
-	# name が null のとき str(null) は "<null>" になるので、String のときだけ採用する（6 節）
-	var raw_name: Variant = state.sys_player.get("name", null)
-	summary.player_name = raw_name if raw_name is String else ""
-	var level := -1
-	var raw_level: Variant = state.sys_player.get("level", null)
-	if raw_level is int or raw_level is float:
-		level = int(raw_level)
+	summary.player_name = state.sys_player.name
+	var level := state.sys_player.level
 	summary.level = level
-	summary.coin = CoinAmount.calculate(state.trx_list("trx_wallet_list"))
-	summary.diamond_total = DiamondTotal.calculate(
-		state.trx_diamond, state.trx_list("trx_item_list")
-	)
+	summary.coin = CoinAmount.calculate(state.wallets)
+	summary.diamond_total = DiamondTotal.calculate(state.diamond, state.items)
 	summary.stamina_source = _build_stamina_source(state, level)
 	return summary
 
@@ -53,19 +46,16 @@ func _build_stamina_source(state: PlayerState, level: int) -> StaminaSource:
 	var source := StaminaSource.new()
 	source.max_stamina = _max_stamina(level)
 	source.interval_seconds = _interval_seconds()
-	for row in state.trx_list("trx_stamina_list"):
-		if not row is Dictionary:
+	for row in state.staminas:
+		if row.type != PlayerResourceIds.STAMINA_TYPE_NORMAL:
 			continue
-		if str(row.get("type", "")) != PlayerResourceIds.STAMINA_TYPE_NORMAL:
-			continue
-		if PlayerState.is_row_deleted(row):
+		if row.is_delete:
 			continue
 		source.is_present = true
-		source.current = PlayerState.to_int(row.get("current_stamina", 0))
-		var recovered_at: Variant = row.get("last_recovery_at", null)
-		if recovered_at is String:
-			source.recovered_at_unix = ServerDatetime.parse_to_unix(recovered_at)
-		source.rate_x100 = _rate_x100(row.get("recovery_rate_multiplier", null))
+		source.current = row.current_stamina
+		if row.last_recovery_at != "":
+			source.recovered_at_unix = ServerDatetime.parse_to_unix(row.last_recovery_at)
+		source.rate_x100 = _rate_x100(row.recovery_rate_multiplier)
 		break
 	return source
 
@@ -89,17 +79,10 @@ func _interval_seconds() -> int:
 	return value if value >= 1 else 0
 
 
-## 倍率（"1.50" など。数値でも可）を 100 倍の整数にする。読めない・0 以下は 0。
-func _rate_x100(raw: Variant) -> int:
-	var rate := 0.0
-	if raw is String:
-		var text: String = raw.strip_edges()
-		if not text.is_valid_float():
-			return 0
-		rate = text.to_float()
-	elif raw is int or raw is float:
-		rate = float(raw)
-	else:
+## 倍率（"1.50" など。読めない値は空文字で来る）を 100 倍の整数にする。読めない・0 以下は 0。
+func _rate_x100(raw: String) -> int:
+	var text := raw.strip_edges()
+	if not text.is_valid_float():
 		return 0
-	var scaled := roundi(rate * 100.0)
+	var scaled := roundi(text.to_float() * 100.0)
 	return scaled if scaled > 0 else 0

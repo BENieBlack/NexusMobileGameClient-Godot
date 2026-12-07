@@ -11,7 +11,10 @@ func _login(
 	diamond: Dictionary = {},
 	offset: int = 0
 ) -> void:
-	repository.replace(PlayerState.new(sys_player, lists, diamond, offset, offset != 0))
+	var body := lists.duplicate()
+	body["sys_player"] = sys_player
+	body["trx_diamond"] = diamond
+	repository.replace(PlayerFixtures.state(body, offset, offset != 0))
 
 
 func _stamina_row(

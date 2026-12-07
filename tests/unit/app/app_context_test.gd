@@ -103,7 +103,11 @@ func test_relays_session_expired_to_event_bus() -> void:
 func test_session_expired_clears_auth_player_and_login_bonus() -> void:
 	_context._auth_token_repository.save_tokens("acc", "ref")
 	var device_id: String = _context._auth_token_repository.device_id()
-	_context.apply_login_data_use_case().handle({"my_id": "abc"}, {"trx_unit_list": [{"x": 1}]})
+	_context.apply_login_data_use_case().handle(
+		PlayerFixtures.snapshot(
+			{"sys_player": {"my_id": "abc"}, "trx_item_list": [{"mst_item_id": "x"}]}
+		)
+	)
 	var bonuses: Array[LoginBonus] = [LoginBonus.new("u", "gold", "gold", 1)]
 	_context._login_bonus_repository.replace(bonuses)
 
