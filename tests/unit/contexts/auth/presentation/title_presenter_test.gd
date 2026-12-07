@@ -14,7 +14,7 @@ var _auth_repository: FakeAuthRepository
 var _login: SequencedLogin
 var _router: ScreenTestDoubles.FakeRouter
 var _toast: ScreenTestDoubles.FakeToast
-var _reverb_endpoint: ReverbEndpoint
+var _realtime: ScreenTestDoubles.FakeStartRealtime
 var _tokens: FakeApiClient.FakeAuth
 var _title: TitlePresenter
 ## マスター更新失敗の通知を出しておく秒数。既定は 0（待たない）。文を確かめるテストだけ長くする
@@ -43,9 +43,7 @@ func before_test() -> void:
 	_login = SequencedLogin.new()
 	_router = ScreenTestDoubles.FakeRouter.new()
 	_toast = ScreenTestDoubles.FakeToast.new()
-	_reverb_endpoint = ReverbEndpoint.new(
-		"ws://reverb.test/app/k", "http://api.test/broadcasting/auth"
-	)
+	_realtime = ScreenTestDoubles.FakeStartRealtime.new()
 	_tokens = FakeApiClient.FakeAuth.new()
 
 
@@ -74,9 +72,7 @@ func _start_title(
 				LocalInformationRepository.new(), FakeInformationRepositories.FakeRead.new()
 			)
 		),
-		GetPlayerIdUseCase.new(players),
-		GetAccessTokenUseCase.new(tokens),
-		_reverb_endpoint,
+		_realtime,
 		_router,
 		_toast
 	)
@@ -103,15 +99,14 @@ func _failed_login(kind: AppError.Kind) -> LoginDataResult:
 
 
 ## 前提: すべて成功。操作: 起動。
-## 期待: 「ログイン成功!」を出し、通知を始め（プレイヤー ID つき）、規約画面へ 1 回だけ進む。再試行ボタンは出ない。
+## 期待: 「ログイン成功!」を出し、リアルタイム通知を 1 回だけ始め（ID・トークンの受け渡しは
+## StartRealtimeUseCase のテスト）、規約画面へ 1 回だけ進む。再試行ボタンは出ない。
 func test_all_success_goes_to_agreement() -> void:
 	await _start_title()
 	assert_array(_router.calls).contains_exactly(["agreement"])
 	assert_str(_status()).is_equal("ログイン成功!")
 	assert_bool(_retry().visible).is_false()
-	assert_array(_toast.reverb_connects).contains_exactly(["p1"])
-	# 接続先は presenter が受け取ったものがそのまま Toast へ渡る
-	assert_object(_toast.reverb_endpoints[0]).is_same(_reverb_endpoint)
+	assert_int(_realtime.calls).is_equal(1)
 	assert_int(_login.keys.size()).is_equal(1)
 
 
@@ -346,7 +341,7 @@ func test_screen_removed_during_await_stops_quietly() -> void:
 	for i in range(6):
 		await get_tree().process_frame
 	assert_array(_router.calls).is_empty()
-	assert_array(_toast.reverb_connects).is_empty()
+	assert_int(_realtime.calls).is_equal(0)
 	assert_int(_auth_repository.calls.size()).is_equal(0)
 	assert_int(_login.keys.size()).is_equal(0)
 	_title.free()

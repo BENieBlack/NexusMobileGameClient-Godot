@@ -165,10 +165,10 @@ godot --path . -- --e2e-case=smoke --e2e-fail-login=503 --e2e-no-retry   # login
 
 オートロードは最小に保つ（順序はこのとおり。architecture.md 2 節）。状態はオートロードに置かず、各コンテキストの Repository が持つ。
 
-- `EventBus`: コンテキスト間のシグナル（`session_expired` / `master_update_required`）
+- `EventBus`: コンテキスト間のシグナル（`session_expired` / `master_update_required` / `toast_requested` / `notification_received`）
 - `AppContext`: 依存の組み立て。presenter は `AppContext.login_use_case()` のように UseCase を受け取る
 - `SceneRouter`: 画面遷移（`SceneRouter.goto_home()` など）
-- `Toast`: トースト表示と、リアルタイム通知（Reverb）への接続
+- `Toast`: トーストの表示だけ（`EventBus.toast_requested` を受けて出す）。リアルタイム通知（Reverb）の接続は `contexts/notification/data/realtime/ReverbClient`
 
 開発専用に `E2EDriver`（`debug/`）が最後に登録されている（製品ビルドでは外す）。
 

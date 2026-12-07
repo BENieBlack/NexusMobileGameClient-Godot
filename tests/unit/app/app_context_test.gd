@@ -49,6 +49,7 @@ func test_builds_dependencies() -> void:
 	assert_object(_context.fetch_agreement_document_use_case()).is_not_null()
 	assert_object(_context.get_access_token_use_case()).is_not_null()
 	assert_object(_context.get_player_id_use_case()).is_not_null()
+	assert_object(_context.start_realtime_use_case()).is_not_null()
 	assert_object(_context.get_login_bonuses_use_case()).is_not_null()
 	assert_object(_context.prepare_login_bonus_master_use_case()).is_not_null()
 	assert_object(_context.fetch_login_bonus_calendars_use_case()).is_not_null()
@@ -156,6 +157,65 @@ func test_notification_received_marks_unread() -> void:
 
 	assert_bool(_context.has_unread_notification_use_case().handle()).is_true()
 	assert_int(_context.debug_notification_unread_repository().unread_count()).is_equal(1)
+
+
+## 前提: ReverbClient が個人宛の通知（notification_arrived）を出す。
+## 期待: EventBus に toast_requested → notification_received の順で出る（トーストを出してから未読を立てる。
+## 旧 Toast の show_toast → notification_received と同じ順序）。AppContext の受け手で点も付く。
+func test_relays_personal_notification_in_toast_then_received_order() -> void:
+	var order: Array[String] = []
+	var on_toast := func(title: String, body: String, type: String) -> void:
+		order.append("toast:%s/%s/%s" % [title, body, type])
+	var on_received := func(type: String) -> void: order.append("received:" + type)
+	EventBus.toast_requested.connect(on_toast)
+	EventBus.notification_received.connect(on_received)
+
+	_context._reverb_client.notification_arrived.emit("t", "b", "friend_apply_received")
+
+	EventBus.toast_requested.disconnect(on_toast)
+	EventBus.notification_received.disconnect(on_received)
+	assert_array(order).is_equal(
+		["toast:t/b/friend_apply_received", "received:friend_apply_received"]
+	)
+	assert_bool(_context.has_unread_notification_use_case().handle()).is_true()
+
+
+## 前提: ReverbClient がギルド全員宛の通知（guild_notification_arrived）を出す。
+## 期待: toast_requested だけが出る。notification_received は出ず、未読にもならない。
+func test_relays_guild_notification_to_toast_only() -> void:
+	var toasts: Array[String] = []
+	var received: Array[String] = []
+	var on_toast := func(title: String, _body: String, _type: String) -> void: toasts.append(title)
+	var on_received := func(type: String) -> void: received.append(type)
+	EventBus.toast_requested.connect(on_toast)
+	EventBus.notification_received.connect(on_received)
+
+	_context._reverb_client.guild_notification_arrived.emit("g", "b", "guild_level_up")
+
+	EventBus.toast_requested.disconnect(on_toast)
+	EventBus.notification_received.disconnect(on_received)
+	assert_array(toasts).is_equal(["g"])
+	assert_array(received).is_empty()
+	assert_bool(_context.has_unread_notification_use_case().handle()).is_false()
+
+
+## 前提: ReverbClient は子 Node で、AppContext の _ready では接続も切断もしていない。
+## 操作: session_expired（ApiClient から）。期待: 通知の購読を止める（stop。保持した ID・トークンを空にし、
+## 再接続しない）。無効なトークンで再接続を繰り返さない。
+func test_session_expired_stops_realtime() -> void:
+	assert_object(_context._reverb_client.get_parent()).is_same(_context)
+	assert_object(_context._reverb_client._ws).is_null()
+	assert_bool(_context._reverb_client._is_reconnecting).is_false()
+	_context._reverb_client._user_id = "p1"
+	_context._reverb_client._access_token = "tok"
+
+	_context.api_client().session_expired.emit()
+
+	assert_str(_context._reverb_client._user_id).is_empty()
+	assert_str(_context._reverb_client._access_token).is_empty()
+	assert_int(_context._reverb_client._reconnect_attempts).is_equal(
+		ReverbClient.MAX_RECONNECT_ATTEMPTS
+	)
 
 
 ## 前提: マスターの deploy_id を持つ端末（保存の状態を直接書く）。操作: session_expired。

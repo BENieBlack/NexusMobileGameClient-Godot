@@ -29,7 +29,7 @@ res://
 │   ├── auth/                     # sign_up / sign_in / refresh、トークンの保存、タイトル画面
 │   │   ├── presentation/         #   title/（*.tscn と *_presenter.gd）
 │   │   ├── domain/               #   entities/, use_cases/, repositories/（契約の基底クラス）
-│   │   └── data/                 #   api/（呼び出しと応答の型）, local/（保存）, repositories/（契約の実装）
+│   │   └── data/                 #   api/（呼び出しと応答の型）, local/（保存）, realtime/（notification の ReverbClient）, repositories/（契約の実装）
 │   ├── agreement/                # 規約の取得・同意・本文の閲覧、規約画面と閲覧画面
 │   ├── login/                    # POST /auth/login、ログインボーナス（カレンダー画面・状態取得・VIP の再受け取り）
 │   ├── information/              # お知らせ（login の一覧の取り込み・一覧の取り直し・本文の取得・端末の既読・お知らせ画面。他コンテキストからは login が `ApplyLoginInformationUseCase`、player のホームが `HasUnreadInformationUseCase` を呼ぶ）
@@ -60,7 +60,7 @@ presentation ──▶ domain ◀── data（domain の契約を実装する�
 | core | contexts と app を参照しない（`core/presentation` はオートロード名の参照のみ可）。契約（core/domain）を定義し、contexts が実装して AppContext が結ぶ |
 | contexts | `res://app/` のパス参照（`preload` / `load`）をしない。**presentation だけは**、オートロード名 `AppContext`（UseCase の受け取り）・`SceneRouter`（遷移）・`Toast` / `EventBus` の参照を許す。**domain / data は app を参照しない**。UseCase の組み立ては AppContext だけが行う |
 | API 応答 | `data/api` で型付きオブジェクト（`*_response.gd`）に変換する（腐敗防止層）。null と欠落を同じに扱う規則（D3）はここに閉じ込める。domain に生の Dictionary を渡さない（受け渡しの面は規則 U1・U2 で検査。既存の違反は許可リストで棚上げし、型付きの値へ移して縮める）。応答の型・ローカル保存の実装は data に閉じ、domain には契約（基底クラス）だけがある |
-| オートロード | 最小に保つ: `AppContext` / `SceneRouter` / `EventBus` / `Toast`。状態はオートロードに置かず、コンテキストの Repository が持つ。`Toast` は表示だけにして通信を持たない（規則 H1。今の `toast.gd` は許可リストの既存の違反）。**`AppContext._ready` では他のオートロードを呼ばない**（`EventBus` の購読登録のみ。通信・遷移・Toast は呼ばない）。デバッグ専用のオートロードは debug 用の置き場にする（9 節） |
+| オートロード | 最小に保つ: `AppContext` / `SceneRouter` / `EventBus` / `Toast`。状態はオートロードに置かず、コンテキストの Repository が持つ。`Toast` は表示だけで通信を持たない（規則 H1。Reverb の接続・受信は notification の `data/realtime/ReverbClient`。`EventBus.toast_requested` を受けて出す）。**`AppContext._ready` では他のオートロードを呼ばない**（`EventBus` の購読登録のみ。通信・遷移・Toast は呼ばない）。デバッグ専用のオートロードは debug 用の置き場にする（9 節） |
 
 ### 2-1. master_data の位置づけ
 
@@ -84,9 +84,9 @@ presentation ──▶ domain ◀── data（domain の契約を実装する�
 
 | 層 | 置くもの |
 | --- | --- |
-| `core/domain/` | `Result`（成功/失敗の基底）、`AppError`（失敗の種別 `kind`・`error_code`・`message`・`retry_after`・メンテナンス情報）、`EventBus`、`JsonReader`（null と欠落を同一に扱う読み取り）、`Clock`（端末の現在時刻の契約。実装は `core/data/clock/SystemClock`）、`ServerDatetime`（サーバーの時刻文字列 `Y-m-d H:i:s`〔UTC〕を UNIX 秒に読む純粋関数。読めなければ -1）。API クライアントから見た契約（トークンの供給 `ApiAuthProvider`〔refresh の送信は `ApiClient` が持つ〕、`master_hash` の供給 `MasterHashProvider`）もここに置き、実装は contexts が持つ。`ItemIconResolver`（アイコンの絵のキーを決める純粋関数。絵が在るかは述語 `Callable` で受けるので `Texture2D` に依存せず、domain に置ける。D2）もここ。`EventBus` はオートロードで、`class_name` を付けない。依存チェック D2 は、`project.godot` の `[autoload]` に登録済みのオートロードだけ `core/domain` の Node 継承を許すので、登録しておく。`moon/`（背景の月の純関数 `MoonPhase`・`Hemisphere` と UseCase `GetBackgroundMoonUseCase`、表示値 `BackgroundMoonView`、デバッグ用の上書き `MoonOverride`）と `TimeZoneSource`（端末のタイムゾーンの契約。実装は `core/data/clock/SystemTimeZone`）もここ。UseCase は原則 `contexts/` に置くが、複数コンテキストが共有する表示専用のものは `core/domain/` に置いてよい |
+| `core/domain/` | `Result`（成功/失敗の基底）、`AppError`（失敗の種別 `kind`・`error_code`・`message`・`retry_after`・メンテナンス情報）、`EventBus`（`session_expired`・`master_update_required`・`toast_requested`・`notification_received` の 4 シグナル）、`JsonReader`（null と欠落を同一に扱う読み取り）、`Clock`（端末の現在時刻の契約。実装は `core/data/clock/SystemClock`）、`ServerDatetime`（サーバーの時刻文字列 `Y-m-d H:i:s`〔UTC〕を UNIX 秒に読む純粋関数。読めなければ -1）。API クライアントから見た契約（トークンの供給 `ApiAuthProvider`〔refresh の送信は `ApiClient` が持つ〕、`master_hash` の供給 `MasterHashProvider`）もここに置き、実装は contexts が持つ。`ItemIconResolver`（アイコンの絵のキーを決める純粋関数。絵が在るかは述語 `Callable` で受けるので `Texture2D` に依存せず、domain に置ける。D2）もここ。`EventBus` はオートロードで、`class_name` を付けない。依存チェック D2 は、`project.godot` の `[autoload]` に登録済みのオートロードだけ `core/domain` の Node 継承を許すので、登録しておく。`moon/`（背景の月の純関数 `MoonPhase`・`Hemisphere` と UseCase `GetBackgroundMoonUseCase`、表示値 `BackgroundMoonView`、デバッグ用の上書き `MoonOverride`）と `TimeZoneSource`（端末のタイムゾーンの契約。実装は `core/data/clock/SystemTimeZone`）もここ。UseCase は原則 `contexts/` に置くが、複数コンテキストが共有する表示専用のものは `core/domain/` に置いてよい |
 | `core/data/` | `http/ApiClient`（HTTP の窓口。分類・401 の自動 refresh・冪等キー・`X-Master-*`・`X-Platform` ヘッダー）、`http/ApiResult`（通信結果の値）、`http/HttpDate`（`Date` ヘッダーの解釈）、`clock/SystemClock`（端末時計。デバッグ用に `skew_seconds`）、`config/ApiConfig`（ベース URL・配信ホスト・Reverb の接続先と認証 URL。環境変数 `NEXUS_*` → `project.godot` の `[nexus]` → 既定値の順） |
-| `core/presentation/` | `HtmlToBbcode`（規約・お知らせの本文用。状態なしの純関数）、`Toast`（オートロード）、ローディング、エラーダイアログなどの共通 UI。エラー種別ごとの表示文言の共通部分もここ。`item_icon/`（`ItemIcon` = アイコンの共通部品。`ItemIconTable` = 絵の `preload` 表で、`tools/icons/generate_icons.py` が作る生成物。置き場と手順は `docs/ASSETS.md`）、`NumberText`（桁区切り） |
+| `core/presentation/` | `HtmlToBbcode`（規約・お知らせの本文用。状態なしの純関数）、`Toast`（オートロード。トーストの表示だけ。通信を持たない）、ローディング、エラーダイアログなどの共通 UI。エラー種別ごとの表示文言の共通部分もここ。`item_icon/`（`ItemIcon` = アイコンの共通部品。`ItemIconTable` = 絵の `preload` 表で、`tools/icons/generate_icons.py` が作る生成物。置き場と手順は `docs/ASSETS.md`）、`NumberText`（桁区切り） |
 
 ### contexts/{context}
 
@@ -99,6 +99,7 @@ presentation ──▶ domain ◀── data（domain の契約を実装する�
 | `domain/repositories/` | Repository の**契約**（基底クラス）。テストで偽物に差し替える Repository にだけ作る | メソッドは `push_error("未実装")` を持つ。UseCase はこの型で受ける |
 | `data/api/` | API 呼び出しの部品と、項目の多い API 応答の型（`*_response.gd`） | 応答を型付きに変換し、null と欠落（D3）を処理する。`ApiClient` を使う |
 | `data/local/` | ローカル保存の部品（ファイル・SQLite・設定） | |
+| `data/realtime/` | リアルタイム通信の部品（notification の `ReverbClient` = WebSocket の接続・再接続・Pusher プロトコル・チャンネル認証。`Node`。`AppContext` の子として置く） | 受け取った通知は自分のシグナルで出し、`EventBus` へは出さない（`AppContext` が中継する）。契約 `NotificationRealtimeRepository` の実装（`data/repositories/notification_realtime_api_repository.gd`）が使う |
 | `data/repositories/` | 契約の実装（`*_api_repository.gd`、`*_http_repository.gd`、`local_*_repository.gd`） | `ApiResult` を `AppError` に直して `Result` で返す |
 
 **`Resource` か `RefCounted` か**: 既定は `RefCounted`。`Resource` は、`.tres` / `ResourceSaver` / `@export` を**実際に使う**ものだけ。
@@ -115,7 +116,7 @@ presentation ──▶ domain ◀── data（domain の契約を実装する�
 
 | ファイル | 責務 |
 | --- | --- |
-| `app_context.gd`（オートロード） | 起動時に ApiClient・Repository 実装・UseCase を組み立てる唯一の場所。presenter へ UseCase を渡す（`AppContext.login_use_case()` のような取得メソッド。presenter はオートロード名で参照する）。EventBus の購読（受け手）の登録と、`ApiClient` のシグナル（`session_expired` / `master_update_required`）の `EventBus` への中継もここ。`_ready` では他のオートロードを呼ばない |
+| `app_context.gd`（オートロード） | 起動時に ApiClient・Repository 実装・UseCase を組み立てる唯一の場所。presenter へ UseCase を渡す（`AppContext.login_use_case()` のような取得メソッド。presenter はオートロード名で参照する）。EventBus の購読（受け手）の登録と、`ApiClient` のシグナル（`session_expired` / `master_update_required`）・`ReverbClient` のシグナル（`notification_arrived` → `toast_requested` → `notification_received` の順。ギルド宛は `toast_requested` だけ）の `EventBus` への中継もここ。`ReverbClient` は `ApiClient` と同じく子 Node で、`_ready` では接続せず中継の登録だけ。`_ready` では他のオートロードを呼ばない |
 | `scene_router.gd`（オートロード） | 画面遷移。遷移先はコンテキストの presentation のシーン。presenter が `SceneRouter.goto_*()` で呼ぶ |
 
 ## 4. 3 層にした理由と、DDD を軽量にする方針
@@ -163,7 +164,7 @@ HTTP          core/data/http/api_client.gd               分類・401 の refres
 7. presenter は `Result` の成否で、エラー文と「再試行」を出す（`core/presentation` の共通表示を使う）か、オートロード名 `SceneRouter` で次の画面へ進む（presenter が UseCase を受け取る `AppContext`、`SceneRouter` は、presentation にだけ許すオートロード名での参照。2 節）
 8. refresh が失敗してセッションを破棄するときは、`ApiClient` が自分のシグナル `session_expired` を出し、`AppContext` がそれを `EventBus.session_expired` に中継する（`core/data` はオートロード名を参照しない。依存チェック A1）。`auth`（トークン）・`player`（所持データ）・`login`（ログインボーナス）が受け手になり、状態を空にする（受け手の登録は `AppContext`）。`master_data` は `session_expired` を受けない（マスターは端末のもので残す）。受けるのは `master_update_required` だけ。`ApiClient` はこれらを直接呼ばない
 
-**例外（`EventBus` へ直接出すもの）**: `core/data` のシグナルを載せ替えるときは上のとおり `AppContext` が中継するが、`Toast`（`core/presentation`）が受けた個人宛の通知は、オートロード名の参照が許される presentation なので `EventBus.notification_received(type)` を**直接出す**（中継は要らない）。受け手は `AppContext`（`notification` のメモリを「未読あり」にする）と `HomePresenter`（点を付け直す。`AppContext` の購読が先）。
+**`ReverbClient` のシグナルも同じ形**（S3 で Toast の直接発行の例外をなくした）: Reverb で受けた個人宛の通知は `ReverbClient.notification_arrived(title, body, type)` で出て、`AppContext` が `EventBus.toast_requested(title, body, type)`（`Toast` が表示する）→ `EventBus.notification_received(type)` の順に出す。ギルド全員宛（`guild_notification_arrived`）は `toast_requested` だけで、未読にしない。`notification_received` の受け手は `AppContext`（`notification` のメモリを「未読あり」にする）と `HomePresenter`（点を付け直す。`AppContext` の購読が先）。購読の開始は `StartRealtimeUseCase`（タイトルの完了時）、停止は `AppContext._on_session_expired` が契約 `NotificationRealtimeRepository.stop()` を呼ぶ。
 
 マスターデータの更新要求（`X-Master-Update-Required`）も同じ形で、`ApiClient` が自分のシグナル `master_update_required` を出し、`AppContext` が `EventBus.master_update_required` に中継して、`master_data` が受ける。
 
@@ -318,9 +319,9 @@ P3〜F1 は、既存の違反を **`tools/dependency_pending.txt`** に棚上げ
 
 詳細は [api.md](./api.md) とサーバーの api.md。
 
-- 通信は `core/data/http/ApiClient` に一本化する。HTTP ステータスで失敗を分類し（NETWORK / MAINTENANCE / RATE_LIMITED / CONFLICT / BUSINESS 〔HTTP 299〕/ SESSION_EXPIRED など）、`AppError` として上位に渡す
+- 通信は `core/data/http/ApiClient` に一本化する（**例外**: Reverb のチャンネル認証 `/broadcasting/auth`。API の `/api` の外にあり `ApiClient` は `/api` を含むベース URL に付けるので通せない。`ReverbClient` が自分の `HTTPRequest` で行う）。HTTP ステータスで失敗を分類し（NETWORK / MAINTENANCE / RATE_LIMITED / CONFLICT / BUSINESS 〔HTTP 299〕/ SESSION_EXPIRED など）、`AppError` として上位に渡す
 - 認証は device_id ベース（sign_up は HMAC-SHA256 署名つき、sign_in）。保存トークンの有無で最初に呼ぶ API を決める。振り分けは `auth` の UseCase が持つ
 - 401 は `ApiClient` が refresh して 1 回だけ再送する。refresh 失敗は `ApiClient` のシグナル `session_expired`（`AppContext` が `EventBus` へ中継）で知らせる
 - 変更を伴う認証付き POST（login・consent・`/login_bonus/receive`・メールの `open`・`receive`・`receive_all`・`lock`）には `X-Unique-Request-Identifier`（冪等キー）を付ける。キーの寿命は「ひとつの操作」で、持つのは presenter（操作の呼び出し元）
 - API のベース URL と配信ホストは `ApiConfig` の 1 か所
-- Reverb（WebSocket の通知）の接続先も `ApiConfig`（環境変数 `NEXUS_REVERB_HOST` / `_PORT` / `_SCHEME` / `_APP_KEY`、`[nexus]` の `reverb_host` / `reverb_port` / `reverb_scheme` / `reverb_app_key`、既定 `localhost` / `8080` / `ws` / `nexus-local-key`）。チャンネル認証の URL は API のベース URL の origin + `/broadcasting/auth`（設定は無い。Reverb のポートではなく API サーバーにある）。`Toast`（core/presentation）は `ApiConfig`（core/data）を参照できない（P1）ので、`AppContext.reverb_endpoint()` が作る `ReverbEndpoint`（`core/domain`）を presenter が `Toast.connect_to_reverb()` へ渡す
+- Reverb（WebSocket の通知）の接続先も `ApiConfig`（環境変数 `NEXUS_REVERB_HOST` / `_PORT` / `_SCHEME` / `_APP_KEY`、`[nexus]` の `reverb_host` / `reverb_port` / `reverb_scheme` / `reverb_app_key`、既定 `localhost` / `8080` / `ws` / `nexus-local-key`）。チャンネル認証の URL は API のベース URL の origin + `/broadcasting/auth`（設定は無い。Reverb のポートではなく API サーバーにある）。`ReverbEndpoint`（`core/domain`）は `AppContext` が `ApiConfig.reverb_endpoint()` から作り、組み立て時に `NotificationRealtimeApiRepository` へ渡す。タイトルの presenter は `StartRealtimeUseCase.handle()` を呼ぶだけ（ID・トークンは UseCase が `GetPlayerIdUseCase`・`GetAccessTokenUseCase` から取る）

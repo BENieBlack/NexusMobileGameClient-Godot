@@ -1,5 +1,7 @@
 # ホーム＋プレイヤー情報 クライアント設計
 
+> 注（client-architecture S3）: Toast は表示だけになり、Reverb の接続・認証・受信は notification の `ReverbClient`、購読の開始は `StartRealtimeUseCase`（`NotificationRealtimeRepository.start`）に移った（`Toast.connect_to_reverb()` と `Toast` の `_on_notification_created` は無くなり、`EventBus.toast_requested` → `notification_received` の順に `AppContext` が出す。`/broadcasting/auth` は `ReverbClient` が自前の `HTTPRequest` で行う）。型・名前は [client-architecture](../client-architecture/client_design.md) 2-3 で変わった。以下の記述は設計当時の名前・構成のまま残す（履歴）。
+
 - 要件: `Nexus/docs/requirements/home-player-info.md`
 - 全体設計: `Nexus/docs/design/home-player-info/overview.md`（決定 Q1〜Q5・Q10〜Q13・D1〜D3、仮置き P1〜P6・U3・U5・U6、未解決 U2・U7）
 - サーバー設計（正）: `NexusMobileGameServer-Laravel/docs/design/home-player-info/{db,api,sequence}.md`（login の応答項目は api.md 2 節、X-Platform は 10 節、MstConfig の配信は 6 節、サインアップ時の初期付与は 4 節）

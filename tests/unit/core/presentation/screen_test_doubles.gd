@@ -1,4 +1,4 @@
-## 画面（presenter）のテスト用の偽物。遷移先（SceneRouter）と通知（Toast）の代わりをする。
+## 画面（presenter）のテスト用の偽物。遷移先（SceneRouter）・通知（Toast）・リアルタイム通知の開始の代わりをする。
 ##
 ## 目的: presenter のテストでオートロードの SceneRouter を呼ぶと、テスト中に本当にシーンが切り替わって
 ##       しまう。呼ばれた遷移・通知を記録するだけの偽物を setup() に渡して、画面の状態遷移だけを検証する。
@@ -38,20 +38,25 @@ class FakeRouter:
 		calls.append("notification")
 
 
-## Toast の偽物。show_toast の本文と、connect_to_reverb の呼び出し回数・引数を記録する。
+## Toast の偽物。show_toast の本文を記録する。
 class FakeToast:
 	extends RefCounted
 	var toasts: Array[String] = []
 	var bodies: Array[String] = []
-	var reverb_connects: Array[String] = []
-	var reverb_endpoints: Array[ReverbEndpoint] = []
 
 	func show_toast(title: String, body: String, _type: String = "") -> void:
 		toasts.append(title)
 		bodies.append(body)
 
-	func connect_to_reverb(
-		user_id: String, _access_token: String, endpoint: ReverbEndpoint
-	) -> void:
-		reverb_connects.append(user_id)
-		reverb_endpoints.append(endpoint)
+
+## StartRealtimeUseCase の偽物。handle の呼び出し回数だけ記録する（通信はしない）。
+## 渡す ID・トークンは StartRealtimeUseCase の単体テストで確かめる。
+class FakeStartRealtime:
+	extends StartRealtimeUseCase
+	var calls: int = 0
+
+	func _init() -> void:
+		super(null, null, null)
+
+	func handle() -> void:
+		calls += 1

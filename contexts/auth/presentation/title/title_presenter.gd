@@ -41,9 +41,7 @@ var _is_running: bool = false
 var _check_master_data: CheckMasterDataUseCase
 var _authenticate: AuthenticateUseCase
 var _login: LoginUseCase
-var _get_player_id: GetPlayerIdUseCase
-var _get_access_token: GetAccessTokenUseCase
-var _reverb_endpoint: ReverbEndpoint
+var _start_realtime: StartRealtimeUseCase
 var _router: Object
 var _toast: Object
 var _is_configured: bool = false
@@ -58,18 +56,14 @@ func setup(
 	check_master_data: CheckMasterDataUseCase,
 	authenticate: AuthenticateUseCase,
 	login: LoginUseCase,
-	get_player_id: GetPlayerIdUseCase,
-	get_access_token: GetAccessTokenUseCase,
-	reverb_endpoint: ReverbEndpoint,
+	start_realtime: StartRealtimeUseCase,
 	router: Object,
 	toast: Object
 ) -> void:
 	_check_master_data = check_master_data
 	_authenticate = authenticate
 	_login = login
-	_get_player_id = get_player_id
-	_get_access_token = get_access_token
-	_reverb_endpoint = reverb_endpoint
+	_start_realtime = start_realtime
 	_router = router
 	_toast = toast
 	_is_configured = true
@@ -81,9 +75,7 @@ func _ready() -> void:
 			AppContext.check_master_data_use_case(),
 			AppContext.authenticate_use_case(),
 			AppContext.login_use_case(),
-			AppContext.get_player_id_use_case(),
-			AppContext.get_access_token_use_case(),
-			AppContext.reverb_endpoint(),
+			AppContext.start_realtime_use_case(),
 			SceneRouter,
 			Toast
 		)
@@ -220,8 +212,8 @@ func _run_login_stage() -> AppError:
 ## 完了。通知を始め、成功を見せて規約画面へ進む。
 func _finish() -> void:
 	# リアルタイム通知（Reverb）は対象外の機能だが、旧実装と同じくここで始める。
-	# 接続できなくても画面の進行には影響しない（Toast 側が再接続を試みるだけ）
-	_toast.connect_to_reverb(_get_player_id.handle(), _get_access_token.handle(), _reverb_endpoint)
+	# 接続できなくても画面の進行には影響しない（ReverbClient が再接続を試みるだけ）
+	_start_realtime.handle()
 	_status_label.text = "ログイン成功!"
 	if success_hold_sec > 0.0:
 		await get_tree().create_timer(success_hold_sec).timeout

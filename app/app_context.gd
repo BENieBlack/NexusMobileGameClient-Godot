@@ -17,7 +17,7 @@
 ##   2. ApiClient を 1 つ作って add_child し、configure(トークンの供給元, マスターハッシュの供給元) する
 ##      （マスターの保存実装は MasterHashProvider を兼ねるので、同じ 1 つを渡す = 状態の持ち主は 1 つ）
 ##   3. API Repository・メモリの Repository・UseCase を作る
-##   4. ApiClient のシグナルを EventBus へ中継し、EventBus の受け手を登録する（下記）
+##   4. ApiClient・ReverbClient のシグナルを EventBus へ中継し、EventBus の受け手を登録する（下記）
 ## 受け手（architecture.md 5 節 8）:
 ##   - EventBus.session_expired        → auth（トークン）・player（所持データ）・login（ログインボーナス）・
 ##                                        information（メモリの一覧）・notification（メモリの未読の状態）を空にする。
@@ -26,6 +26,12 @@
 ##   - EventBus.master_update_required → master_data が CheckMasterDataUseCase を裏で呼ぶ（待たない。
 ##                                        実行中の重複は UseCase が 1 本にまとめる）
 ##   - EventBus.notification_received  → notification が MarkNotificationReceivedUseCase を呼ぶ（未読あり）
+## 中継（ReverbClient → EventBus。設計 2-3）:
+##   - ReverbClient.notification_arrived       → EventBus.toast_requested → notification_received の順
+##                                                （個人宛。トーストを出してから未読を立てる）
+##   - ReverbClient.guild_notification_arrived → EventBus.toast_requested だけ（ギルド宛は未読にしない）
+##   ReverbClient は ApiClient と同じく子 Node。接続は StartRealtimeUseCase（タイトルの完了時）が始め、
+##   切断は session_expired の受け手（_on_session_expired）が行う。_ready では接続も切断もしない
 ## テスト: storage_root を add_child の前に差し替えると、保存先（トークン・device_id・マスター）を
 ##   実機の user:// から外せる。
 extends Node
@@ -103,6 +109,9 @@ var _read_all_notifications_use_case: ReadAllNotificationsUseCase
 var _has_unread_notification_use_case: HasUnreadNotificationUseCase
 var _ensure_notification_badge_use_case: EnsureNotificationBadgeUseCase
 var _mark_notification_received_use_case: MarkNotificationReceivedUseCase
+var _reverb_client: ReverbClient
+var _notification_realtime_repository: NotificationRealtimeRepository
+var _start_realtime_use_case: StartRealtimeUseCase
 
 # --- agreement ---
 var _fetch_pending_agreements_use_case: FetchPendingAgreementsUseCase
@@ -149,12 +158,6 @@ func clear_auth_session_use_case() -> ClearAuthSessionUseCase:
 
 func get_access_token_use_case() -> GetAccessTokenUseCase:
 	return _get_access_token_use_case
-
-
-## Reverb の接続先と認証先（Toast へ渡す。ApiConfig の設定から呼ぶたびに作る。通信はしない）。
-## core/presentation の Toast は ApiConfig（core/data）を参照できないので、presenter がここから受け取って渡す。
-func reverb_endpoint() -> ReverbEndpoint:
-	return ApiConfig.reverb_endpoint()
 
 
 func apply_login_data_use_case() -> ApplyLoginDataUseCase:
@@ -329,6 +332,11 @@ func has_unread_notification_use_case() -> HasUnreadNotificationUseCase:
 ## ホームを最初に開いたとき、未読の点のために未読数を 1 回だけ取る（badge_updated シグナルを持つ）。
 func ensure_notification_badge_use_case() -> EnsureNotificationBadgeUseCase:
 	return _ensure_notification_badge_use_case
+
+
+## リアルタイム通知（Reverb）の購読を始める（タイトルの完了時に 1 回。接続先は組み立て時に ApiConfig から渡してある）。
+func start_realtime_use_case() -> StartRealtimeUseCase:
+	return _start_realtime_use_case
 
 
 ## 通知の未読の状態（メモリ）の窓口。e2e ドライバーが is_fetching を読む（製品の画面は使わない）。
@@ -522,6 +530,15 @@ func _build() -> void:
 	_mark_notification_received_use_case = MarkNotificationReceivedUseCase.new(
 		_notification_unread_repository
 	)
+	# リアルタイム通知。ReverbClient（WebSocket）は ApiClient と同じく子 Node。ID・トークンは player・auth の公開 UseCase から取る
+	_reverb_client = ReverbClient.new()
+	add_child(_reverb_client)
+	_notification_realtime_repository = NotificationRealtimeApiRepository.new(
+		_reverb_client, ApiConfig.reverb_endpoint()
+	)
+	_start_realtime_use_case = StartRealtimeUseCase.new(
+		_notification_realtime_repository, _get_player_id_use_case, _get_access_token_use_case
+	)
 	# agreement
 	var agreement_repository := AgreementApiRepository.new(_api_client)
 	_fetch_pending_agreements_use_case = FetchPendingAgreementsUseCase.new(agreement_repository)
@@ -531,15 +548,17 @@ func _build() -> void:
 	)
 
 
-## ApiClient のシグナルを EventBus へ中継し、EventBus の受け手を登録する。
-## 中継する理由: core/data（ApiClient）はオートロード名を参照できない（依存チェック A1）ので、
-## ApiClient は自分のシグナルを出すだけにし、EventBus に載せ替えるのはここ（app）の役目。
+## ApiClient・ReverbClient のシグナルを EventBus へ中継し、EventBus の受け手を登録する。
+## 中継する理由: data 層（ApiClient・ReverbClient）はオートロード名を参照できない（依存チェック A1）ので、
+## 自分のシグナルを出すだけにし、EventBus に載せ替えるのはここ（app）の役目。
 func _register_event_bus() -> void:
 	_api_client.session_expired.connect(EventBus.session_expired.emit)
 	_api_client.master_update_required.connect(EventBus.master_update_required.emit)
 	EventBus.session_expired.connect(_on_session_expired)
 	EventBus.master_update_required.connect(_on_master_update_required)
 	EventBus.notification_received.connect(_on_notification_received)
+	_reverb_client.notification_arrived.connect(_on_notification_arrived)
+	_reverb_client.guild_notification_arrived.connect(EventBus.toast_requested.emit)
 
 
 ## セッションが無効になった。トークン・所持データ・ログインボーナス・お知らせの一覧（メモリ）を空にする。
@@ -551,6 +570,15 @@ func _on_session_expired() -> void:
 	_login_bonus_repository.clear()
 	_information_repository.clear()
 	_notification_unread_repository.clear()
+	# 無効なトークンで再接続を繰り返さないよう、通知の購読を止める
+	_notification_realtime_repository.stop()
+
+
+## 個人宛の通知が届いた。トーストを出してから、未読ありの通知（notification_received）を出す
+## （トースト → 未読の順。ギルド宛は toast_requested だけで、ここを通らない）。
+func _on_notification_arrived(title: String, body: String, type: String) -> void:
+	EventBus.toast_requested.emit(title, body, type)
+	EventBus.notification_received.emit(type)
 
 
 ## トーストで個人宛の通知を受けた。メモリの未読を「あり」にする（ホームの点は HomePresenter が付け直す）。
