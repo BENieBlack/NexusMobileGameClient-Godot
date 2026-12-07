@@ -60,7 +60,7 @@ presentation ──▶ domain ◀── data（domain の契約を実装する�
 | 他コンテキスト | 相手の domain の公開 UseCase、または core の EventBus だけを使う。相手の entities・契約・data は参照しない |
 | core | contexts と app を参照しない（`core/presentation` はオートロード名の参照のみ可）。契約（core/domain）を定義し、contexts が実装して AppContext が結ぶ |
 | contexts | `res://app/` のパス参照（`preload` / `load`）をしない。**presentation だけは**、オートロード名 `AppContext`（UseCase の受け取り）・`SceneRouter`（遷移）・`Toast` / `EventBus` の参照を許す。**domain / data は app を参照しない**。UseCase の組み立ては AppContext だけが行う |
-| API 応答 | `data/api` で型付きオブジェクト（`*_response.gd`）に変換する（腐敗防止層）。null と欠落を同じに扱う規則（D3）はここに閉じ込める。domain に生の Dictionary を渡さない（受け渡しの面は規則 U1・U2 で検査。型は `core/domain/models/` に置く。`updated_resources` は S5a で `UpdatedResources` に、login の player 部分は S5b で `PlayerSnapshot`（`SysPlayer`・`TrxItem` など）に、`information_list` は S5c で `Array[SysInformation]` に移した。既存の違反は許可リストで棚上げし、型付きの値へ移して縮める）。応答の型・ローカル保存の実装は data に閉じ、domain には契約（基底クラス）だけがある |
+| API 応答 | `data/api` で型付きオブジェクト（`*_response.gd`）に変換する（腐敗防止層）。null と欠落を同じに扱う規則（D3）はここに閉じ込める。domain に生の Dictionary を渡さない（受け渡しの面は規則 U1・U2 で検査。型は `core/domain/models/` に置く。`updated_resources` は S5a で `UpdatedResources` に、login の player 部分は S5b で `PlayerSnapshot`（`SysPlayer`・`TrxItem` など）に、`information_list` は S5c で `Array[SysInformation]` に移した。既存の違反は許可リストで棚上げし、型付きの値へ移して縮めた。残りは 9 節の許可リストの項）。応答の型・ローカル保存の実装は data に閉じ、domain には契約（基底クラス）だけがある |
 | オートロード | 最小に保つ: `AppContext` / `SceneRouter` / `EventBus` / `Toast`。状態はオートロードに置かず、コンテキストの Repository が持つ。`Toast` は表示だけで通信を持たない（規則 H1。Reverb の接続・受信は notification の `data/realtime/ReverbClient`。`EventBus.toast_requested` を受けて出す）。**`AppContext._ready` では他のオートロードを呼ばない**（`EventBus` の購読登録のみ。通信・遷移・Toast は呼ばない）。デバッグ専用のオートロードは debug 用の置き場にする（9 節） |
 
 ### 2-1. master_data の位置づけ
@@ -95,7 +95,7 @@ presentation ──▶ domain ◀── data（domain の契約を実装する�
 | --- | --- | --- |
 | `presentation/{screen}/` | `.tscn` と `*_presenter.gd` | UI 制御とシグナル接続だけ。業務の判断はしない。UseCase だけを呼ぶ |
 | `domain/entities/` | サーバー状態の読み取りモデル、クライアント固有の状態（セッション・再試行など） | サーバーの項目名に合わせる。基底は `RefCounted`（既定）。`Resource` は下の基準を満たすときだけ |
-| `domain/services/` | **表示専用の計算の純粋関数だけ**（状態を持たない静的関数。例: `player/domain/services/` の `StaminaRecovery`・`DiamondTotal`・`CoinAmount`）。採用の条件は 4 節 | 結果をサーバーへ送らず、保持データも書き換えない。`Node` などに依存しない。UseCase が呼ぶ |
+| `domain/services/` | **表示専用の計算・整形の部品**（結果をサーバーへ送らず、保持データも書き換えない）。多くは状態を持たない静的関数（例: `player/domain/services/` の `StaminaRecovery`・`DiamondTotal`・`CoinAmount`）。例外として、Repository の**読み取り**を使う整形部品も置く（`MailContentViewBuilder`・`LoginBonusStageMasterReader`。`MailContentViewBuilder` は UseCase〔`ReceiveMailUseCase`・`ReceiveAllMailUseCase`〕も presenter〔`mailbox_presenter.gd`〕も持つ）。**サーバーの Service（DB 操作を含む業務ロジック）とは別物**（呼び名は揃えない）。採用の条件は 4 節 | `Node` などに依存しない。UseCase が呼ぶ（`MailContentViewBuilder` は現状 presenter が `AppContext` から直接受け取っている。規則 P3 の対象外の既存の形） |
 | `domain/use_cases/` | `*_use_case.gd` と、必要なときだけ結果の型 `*_result.gd` | 入口は `handle()`。1 操作 1 つ。成否だけなら `Result` をそのまま返す。値を返すときだけ専用の結果型（UseCase ごと。共用しない）。`await` してよい |
 | `domain/repositories/` | Repository の**契約**（基底クラス）。テストで偽物に差し替える Repository にだけ作る | メソッドは `push_error("未実装")` を持つ。UseCase はこの型で受ける |
 | `data/api/` | API 呼び出しの部品と、項目の多い API 応答の型（`*_response.gd`） | 応答を型付きに変換し、null と欠落（D3）を処理する。`ApiClient` を使う |
@@ -127,15 +127,16 @@ presentation ──▶ domain ◀── data（domain の契約を実装する�
 **DDD を軽量にする方針**:
 
 
-サーバーが正で、クライアントはビジネスルールを持たない。重い DDD（豊富な不変条件、値オブジェクトの網羅、集約の設計）を持ち込むと、サーバーの規則を二重に書いて食い違う。次の範囲に絞る。
+サーバーが正で、クライアントはビジネスルールを持たない。重い DDD（豊富な不変条件、値オブジェクトの網羅、集約の設計）を持ち込むと、サーバーの規則を二重に書いて食い違う。次の範囲に絞る。**この方針は、クライアントの構成見直し（client-architecture。ADR 0009）のあとも変えない**。見直しで足したのは、規約を守らせる検査（許可リスト方式。9 節）と、共有の行の型（下の表）だけ。
 
 | 項目 | 方針 |
 | --- | --- |
 | コンテキスト名 | サーバーの `Domain/{Context}` に揃える。対応が一目で分かり、設計書（サーバー側 `docs/design/`）を引きやすい。**`master_data` は対応する Domain なし**。サーバーの Version（バージョン確認 API）と `mst_*`（各機能のマスター）を、クライアントでは 1 つの共有モジュール `master_data/` にまとめる |
 | エンティティ | **サーバー状態の読み取りモデル**が中心。サーバーの項目名・型に合わせ、独自の計算・判定を足さない。計算が要る表示は entities に足さず、下の「ドメインサービス」の例外に置く |
+| テーブル名への揃え方 | **複数のコンテキストが共有する行の型だけ**、サーバーのテーブル名に揃えて `core/domain/models/` に置く（`SysPlayer`・`TrxItem`・`TrxWallet`・`TrxStamina`・`TrxDiamond`・`SysInformation`、束の `PlayerSnapshot`・`UpdatedResources`）。送り手のコンテキストが受け手の型を作れない（X1・Da1）ため、辞書でなく型で渡すための置き場。**Repository のテーブル単位の分割（1 テーブル 1 Repository）と UseCase ごとの結果型の分割はしない**（クライアントはテーブルを書き込まず、login 応答の写しをメモリに持つだけで、利益が小さいため。判断は ADR 0009）。再検討の条件は ADR 0009 の「見送り」の表 |
 | 集約・不変条件 | **クライアント固有の状態**（画面遷移・再試行の段階・セッション・冪等キー）に限る。例: タイトルの段階（MASTER / AUTH / LOGIN）と失敗した段階の記憶 |
 | 値オブジェクト | 必要になった時点で足す。最初から作らない |
-| ドメインサービス | **原則採用しない。例外**: 表示専用の計算（F9 の例外。home-player-info の「スタミナの自然回復の表示」と「ダイヤの合算」）の純粋関数に限り、`contexts/{context}/domain/services/` に置いてよい。条件は、状態を持たない静的関数であること・結果をサーバーへ送らず保持データも書き換えないこと・サーバーの式と一致させる単体テストがあること。ルールの判定（サーバーが決めること）は置かない |
+| ドメインサービス | **原則採用しない。例外**: 表示専用の計算・整形（F9 の例外。home-player-info の「スタミナの自然回復の表示」と「ダイヤの合算」、mailbox の本文の整形、login のマスターの読み分け）に限り、`contexts/{context}/domain/services/` に置いてよい。条件は、結果をサーバーへ送らず保持データも書き換えないこと・計算はサーバーの式と一致させる単体テストがあること・Repository は読み取りだけ使うこと。ルールの判定（サーバーが決めること）は置かない。サーバーの Service とは別物（改名しない。client-architecture 2-6 の案 A） |
 | ドメインイベント | 他コンテキストへの通知は `EventBus` のシグナルで足りる。独自のイベント基盤は作らない |
 
 迷ったときは「サーバーが決めることか」で判断する。サーバーが決めることは、クライアントでは表示用の読み取りモデルにとどめる。
@@ -297,6 +298,7 @@ P3〜F1 は、既存の違反を **`tools/dependency_pending.txt`** に棚上げ
 - 検出は「コメントと文字列リテラルの中を空白にした行（`sanitize` の結果）を 1 行ずつ正規表現で調べる」だけ。構文は解析しないので、複数行の引数リストの途中の行も拾い、コメント・文字列の中の語は拾わない
 - **F1 だけ**件数が「ファイルの行数」。増えたら失敗、減ったら警告にとどめ（1 行の変更で上下するため）、400 行以下になったら失敗（行を削除する）。段の都合で増えるときは、その PR が件数を書き換え、理由に増えた分と理由を書いてレビューで確かめる
 - 理由が `恒久:` で始まる行は、移行が終わっても残してよい（縮みの判定は同じ）。移行が終わって残ってよいのは、恒久と、見送りの理由つきの行だけ
+- **移行の結果（client-architecture S8 時点）**: 残っているのは理由つきの 5 行だけ。恒久（U2 の `master_storage_repository.gd` 1 件。`table_hashes()` はテーブル名からハッシュへの対応表で、行の型を持たない）と、見送り（F1 の presenter 4 件〔mailbox・login_bonus・information・notification〕。presenter の分割は今回やらない）。P3・U1・H1・V1・V2 と、F1 の `toast.gd`・`app_context.gd` の行は消えた。残りの presenter の行は縮めず、増やさない。分割する場合は行を削除して分割する（再検討の材料は Nexus の ADR 0009 の「結果」〔Nexus #102 でマージ済み〕）
 - 許可リストを使えるのは P3〜F1 だけ。既存の規則（D1〜T1）と R1・N2 には使えず、違反は設計の誤りとして直す。**抑止コメントは今までどおり用意しない**。許可リストへの追加は、この移行（`docs/design/client-architecture/client_design.md`）の間の**既存の違反に限る**。新しい違反は足さず、直す
 - 出力は `パス:行: [ID] 内容`。許可リストで許した件数は「許可リストで許容 N 件（規則別）」の 1 行で表示する
 

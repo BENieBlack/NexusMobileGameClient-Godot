@@ -191,6 +191,14 @@
 - 確認: 分割の前後で、実サーバーに向けて同じ引数の出力（`E2E:` 行・`E2E_RESULT:` 行。時刻・ID・月の値は正規化）を比べて一致を確かめた
 
 
+## 検査の土台: 許可リスト方式と規則 P3・U1・U2・H1・V1・V2・F1（client-architecture S1。2026-12）
+
+設計: [docs/design/client-architecture/client_design.md](../docs/design/client-architecture/client_design.md) 3 節。`tools/check_dependencies.py` に許可リスト方式（`tools/dependency_pending.txt`。サーバーの `PENDING` と同じ「件数が一致なら通る・多くても少なくても失敗」）と、規則 P3・U1・U2・H1・V1・V2・F1 を足した。アプリのコードは変えていない。
+
+- 既存の違反を許可リストに入れて追加し、以降の各段で縮めた（初期の実測は計 94 件: F1 6・H1 11・P3 6・U1 17・U2 15・V1 2・V2 37。設計の初期値と S1 の実測が違うときは実測が正。例: H1 は設計 13、実測 11）
+- 許可リストの不整合は規則 PL1 で失敗にする（許可リストでは許せない）
+- PR: #46
+
 ## presenter の是正: ログインボーナス画面が Repository を持たない（client-architecture S2。2026-12）
 
 設計: [docs/design/client-architecture/client_design.md](../docs/design/client-architecture/client_design.md) 2-1。規則 P3 の違反 6 件を 0 にした。見た目・挙動は変えていない。
@@ -232,7 +240,7 @@
 - 新規 `core/domain/models/`: `TrxItem`・`TrxWallet`・`TrxStamina`・`TrxDiamond`（行の型。すべて `RefCounted`。`to_dict()` で応答と同じキーの辞書に戻せる）、`UpdatedResources`（`items`・`wallets`・`staminas`・`diamond`。種別ごとに「あるか」を `has_items`・`has_wallets`・`has_staminas`・`has_diamond()` で持つ。キーがあれば上書き・無ければ現状維持を保つ）、`TrxRowValue`（`is_delete` の判定・数量の整数化・文字列化。`PlayerState.is_row_deleted`・`to_int` も同じ関数を呼ぶ）
 - 新規 `core/data/api/UpdatedResourcesResponse.from_variant()`: 3 つの `*_response.gd` が共有する変換。null と欠落の規則 D3 はここに閉じ込めた（辞書でない入力・null・[]・型違いは何も持たない。一覧は配列ならキーあり、辞書でない行と主キーが空の行は捨てる。主キーが null の行も捨てる〔旧は `str(null)` = `<null>` で取り込んでいた。読む道は無く、バグ側の修正〕。`trx_diamond` は非空の辞書だけ）
 - 結果型 3 件（`ReceiveMailResult`・`ReceiveAllMailResult`・`ReceiveVipLoginBonusResult`）の `updated_resources` を `UpdatedResources` に。`ApplyUpdatedResourcesUseCase.handle(updated: UpdatedResources)`。呼び出し側の `receive_*_use_case.gd` は値をそのまま渡す（`ReceiveMailUseCase` の open 失敗の戻り値だけ `{}` を `UpdatedResources.new()` に）
-- 一時のつなぎ（S5b で消す）: `PlayerState` がまだ辞書で持つので、`ApplyUpdatedResourcesUseCase` の中で型付きの行を `to_dict()` で辞書に戻してマージする。このため `apply_updated_resources_use_case.gd` は U1 の許可リストに残る（10 件のまま。理由の文言を書き換えた）
+- 一時のつなぎ（S5b で消した）: `PlayerState` がまだ辞書で持つので、`ApplyUpdatedResourcesUseCase` の中で型付きの行を `to_dict()` で辞書に戻してマージする。このため `apply_updated_resources_use_case.gd` は U1 の許可リストに残る（10 件のまま。理由の文言を書き換えた）
 - スタミナの `recovery_rate_multiplier`・`last_recovery_at` は文字列で持つ（読めない値は空文字。読む側は元から「読めなければ 0・-1」なので結果は同じ）
 - 許可リスト: U2 の 3 ファイル（`receive_vip_login_bonus_result.gd`・`receive_all_mail_result.gd`・`receive_mail_result.gd` 各 2 件）を削除（U2 は 15 → 9 件）。U1 は 17 件のまま
 - テスト: 新規 `trx_models_test.gd`・`updated_resources_response_test.gd`。`apply_updated_resources_use_case_test.gd` は辞書の入力を `UpdatedResourcesResponse.from_variant` で型付きにして渡す形にし、型付きの直接入力・`has_*` が偽・削除行のテストを足した。応答・結果型を使うテストは型付きの値に書き換え
@@ -248,7 +256,7 @@
 - `ApplyLoginDataUseCase`・`ApplyUpdatedResourcesUseCase`・`GetHomeSummaryUseCase`・`CoinAmount`・`DiamondTotal` を型付きに。主キーでの差し替えは、要素の型ごとに 3 関数（型付き配列に `Array` 汎用が使えないため U1 を満たす形）
 - **ユニット・装備の保持をやめた**（`trx_unit_list`・`trx_equipment_list`。読む処理が無く、メモリのみ。画面・e2e に影響なし）。`debug/verify_auth_login.gd` の件数の出力は items・wallets・staminas・diamond の有無に
 - 挙動の差（バグ側の修正・境界）: 主キーが空の一覧の行は login でも捨てる（旧は辞書のまま保持していたが読む道が無かった）。`sys_player.my_id` が null のとき旧は `"<null>"`、新は空文字。名前が文字列でないときは旧も空文字
-- 許可リスト: U1 の `apply_updated_resources_use_case.gd` 10・`apply_login_data_use_case.gd` 5・`get_home_summary_use_case.gd` 1 を削除（U1 は `apply_login_information_use_case.gd` 1 件だけ）。U2 の `login_data_result.gd` は 8 → 2（`information_list` の項目とコンストラクタ引数。S5c で消える）
+- 許可リスト: U1 の `apply_updated_resources_use_case.gd` 10・`apply_login_data_use_case.gd` 5・`get_home_summary_use_case.gd` 1 を削除（U1 は `apply_login_information_use_case.gd` 1 件だけ）。U2 の `login_data_result.gd` は 8 → 2（`information_list` の項目とコンストラクタ引数。S5c で消した）
 - テスト: 新規 `tests/unit/contexts/player/player_fixtures.gd`（login 本文の辞書から本番の `LoginResponse` を通して `PlayerSnapshot`・`PlayerState` を作る）。`apply_login_data_use_case_test.gd`・`apply_updated_resources_use_case_test.gd`・`diamond_total_test.gd`・`login_response_test.gd`・`trx_models_test.gd` ほかを型付きの入力に直した。観点は維持（`is_empty()` の変更・`sys_player` の型違い・読めない行を捨てる・旧キー `free_amount` を足さない・削除行）
 
 ## 辞書の境界その 3: InformationItem → SysInformation（client-architecture S5c。2026-12）
@@ -281,3 +289,25 @@
 - 許可リスト: V1 の `error_view.gd` 2 を削除（V1 は空。`RegEx` のキャッシュは規則で可）
 - 挙動の差: なし（更新間隔は既定 1 秒のまま。予約はボタンごとの参照で、同時表示でも最新だけが更新する）
 - テスト: `error_view_test.gd` を引数方式に。ボタンごとの予約が別であることを追加
+
+## クライアントの構成見直し（client-architecture）の結果のまとめ（S8。2026-12）
+
+設計: [docs/design/client-architecture/client_design.md](../docs/design/client-architecture/client_design.md)、判断の記録は Nexus の ADR 0009。範囲を絞る案（規約が書いてあるのに検査が無く守られていなかったものだけを直す）を、見た目・挙動を変えない、S0（試走・PR なし）を除く 10 PR（S1・S2・S6・S3・S5a・S5b・S5c・S7・S4・S8）で実施した。
+
+| 段 | 内容 | PR |
+| --- | --- | --- |
+| S1 | 検査の土台（許可リスト方式・規則 P3・U1・U2・H1・V1・V2・F1） | #46 |
+| S2 | presenter が Repository を持たない（P3 6 → 0） | #47 |
+| S6 | 命名の統一（R1・N2 を違反ゼロで追加） | #48 |
+| S3 | Toast の通信・購読を data 層・UseCase へ（H1・V2 → 0） | #49 |
+| S5a | `updated_resources` を型付きに | #51 |
+| S5b | `SysPlayer`・`PlayerSnapshot`・`PlayerState` を型付きに | #52 |
+| S5c | `InformationItem` → `SysInformation`（U1・U2 の一時行が消える） | #53 |
+| S7 | `AppContext` を `app/modules/` に分割（F1 の `app_context.gd` を削除） | #54 |
+| S4 | `ErrorView` の可変 static の解消（V1 → 0） | #55 |
+| S8 | 仕上げ（md のみ） | この PR |
+
+- 許可リストの最終: 5 行だけ。恒久 1（U2 `master_storage_repository.gd`。`table_hashes()` はテーブル名 → ハッシュの対応表）と、見送り 4（F1 の presenter 4 件。mailbox 753・login_bonus 493・information 458・notification 414）。段の途中で一時行（S5a のつなぎ）を置いたが S5b で消した。`python3 tools/check_dependencies.py` で「許可リストで許容 5 件」を確認した
+- 前後比較（設計 7 節）: しきい値 0.99 は実測と矛盾しない（タイトル画面以外）。タイトル画面だけは未決（各段で揺れとして別報告した。#47 本文の提案「より低いしきい値か目視で扱う必要がある」）。揺れはトースト（マスターデータ）の位置で 0.91〜0.98（#48 の info のタイトルが 0.978。何も変えない main 同士でも最小 0.912）。それ以外は、#51〜#55 は最小 0.9987 以上、#49 は最小 0.998、#48 は「ほかの 40 枚は 0.99 以上」
+- 見送り（ADR 0009）: Repository のテーブル単位の分割・UseCase ごとの結果型の分割・presenter の分割・Mst の 1 テーブル 1 Repository・ローカル保存の共通化。再検討は、許可リストの残りと変更のしやすさを見て人が決める
+- 未確認: Reverb の実動作（S3）は単体テストと e2e では通らない。`docs/DEVICE_CHECKS.md` の C8・N2 を実サーバーで行うまで「未」

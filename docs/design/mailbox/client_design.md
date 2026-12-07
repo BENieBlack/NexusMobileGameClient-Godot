@@ -1,5 +1,7 @@
 # メールボックス（mailbox）クライアント設計
 
+> 注（client-architecture S5a）: `updated_resources` は、辞書でなく `UpdatedResources`（`core/domain/models/`）で結果型（`ReceiveMailResult`・`ReceiveAllMailResult`）と `ApplyUpdatedResourcesUseCase.handle` を通る（種別ごとに「あるか」を持ち、キーがあれば上書き・無ければ現状維持の約束は同じ）。変換は `core/data/api/UpdatedResourcesResponse`。型・名前は [client-architecture](../client-architecture/client_design.md) 2-2 で変わった。以下の記述は設計当時の名前・型のまま残す（履歴）。
+
 - 要件（正。ここには複製せず記号で指す）: `Nexus/docs/requirements/mailbox.md`（F = 機能要件、Q = 確認事項）
 - 全体設計（入力。マージ済み）: `Nexus/docs/design/mailbox/overview.md`（C1〜C6 = サーバーの変更、D1〜D4 = 実装の食い違い、N1〜N10 = 設計で出た仮置き。11 節が「S4 が決めること」）
 - サーバー設計（入力。マージ済み・実装済み）: `NexusMobileGameServer-Laravel/docs/design/mailbox/{api,db,sequence}.md`。**API の項目名・型・null・エラーコードの正はサーバーの api.md**。ここには、クライアントが何を読み、どう扱うかだけを書く

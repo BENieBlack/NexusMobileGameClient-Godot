@@ -4,6 +4,8 @@
 
 > 注（client-architecture S3）: Toast は表示だけになり、Reverb の接続・認証・受信は notification の `ReverbClient`、購読の開始は `StartRealtimeUseCase`（`NotificationRealtimeRepository.start`）に移った（`Toast.connect_to_reverb()` と `Toast` の `_on_notification_created` は無くなり、`EventBus.toast_requested` → `notification_received` の順に `AppContext` が出す。`/broadcasting/auth` は `ReverbClient` が自前の `HTTPRequest` で行う）。型・名前は [client-architecture](../client-architecture/client_design.md) 2-3 で変わった。以下の記述は設計当時の名前・構成のまま残す（履歴）。
 
+> 注（client-architecture S5a〜S5c・S7）: 「型付きモデルは導入せず Dictionary のまま保持する」方針は、`core/domain/models/` の型（`SysPlayer`・`TrxItem` など・`PlayerSnapshot`・`UpdatedResources`・`SysInformation`）に置き換わった（`LoginDataResult` は `player: PlayerSnapshot` を持つ）。`app/app_context.gd` の組み立ては `app/modules/*_module.gd` に分割した（取得メソッドの名前・組み立ての順序は同じ）。型・名前は [client-architecture](../client-architecture/client_design.md) 2-2・2-4 で変わった。以下の記述は設計当時の名前・型のまま残す（履歴）。
+
 
 - 要件: `Nexus/docs/requirements/title-to-home.md`
 - 全体設計: `Nexus/docs/design/title-to-home/overview.md`（食い違い表 D2〜D9）

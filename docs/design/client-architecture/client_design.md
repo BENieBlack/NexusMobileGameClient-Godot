@@ -6,7 +6,7 @@
 - 規約: `.claude/architecture.md`（3 層・依存ルール・命名・検査）、`.claude/coding-standards.md`
 - 関連するクライアント設計: [notification](../notification/client_design.md)（Toast・Reverb・未読）、[login-bonus-calendar](../login-bonus-calendar/client_design.md)、[home-player-info](../home-player-info/client_design.md)（`PlayerState`・`domain/services/`）、[mailbox](../mailbox/client_design.md)（`updated_resources`）
 
-> 状態: 設計（S4 相当）。人の確認待ち。**この文書はコードも規約（`.claude/architecture.md` など）も変えない**（規約への追記は 8 節に「何をどう書くか」だけを書き、実際の追記は各段の実装 PR で行う）。実コード（`app/` `core/` `master_data/` `contexts/` `tools/` `tests/` `debug/`）と、サーバーの `api/tests/Architecture/` を読んで書いた。実行して確かめていないことは「未確認」と書く。数字（行数・件数）は `origin/main`（コミット `ea710d8`）時点で数えたもので、**移行中に変わる**（実装の PR では数え直す）。見込みの行数は未計測の見積もり。「仮置き」は AI の案で人の決定ではない。
+> 状態: **実施済み（S1〜S8。10 節に実施結果）**。以降の 0〜9 節は、設計の時点の記述を残す（履歴。0 節の件数・行数・5 節の「見込み」は設計時の見積もりで、実測は `.claude/implementation-history.md` の各段の節）。設計の時点の記述: この文書はコードも規約（`.claude/architecture.md` など）も変えない（規約への追記は 8 節に「何をどう書くか」だけを書き、実際の追記は各段の実装 PR で行った）。実コード（`app/` `core/` `master_data/` `contexts/` `tools/` `tests/` `debug/`）と、サーバーの `api/tests/Architecture/` を読んで書いた。実行して確かめていないことは「未確認」と書く。数字（行数・件数）は `origin/main`（コミット `ea710d8`）時点で数えたもので、**移行中に変わる**（実装の PR では数え直す）。見込みの行数は未計測の見積もり。「仮置き」は AI の案で人の決定ではない。
 >
 > **方針（人の決定。2026-12-06）**: 最初に「全面の再編」を選び、続けて「範囲を絞る案」に変えた。プレイヤーデータのテーブル単位への分割・UseCase ごとの Response の分割・サーバーの呼び名への改名・ローカル保存の原子性は**やらない**（1 節の「見送り」）。やるのは、規約があるのに検査がなく守られていないもの（1 節の (1)〜(7)）。
 
@@ -343,14 +343,14 @@ S0 → S1 → S2 → S6 → S3 → S5a → S5b → S5c → S7 → S8
 
 1. **描画できる環境を確かめる**: `--e2e-shot` は**ヘッドレスでは保存できない**（`debug/e2e_driver.gd` の説明）。ウィンドウを開ける環境（実機のデスクトップ、または仮想ディスプレイ）で `godot --path . -- --e2e-case=<名前> --e2e-shot=<ディレクトリ>` が PNG を書くことを確かめる。書けない環境なら、以降の静止画の比較を諦め、`E2E_RESULT` の値の比較に絞る（その場合は「静止画は未確認」と各段に書く）。
 2. **時計を固定する**: スタミナの回復・サーバー時刻・月が前後で揺れないように、同じ `--e2e-clock-skew=<秒>` と、月の引数（`--e2e-moon-age=<日数>` など。recording.md）を**前後で同じ値**で与える。固定しても揺れる項目（実時間で進むカウントダウンなど）は、試走で洗い出して「差を許す項目」の一覧にする。
-3. **同じ状態を 2 回撮って揺れ幅を測る**: 同じ `main` で同じ引数を 2 回実行し、静止画の ssim と `E2E_RESULT` の差を見る（前後の差でなく、**何も変えていなくても出る揺れ**）。この最小の ssim を超える値を、しきい値（今は仮置き 0.99）にする。背景動画（`BgVideo`）のコマで揺れるなら、背景を覆う前の画面だけを撮る・コマ位置を固定するなど、撮り方を決める。
+3. **同じ状態を 2 回撮って揺れ幅を測る**: 同じ `main` で同じ引数を 2 回実行し、静止画の ssim と `E2E_RESULT` の差を見る（前後の差でなく、**何も変えていなくても出る揺れ**）。この最小の ssim を超える値を、しきい値にする（実測の結果は 10 節。0.99）。背景動画（`BgVideo`）のコマで揺れるなら、背景を覆う前の画面だけを撮る・コマ位置を固定するなど、撮り方を決める。
 4. **サーバーの状態を固定する**: `make up`、録画用シード（`make seed` → `make seed-recording` → `make seed-recording-clear-cache`。手順は `Nexus/docs/workflow/recording.md`）。新規ユーザー（`--e2e-reset`）のケースは最後にまとめる（recording.md）。鍵（`NEXUS_CLIENT_SECRET`）の値を端末に出さない。
 5. **結果の記録**: 撮れたか・揺れ幅・しきい値・差を許す項目を、S1 の PR の本文に書く。この節の仮置き（Q13）を直す PR は別に出す必要は無い（S1 か S8 で更新）。
 
 ### 7-2. 各段の前後比較
 1. 前: 段の作業を始める前に、`main` のクライアントで、S0 で決めた状態で、下の対象ケースを `--e2e-shot=<ディレクトリ>` つきで実行し、静止画と `E2E_RESULT: OK` の行を保存する（scratchpad に置き、リポジトリには入れない）
 2. 後: 段の PR のブランチで同じ引数・同じサーバーの状態で実行し、保存する
-3. 比べる: 静止画は、背景動画（`BgVideo`）と時刻表示・月で揺れうるため、完全一致でなく、**ffmpeg の `ssim` フィルタで画像ごとの類似度を出し、S0 で決めたしきい値（仮置き 0.99。確認事項 Q13）以上**を合格とする（ffmpeg は `scripts/setup.sh` で入る）。しきい値を下回る画像は目視する。`E2E_RESULT` の値は**文字列として一致**させる（S0 で決めた「差を許す項目」を除く）
+3. 比べる: 静止画は、背景動画（`BgVideo`）と時刻表示・月で揺れうるため、完全一致でなく、**ffmpeg の `ssim` フィルタで画像ごとの類似度を出し、S0 で決めたしきい値（0.99。確認事項 Q13。実測は 10 節）以上**を合格とする（ffmpeg は `scripts/setup.sh` で入る）。しきい値を下回る画像は目視する。`E2E_RESULT` の値は**文字列として一致**させる（S0 で決めた「差を許す項目」を除く）
 
 | 段 | 対象ケース（既存のドライバーの引数。名前は各ドライバーを見て決める） |
 | --- | --- |
@@ -400,7 +400,7 @@ S0 → S1 → S2 → S6 → S3 → S5a → S5b → S5c → S7 → S8
 | Q10 | `mst_` の命名の検査（N2）の「テーブル名の一覧」の置き場 | `check_dependencies.py` の定数 `MST_TABLES`（10 件。`docs/MASTER_DATA.md` は全テーブルを列挙していないので正にしない。Mst のモデルを足すとき定数も足す） | `docs/MASTER_DATA.md` を全テーブルの一覧に直し、そこから読む（md を機械で読むことになる）／N2 を入れず、命名表の規則だけにする |
 | Q11 | 未使用のギルド購読（`subscribe_guild`・`unsubscribe_guild`。0 節 i）を、Toast の分割で消すか | 消さず、そのまま `ReverbClient` に移す（挙動を変えない純粋な移動） | 消す（外から呼ぶ箇所が無く、デッドコード。ただし toast.gd の冒頭に「将来の加入時に呼ぶ形を残してある」と書いてある） |
 | Q12 | Reverb の接続の置き場（2-3） | notification コンテキストの data（`data/realtime/`）と UseCase | `core/data/` に置く（ギルドなど notification 以外の購読も同じ接続を使うため） |
-| Q13 | 前後比較の静止画の合格基準（7 節） | ssim 0.99 以上（仮置き。S0 の試走で実測して直す）。下回ったら目視 | 完全一致（揺れる画面は撮り方を決める）／目視のみ |
+| Q13 | 前後比較の静止画の合格基準（7 節） | ssim 0.99 以上（しきい値 0.99 は実測と矛盾しない（タイトル画面以外）。タイトル画面だけは未決（各段で揺れとして別報告した。#47 本文の提案「より低いしきい値か目視で扱う必要がある」）。10 節）。下回ったら目視 | 完全一致（揺れる画面は撮り方を決める）／目視のみ |
 | Q14 | 許可リストの置き場と形式（3-1） | `tools/dependency_pending.txt`。`規則ID<TAB>パス<TAB>件数<TAB>理由` | Python の定数（サーバーと同じ。1 ファイルで完結するが、差分が検査の本体と混ざる） |
 | Q15 | 許可リストの縮みを失敗にするか（3-1 の 3 つ目） | 失敗にする（件数の減少も増加も失敗。サーバーと同じ。F1 の減少だけは警告） | 警告にとどめる（段の PR が小さくなるが、リストが残りやすい） |
 | Q16 | Reverb のチャンネル認証を `ApiClient` に通すか（2-3） | 通さない。`ReverbClient` が自分の `HTTPRequest` で行い、architecture.md 11 節に例外を 1 行書く（認証先が `/api` の外にあり、`ApiClient` は `/api` を含むベース URL に付けるため通せない） | `ApiClient` に絶対 URL の経路を足して通す（`core/data/http/` の変更。別の段） |
@@ -409,12 +409,39 @@ S0 → S1 → S2 → S6 → S3 → S5a → S5b → S5c → S7 → S8
 
 ### 未解決・未確認
 - **Reverb の実動作**（S3）: ヘッドレスの単体テストと e2e では通らない。`docs/DEVICE_CHECKS.md` の C8・N2（今は「未」）を実サーバー（Reverb 起動）で行う。
-- **静止画の揺れ**（7 節）: 背景動画・時刻・月で、完全一致は期待できない。S0 の試走で決める。描画できる環境が無ければ静止画の比較はできない（`E2E_RESULT` の値の比較に絞る）。
+- **静止画の揺れ**（7 節）: 背景動画・時刻・月で、完全一致は期待できない。S0 の試走で決めた（10 節。しきい値 0.99）。描画できる環境が無ければ静止画の比較はできない（`E2E_RESULT` の値の比較に絞る）。
 - **サニタイズ**（3-2）: 既存の検査がコメント・文字列を除いて読んでいるか、その関数を再利用できるかは未確認。
 - **`.uid` ファイルの扱い**（4-2）: 改名したとき、Godot が `.uid` を張り替えるか、`git mv` で足りるかは未確認。
 - **型なし `var` の Godot 警告の件数**（Q7）: 未計測。
-- **F1 の行数のしきい値**（Q8）: 400 行は仮置き。
-- **許可リストの件数**: 3-2 の件数は、この設計を書いた時点の実測（行単位の概算）。S1 で検査の実装と一致するまで数え直す。
-- **既存の client_design.md の注の網羅**（8 節）: 実装の段で `grep` して洗い出す。
+- **F1 の行数のしきい値**（Q8）: 400 行で入れた（10 節）。
+- **許可リストの件数**: 3-2 の件数は設計時の概算。S1 で検査の実装と一致するまで数え直した（例: H1 は 13 → 11）。
+- **既存の client_design.md の注の網羅**（8 節）: S8 で `grep` して洗い出し、`home-player-info`・`free-diamond-item`・`login-bonus-calendar`・`mailbox`・`information`・`title-to-home`・`notification` に注を足した（10 節）。
 - **domain 全体の辞書**（Q2）: 今回は受け渡しの面だけ。entities 内の辞書（`mail_list.gd` など約 15 ファイル）は残る。
 - 見送った項目（1-4）の再検討は、S8 のあと、許可リストの残りと変更のしやすさを見て人が決める。
+
+## 10. 実施結果（S8 時点）
+
+確認事項（9 節）は、**設計の既定案のとおりに進めた**（各 PR の本文で確認できる範囲。人の回答があったという意味ではない）。各 PR の本文などで確かめられたのは Q1・Q3・Q4・Q5・Q6・Q8・Q10・Q11・Q14〜Q17。Q2・Q7・Q9・Q12・Q18 は PR 本文では確かめきれていない（結果は下の表と `.claude/implementation-history.md`）。Q13 だけは実測と照らした（上の Q13 の段）。範囲を絞る案（見送りの 6 項目は 1-4 のまま）を、S0（試走・PR なし）を除く 10 PR（S1・S2・S6・S3・S5a・S5b・S5c・S7・S4・S8）で行い、見た目・挙動は変えていない。
+
+| 段 | PR | 結果 |
+| --- | --- | --- |
+| S1 | #46 | 許可リスト方式と規則 P3・U1・U2・H1・V1・V2・F1。許可リストの不整合を失敗にする規則 PL1 を足した（設計に無かった） |
+| S2 | #47 | P3 6 → 0（`PrepareLoginBonusMasterUseCase` が進捗を自分で読む） |
+| S6 | #48 | 命名の統一。R1・N2 を違反ゼロで追加 |
+| S3 | #49 | Toast を表示だけにし、`ReverbClient`・`NotificationRealtimeRepository`・`StartRealtimeUseCase` を新設。H1・V2 → 0。ギルド宛の通知を未読にしない挙動を保つため、`ReverbClient` に `guild_notification_arrived` を足した（設計は `notification_arrived` だけ。2-3 の差分） |
+| S5a | #51 | `UpdatedResources`・行の型 4 つ。U2 の 3 ファイルが消える |
+| S5b | #52 | `SysPlayer`・`PlayerSnapshot`・`PlayerState` の型付け。ユニット・装備の保持をやめた（Q3） |
+| S5c | #53 | `InformationItem` → `SysInformation`。U1 が空に、U2 は恒久の 1 件だけ |
+| S7 | #54 | `app/modules/` の 9 モジュール。`app_context.gd` 592 → 383 行（F1 の行を削除） |
+| S4 | #55 | `ErrorView` の可変 static を解消（V1 → 0） |
+| S8 | この PR | md の最終整理（許可リストの確認・規約・実装履歴・既存設計の注） |
+
+**許可リストの最終**: 5 行（`python3 tools/check_dependencies.py` の実測。違反 0 件、「許可リストで許容 5 件」）。恒久 1（U2 の `master_storage_repository.gd`）と見送り 4（F1 の presenter 4 件）だけで、設計の 5 節の S8 の残りと一致する。ユニット・装備の例外は無い。
+
+**Q13（前後比較の基準）の実測**: しきい値 0.99 は実測と矛盾しない（タイトル画面以外）。タイトル画面だけは未決（各段で揺れとして別報告した。#47 本文の提案「より低いしきい値か目視で扱う必要がある」）。タイトル画面はトーストの位置で 0.91〜0.98 に揺れた（#48 の info のタイトルが 0.978。何も変えない main 同士でも最小 0.912）。それ以外は、#51〜#55 は最小 0.9987 以上、#49 は最小 0.998、#48 は「ほかの 40 枚は 0.99 以上」。
+
+**設計から変わった点**: 上の表の PL1・`guild_notification_arrived`・H1 の初期値（13 → 実測 11）。`services` は Q4 の既定どおり改名せず、architecture.md の定義を実態に合わせた（`MailContentViewBuilder` を `BuildMailContentViewUseCase` で包むのは見送ったまま）。
+
+**8 節の反映**: `.claude/architecture.md`（4 節を ADR 0009 の判断に、`services` の定義、許可リストの最終）・`.claude/coding-standards.md`・`.claude/implementation-history.md`（S1 の節と結果のまとめ）・既存の `docs/design/*/client_design.md` の注（`home-player-info`・`free-diamond-item`・`login-bonus-calendar`・`mailbox`・`information`・`title-to-home`・`notification`）を直した。用語集（Nexus）と ADR の追記は Nexus 側。
+
+**残る未確認**: Reverb の実動作（`docs/DEVICE_CHECKS.md` の C8・N2 は実サーバーで行うまで「未」）。
