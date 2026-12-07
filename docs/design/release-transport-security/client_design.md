@@ -183,5 +183,5 @@
 | Q7 | `ThrottleSignUp` の「端末」は自己申告の `device_id`（事実）。実効は IP 単位。これを許容するか、サーバー側で強化（別機能）するか。共有 IP・信頼プロキシは未確認 | 許容。強化はサーバーの別機能として人が判断 |
 | Q8 | PR の分け方（3 本、または PR 3 を PR 2 に含める） | 3 本（docs は小さければ含める） |
 | Q9 | 終了コード（環境変数の失敗 5・`--verify-transport` の不合格 6）と `--literals-only` の名前・併用規則 | 仮置きのとおり |
-| Q10 | 製品のログ方針: `reverb_client.gd` の `print`（`_do_connect` で接続先 URL を出す。値は app_key を含む）を製品で出すか | 製品では出さない（debug のときだけ。URL・app_key をログに出さない）。人が決める |
+| Q10 | ログの方針: `ReverbClient`・`TransportPolicy` のログに接続先 URL・app_key を出すか | 出さない（製品も debug も）。人が決める |
 | Q11 | release 書き出しを縛る仕組み（2-4。手順の文言だけか、`export_presets.cfg` の整備まで含めるか） | 手順の文言 + DEVICE_CHECKS S5。`export_presets.cfg` は書き出しの整備の段で |

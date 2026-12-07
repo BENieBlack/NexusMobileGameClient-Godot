@@ -31,6 +31,14 @@ signal guild_notification_arrived(title: String, body: String, type: String)
 const PING_TIMEOUT_SEC := 35.0  # ping未到達でタイムアウトとみなす秒数
 const RECONNECT_DELAY_SEC := 3.0  # 再接続待機秒数
 const MAX_RECONNECT_ATTEMPTS := 5  # 最大再接続試行回数
+## ログに名前を出してよいイベント（_handle_message が扱うもの）
+const KNOWN_EVENTS: Array[String] = [
+	"pusher:connection_established",
+	"pusher_internal:subscription_succeeded",
+	"pusher:ping",
+	"notification.created",
+	"guild.notification",
+]
 
 ## http / ws を許すか。既定は TransportPolicy.allow_insecure_default()（debug ビルドで真）。
 ## テストが製品相当（偽）を作るために差し替える。製品のコードは設定しない
@@ -99,7 +107,7 @@ func _process(delta: float) -> void:
 ## endpoint は WebSocket の接続先と認証 URL。
 func start(user_id: String, access_token: String, endpoint: ReverbEndpoint) -> void:
 	if endpoint == null:
-		print("[Reverb] Reverb の接続先が渡されていないため接続しません")
+		push_warning("[Reverb] Reverb の接続先が渡されていないため接続しません")
 		return
 	_user_id = user_id
 	_access_token = access_token
@@ -126,14 +134,14 @@ func stop() -> void:
 ## ギルドに加入したときに呼び出す（presence-guild.{guild_id} を購読する）
 func subscribe_guild(guild_id: int) -> void:
 	if _socket_id == "" or _access_token == "":
-		print("[Reverb] socket_id またはトークンが未設定のため guild チャンネル購読できません")
+		push_warning("[Reverb] 接続の識別子またはトークンが未設定のため guild チャンネル購読できません")
 		return
 
 	var channel_name := "presence-guild." + str(guild_id)
 	var request := _build_auth_request(channel_name)
 	if request.is_empty():
 		return  # 製品で認証 URL が https でない（送らない）
-	print("[Reverb] ギルドチャンネル認証リクエスト送信: ", channel_name)
+	print("[Reverb] ギルドチャンネル認証リクエスト送信")
 
 	# presence チャンネルも認証が必要なため HTTPRequest で auth を取得する
 	var auth_http := HTTPRequest.new()
@@ -152,13 +160,13 @@ func subscribe_guild(guild_id: int) -> void:
 ## ギルドから脱退したときに呼び出す（presence-guild.{guild_id} の購読を解除する）
 func unsubscribe_guild(guild_id: int) -> void:
 	if _ws == null or _ws.get_ready_state() != WebSocketPeer.STATE_OPEN:
-		print("[Reverb] WebSocket 未接続のためギルドチャンネル購読解除できません")
+		push_warning("[Reverb] WebSocket 未接続のためギルドチャンネル購読解除できません")
 		return
 
 	var channel_name := "presence-guild." + str(guild_id)
 	var msg := JSON.stringify({"event": "pusher:unsubscribe", "data": {"channel": channel_name}})
 	_ws.send_text(msg)
-	print("[Reverb] ギルドチャンネル購読解除: ", channel_name)
+	print("[Reverb] ギルドチャンネル購読解除")
 
 
 # ============================================================
@@ -179,14 +187,11 @@ func _do_connect() -> void:
 	_ws = WebSocketPeer.new()
 	var err: int = _ws.connect_to_url(_endpoint.ws_url)
 	if err != OK:
-		print("[Reverb] WebSocket 接続失敗: ", err)
+		push_warning("[Reverb] WebSocket 接続失敗（err=%d）" % err)
 		_handle_disconnect()
 		return
-	# 接続先（app_key を含む）は製品では出さない（設計 10 節 Q10 の仮置き）
-	if allow_insecure:
-		print("[Reverb] WebSocket 接続中: ", _endpoint.ws_url)
-	else:
-		print("[Reverb] WebSocket 接続中")
+	# 接続先（app_key を含む）はログに出さない
+	print("[Reverb] WebSocket 接続中")
 
 
 ## url が通信の安全の規則（製品は https / wss のみ）に合うか。違反ならログを 1 回出して偽（URL は出さない）。
@@ -205,7 +210,7 @@ func _handle_disconnect() -> void:
 	_is_subscribed = false
 
 	if _reconnect_attempts >= MAX_RECONNECT_ATTEMPTS:
-		print("[Reverb] 最大再接続回数に達しました。接続を停止します。")
+		push_warning("[Reverb] 最大再接続回数に達しました。接続を停止します")
 		return
 
 	_reconnect_attempts += 1
@@ -225,11 +230,13 @@ func _handle_disconnect() -> void:
 func _handle_message(raw: String) -> void:
 	var msg: Variant = JSON.parse_string(raw)
 	if msg == null:
-		print("[Reverb] JSONパース失敗: ", raw)
+		push_warning("[Reverb] 受信メッセージの JSON パースに失敗しました")
 		return
 
 	var event: Variant = msg.get("event", "")
-	print("[Reverb] イベント受信: ", event)
+	# イベント名は、コードが扱う固定の名前だけ出す（受信本文由来の文字列は出さない）
+	if event in KNOWN_EVENTS:
+		print("[Reverb] イベント受信: ", event)
 
 	match event:
 		"pusher:connection_established":
@@ -243,7 +250,7 @@ func _handle_message(raw: String) -> void:
 		"guild.notification":
 			_handle_guild_notification(msg)
 		_:
-			print("[Reverb] 未処理のイベント: ", event)
+			print("[Reverb] 未処理のイベントを受信しました")
 
 
 func _on_connection_established(msg: Dictionary) -> void:
@@ -260,7 +267,7 @@ func _on_connection_established(msg: Dictionary) -> void:
 	_socket_id = data.get("socket_id", "")
 	_reconnect_attempts = 0  # 接続成功で試行回数リセット
 	_ping_timer = 0.0
-	print("[Reverb] 接続確立。socket_id: ", _socket_id)
+	print("[Reverb] 接続確立")
 
 	# プライベートチャンネル認証を行う
 	_authenticate_channel()
@@ -268,7 +275,7 @@ func _on_connection_established(msg: Dictionary) -> void:
 
 func _authenticate_channel() -> void:
 	if _socket_id == "" or _user_id == "":
-		print("[Reverb] socket_id またはプレイヤーIDが未設定のため認証できません")
+		push_warning("[Reverb] 接続の識別子またはプレイヤー ID が未設定のため認証できません")
 		return
 
 	var channel_name := "private-notification." + _user_id
@@ -291,7 +298,7 @@ func _authenticate_channel() -> void:
 	var headers: PackedStringArray = request["headers"]
 	var body: String = request["body"]
 
-	print("[Reverb] チャンネル認証リクエスト送信: ", channel_name)
+	print("[Reverb] チャンネル認証リクエスト送信")
 	_auth_http.request(url, headers, HTTPClient.METHOD_POST, body)
 
 
@@ -324,20 +331,20 @@ func _on_auth_completed(
 		_auth_http = null
 
 	if result != HTTPRequest.RESULT_SUCCESS or code != 200:
-		print("[Reverb] チャンネル認証失敗: result=", result, " code=", code)
+		push_warning("[Reverb] チャンネル認証失敗: result=%d code=%d" % [result, code])
 		return
 
 	var res: Variant = JSON.parse_string(body.get_string_from_utf8())
 	if res == null:
-		print("[Reverb] 認証レスポンスのパース失敗")
+		push_warning("[Reverb] 認証レスポンスのパースに失敗しました")
 		return
 
 	var auth_str: Variant = res.get("auth", "")
 	if auth_str == "":
-		print("[Reverb] auth が空です")
+		push_warning("[Reverb] 認証レスポンスの auth が空です")
 		return
 
-	print("[Reverb] チャンネル認証成功。subscribe 送信: ", channel_name)
+	print("[Reverb] チャンネル認証成功。subscribe 送信")
 	_subscribe_channel(channel_name, auth_str)
 
 
@@ -348,10 +355,9 @@ func _subscribe_channel(channel_name: String, auth_str: String) -> void:
 	_ws.send_text(msg)
 
 
-func _on_subscription_succeeded(msg: Dictionary) -> void:
+func _on_subscription_succeeded(_msg: Dictionary) -> void:
 	_is_subscribed = true
-	var channel: Variant = msg.get("channel", "")
-	print("[Reverb] チャンネル購読成功: ", channel)
+	print("[Reverb] チャンネル購読成功")
 
 
 func _send_pong() -> void:
@@ -376,7 +382,7 @@ func _on_notification_created(msg: Dictionary) -> void:
 	var body: Variant = data.get("body", "")
 	var type: Variant = data.get("type", "")
 
-	print("[Reverb] 通知受信: [%s] %s - %s" % [type, title, body])
+	print("[Reverb] 通知受信")
 	notification_arrived.emit(title, body, str(type))
 
 
@@ -387,20 +393,20 @@ func _on_guild_auth_completed(
 	auth_http.queue_free()
 
 	if result != HTTPRequest.RESULT_SUCCESS or code != 200:
-		print("[Reverb] ギルドチャンネル認証失敗: result=", result, " code=", code)
+		push_warning("[Reverb] ギルドチャンネル認証失敗: result=%d code=%d" % [result, code])
 		return
 
 	var res: Variant = JSON.parse_string(body.get_string_from_utf8())
 	if res == null:
-		print("[Reverb] ギルドチャンネル認証レスポンスのパース失敗")
+		push_warning("[Reverb] ギルドチャンネル認証レスポンスのパースに失敗しました")
 		return
 
 	var auth_str: Variant = res.get("auth", "")
 	if auth_str == "":
-		print("[Reverb] ギルドチャンネル認証: auth が空です")
+		push_warning("[Reverb] ギルドチャンネル認証レスポンスの auth が空です")
 		return
 
-	print("[Reverb] ギルドチャンネル認証成功。subscribe 送信: ", channel_name)
+	print("[Reverb] ギルドチャンネル認証成功。subscribe 送信")
 	_subscribe_channel(channel_name, auth_str)
 
 
@@ -420,5 +426,5 @@ func _handle_guild_notification(msg: Dictionary) -> void:
 	var body: Variant = data.get("body", "")
 	var type: Variant = data.get("type", "")
 
-	print("[Reverb] ギルド通知受信: [%s] %s - %s" % [type, title, body])
+	print("[Reverb] ギルド通知受信")
 	guild_notification_arrived.emit(title, body, str(type))
