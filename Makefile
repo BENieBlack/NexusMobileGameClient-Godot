@@ -140,24 +140,41 @@ release-project: ## 製品ビルド用の複製（build/release-project）を作
 # 鍵は環境変数 NEXUS_RELEASE_CLIENT_SECRET（開発・録画用の NEXUS_CLIENT_SECRET とは別の名前）。無ければ失敗する。
 # 鍵の値はコマンドラインに出さない（ツールには環境変数の「名前」だけを渡す）。
 # 先頭で固定パスの出力先を消す: ツールが引数エラー（終了コード 2）などで出力先を消す前に止まっても、古い複製が残らない。
+# 接続先も環境変数から複製の project.godot の [nexus] に書く（release-transport-security 設計 2-2）:
+#   NEXUS_RELEASE_API_BASE_URL / _MASTER_BASE_URL / _REVERB_HOST / _REVERB_PORT / _REVERB_SCHEME / _REVERB_APP_KEY（6 つすべて必須）。
+#   未設定・空・不正ならツールの終了コード 5（make 経由では 2）。URL・host・app_key の値は出さない（名前だけを渡す）。
+#   ツールは複製を作った後に接続先と文字列リテラルを検査し、不合格なら複製を消す（終了コード 6）。
 # 手順: make release-product → make verify-product → すぐ書き出す（間に別の複製の作成を挟まない）。
 RELEASE_PRODUCT_DIR := build/release-product
 
-release-product: ## 製品の書き出し用の複製（build/release-product）を、環境変数 NEXUS_RELEASE_CLIENT_SECRET の鍵入りで作る
+release-product: ## 製品の書き出し用の複製（build/release-product）を、NEXUS_RELEASE_* の環境変数（鍵と接続先）で作る
 	rm -rf build/release-product
-	$(PYTHON) tools/prepare_release_project.py --root . --out $(RELEASE_PRODUCT_DIR) --embed-secret-env NEXUS_RELEASE_CLIENT_SECRET
+	$(PYTHON) tools/prepare_release_project.py --root . --out $(RELEASE_PRODUCT_DIR) \
+		--embed-secret-env NEXUS_RELEASE_CLIENT_SECRET \
+		--api-base-url-env NEXUS_RELEASE_API_BASE_URL \
+		--master-base-url-env NEXUS_RELEASE_MASTER_BASE_URL \
+		--reverb-host-env NEXUS_RELEASE_REVERB_HOST \
+		--reverb-port-env NEXUS_RELEASE_REVERB_PORT \
+		--reverb-scheme-env NEXUS_RELEASE_REVERB_SCHEME \
+		--reverb-app-key-env NEXUS_RELEASE_REVERB_APP_KEY
 
-# 書き出す前に必ず実行する。複製のスタブに鍵が入っているかだけを確かめる（鍵は要らない。終了コード 0 でなければ書き出さない）
-verify-product: ## 書き出す前の確認: build/release-product に鍵が入っているか
+# 書き出す前に必ず実行する。鍵 → 接続先の順に確かめる（どちらかが 0 以外なら止まる。環境変数は要らない）:
+#   --verify-embedded: 複製のスタブに鍵が入っているか（4 で不合格）
+#   --verify-transport: [nexus] の接続先が https / wss か・文字列リテラルに http:// ws:// が無いか（6 で不合格）
+verify-product: ## 書き出す前の確認: build/release-product に鍵と https / wss の接続先が入っているか
 	$(PYTHON) tools/prepare_release_project.py --verify-embedded $(RELEASE_PRODUCT_DIR)
+	$(PYTHON) tools/prepare_release_project.py --verify-transport $(RELEASE_PRODUCT_DIR)
 
 # 製品用の複製をヘッドレスで起動し、次を確かめる（どれかが崩れたら失敗）:
 #   (a) 初回のインポートが成功する
 #   (b) `--e2e-case=probe` を付けて起動し、終了コード 0 で、出力に ERROR（SCRIPT ERROR・autoload のロード失敗を含む）が無い。
 #       これは「debug/ を除いたのに autoload の行が残る」誤りの検出
 #   (c) 出力に `E2E: ドライバー有効` が無い。複製にはドライバーが無いので、--e2e の引数があっても何も起きない
+#   (d) 起動の前に、文字列リテラルに許可リストの外の http:// ws:// が無い（--verify-transport --literals-only。
+#       鍵なしの複製には製品の接続先が無いので、[nexus] は見ない）
 # --quit-after 60: 60 フレームで終了する。ログは $(RELEASE_LOG)
 check-release: release-project ## 製品用の複製をヘッドレスで起動して確かめる
+	$(PYTHON) tools/prepare_release_project.py --verify-transport $(RELEASE_DIR) --literals-only
 	@mkdir -p $(QUIET_LOG_DIR)
 	$(GODOT_BIN) --headless --path $(RELEASE_DIR) --import
 	@$(GODOT_BIN) --headless --path $(RELEASE_DIR) --quit-after 60 -- --e2e-case=probe > $(RELEASE_LOG) 2>&1; status=$$?; \

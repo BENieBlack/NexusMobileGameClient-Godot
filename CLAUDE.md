@@ -15,7 +15,7 @@
 - マージ済みの設計と食い違う実装が要るときは、実装で吸収せず設計の修正を先に出す
 - 仕上げに `make check-quiet`（依存方向 → lint → format → テスト）を通す。実装中は関係するテストだけ回す。全文のログは `.make-logs/` を必要な部分だけ読む
 - リポジトリ直下にファイル・ディレクトリ（`README.md` などの md を含む）を足したら、同じ PR で `tools/prepare_release_project.py` の `INCLUDE` / `EXCLUDE` に分類する（詳細は下の「製品ビルド（書き出し）の手順」の節の「新しいトップレベルのディレクトリ・ファイル・アドオンを足したら…」の段落）。分類が無いと `make check-release` が落ちる（README の追加で main の CI が落ちた: このリポジトリの #34 → #36）。md だけの PR でも、出す直前に上の `make check-quiet` を 1 回通す
-- 接続先は `ApiConfig`（`core/data/config/`）の 1 か所で、環境変数 → `project.godot` の `[nexus]` → 既定値の順に決まる: `NEXUS_API_BASE_URL` / `NEXUS_MASTER_BASE_URL`、Reverb は `NEXUS_REVERB_HOST` / `_PORT` / `_SCHEME` / `_APP_KEY`（`[nexus]` は `api_base_url` `master_base_url` `reverb_host` `reverb_port` `reverb_scheme` `reverb_app_key`）。`X-Platform` の値は `NEXUS_PLATFORM` → `[nexus]` の `platform` → OS の既定（iOS → Apple、Android → Google、それ以外 → Apple。許可値は `Apple` / `Google`）。言語は `ApiConfig.language()` の固定 `ja`（上書きなし。全 `request()` に `Accept-Language: ja` を付け、`mst_item` の名前の引きにも使う）。Reverb のアプリキーの既定値は `nexus-local-key`（ローカル開発用。製品・他環境では `NEXUS_REVERB_APP_KEY` か `[nexus]` で上書き）。`NEXUS_MASTER_BASE_URL`（`master_base_url`）は、サーバーが version 応答で基準 URL（`master.base_url`）を返さない・不正なときの前置（サーバーの有効な値が優先）。URL を直書きしない（[api.md](.claude/api.md)）
+- 接続先は `ApiConfig`（`core/data/config/`）の 1 か所で、環境変数 → `project.godot` の `[nexus]` → 既定値の順に決まる: `NEXUS_API_BASE_URL` / `NEXUS_MASTER_BASE_URL`、Reverb は `NEXUS_REVERB_HOST` / `_PORT` / `_SCHEME` / `_APP_KEY`（`[nexus]` は `api_base_url` `master_base_url` `reverb_host` `reverb_port` `reverb_scheme` `reverb_app_key`）。`X-Platform` の値は `NEXUS_PLATFORM` → `[nexus]` の `platform` → OS の既定（iOS → Apple、Android → Google、それ以外 → Apple。許可値は `Apple` / `Google`）。言語は `ApiConfig.language()` の固定 `ja`（上書きなし。全 `request()` に `Accept-Language: ja` を付け、`mst_item` の名前の引きにも使う）。Reverb のアプリキーの既定値は `nexus-local-key`（ローカル開発用。製品・他環境では `NEXUS_REVERB_APP_KEY` か `[nexus]` で上書き）。`NEXUS_MASTER_BASE_URL`（`master_base_url`）は、サーバーが version 応答で基準 URL（`master.base_url`）を返さない・不正なときの前置（サーバーの有効な値が優先）。URL を直書きしない（[api.md](.claude/api.md)）。**製品（release ビルド）は https / wss のみ**（http / ws は debug ビルドだけ。実行時は `TransportPolicy`、製品の複製は `make verify-product` が見る）
 
 ## コマンド（初回は `make setup-tools`。Godot は PATH 上の `godot`、別の場所なら `GODOT_BIN=/path/to/godot make ...`）
 
@@ -27,18 +27,20 @@
 | テスト（GdUnit4、ヘッドレス） | `make test`（結果だけ: `make test-quiet`）。結果の XML は `reports/` |
 | lint / 整形 | `make lint` / `make format-check` / `make format`（新構成のディレクトリだけ） |
 | アイコン（自作の SVG）の生成・検査 | `make icons`（`assets/icons/` と `core/presentation/item_icon/item_icon_table.gd` を生成。手順は [docs/ASSETS.md](docs/ASSETS.md)）/ `make check-icons`（規格と生成との一致。`make check` に含む） |
-| 検査用の複製（debug/・tests/・gdUnit4 と E2EDriver の autoload を除く。鍵なし。**書き出さない**） | `make release-project`（出力: `build/release-project`）。複製の起動検査は `make check-release`（結果だけ: `make check-release-quiet`。`make check` に含む） |
-| 製品の書き出し用の複製（署名の鍵入り） | `make release-product`（出力: `build/release-product`。環境変数 `NEXUS_RELEASE_CLIENT_SECRET` が必須）→ `make verify-product`（書き出す前に必須）。`make check` には含めない（CI に鍵を渡さない） |
+| 検査用の複製（debug/・tests/・gdUnit4 と E2EDriver の autoload を除く。鍵なし。**書き出さない**） | `make release-project`（出力: `build/release-project`）。複製の起動検査は `make check-release`（起動の前に、文字列リテラルの http:// ws:// が許可リストの外に無いかも見る。結果だけ: `make check-release-quiet`。`make check` に含む） |
+| 製品の書き出し用の複製（署名の鍵・接続先入り） | `make release-product`（出力: `build/release-product`。環境変数 `NEXUS_RELEASE_CLIENT_SECRET` と、接続先の `NEXUS_RELEASE_API_BASE_URL` など 6 つが必須）→ `make verify-product`（書き出す前に必須。鍵と接続先の両方を見る）。`make check` には含めない（CI に鍵を渡さない） |
 | 一部だけ | `GODOT_BIN=godot` を付けて `godot --headless --path . -s res://addons/gdUnit4/bin/GdUnitCmdTool.gd --add res://tests/unit/xxx_test.gd --ignoreHeadlessMode` |
 
 ## 製品ビルド（書き出し）の手順
 
-設計: [docs/design/client-secret-protection/client_design.md](docs/design/client-secret-protection/client_design.md)。署名の鍵（sign_up の HMAC の鍵）は git に入れない。`contexts/auth/data/api/embedded_client_secret.gd`（git の版は常に空）を、製品用の複製の中だけで鍵入りに書き換える。
+設計: [docs/design/client-secret-protection/client_design.md](docs/design/client-secret-protection/client_design.md)（鍵）、[docs/design/release-transport-security/client_design.md](docs/design/release-transport-security/client_design.md)（接続先の https / wss。鍵が pck に平文で入ることの許容は同 4 節）。
 
-1. 環境変数 `NEXUS_RELEASE_CLIENT_SECRET` に製品用の鍵を入れる（開発・録画用の `NEXUS_CLIENT_SECRET` とは**別の名前**。開発の鍵で製品を作る事故を防ぐ）。鍵の値をコマンドラインに直書きしない。無い・使えない文字を含むと `make release-product` は失敗する（ツールの終了コードは 3。make 経由では 2。古い `build/release-product` も消える）
+**製品を作る人は、鍵に加えて接続先の環境変数 `NEXUS_RELEASE_API_BASE_URL` `NEXUS_RELEASE_MASTER_BASE_URL` `NEXUS_RELEASE_REVERB_HOST` `NEXUS_RELEASE_REVERB_PORT` `NEXUS_RELEASE_REVERB_SCHEME` `NEXUS_RELEASE_REVERB_APP_KEY` の 6 つが必要**（どれか 1 つでも未設定・空・不正なら `make release-product` は失敗し、製品を残さない）。製品は https / wss のみで、接続先が http / ws・localhost の複製は作れない（終了コード 5・6）。値はコマンドラインに直書きせず、ログにも出さない。署名の鍵（sign_up の HMAC の鍵）は git に入れない。`contexts/auth/data/api/embedded_client_secret.gd`（git の版は常に空）を、製品用の複製の中だけで鍵入りに書き換える。
+
+1. 環境変数 `NEXUS_RELEASE_CLIENT_SECRET` に製品用の鍵を入れる（開発・録画用の `NEXUS_CLIENT_SECRET` とは**別の名前**。開発の鍵で製品を作る事故を防ぐ）。鍵の値をコマンドラインに直書きしない。無い・使えない文字を含むと `make release-product` は失敗する（ツールの終了コードは 3。make 経由では 2。古い `build/release-product` も消える）。接続先の `NEXUS_RELEASE_*`（上の 6 つ。実行時の `NEXUS_API_BASE_URL` などとは別の名前）も同じ。複製の `project.godot` の `[nexus]` に書かれる
 2. `make release-product` で `build/release-product` を作る（開発専用のものと E2EDriver の autoload を除いた複製。鍵は複製の中のスタブだけに入り、元のリポジトリは変えない）。ツールを直接呼ばず、必ず make を使う
-3. **書き出す前に必ず** `make verify-product` を実行する（鍵入りの確認。終了コード 0 でなければ書き出さない）。`make release-product` の直後に verify、その直後に書き出す。間に別の複製の作成（`make release-project`・`make check-release` を含む）を挟まない。**鍵を更新したら必ず `make release-product` からやり直す**（verify は鍵が新しいかを判定できない）
-4. 書き出すのは `build/release-product` **だけ**。`build/release-project` は鍵なしの検査用で、書き出すと鍵なしの製品ができる（取り違えに注意。鍵なしの複製を書き出す誤りは、verify を飛ばさないことでしか防げない）。Godot で開いて書き出す。`export_presets.cfg` は複製の中に置く（元のリポジトリに置いてあれば、複製に自動でコピーされる）
+3. **書き出す前に必ず** `make verify-product` を実行する（鍵入りの確認 `--verify-embedded`、続けて接続先が https / wss かの確認 `--verify-transport`。どちらかが 0 以外なら書き出さない）。`make release-product` の直後に verify、その直後に書き出す。間に別の複製の作成（`make release-project`・`make check-release` を含む）を挟まない。**鍵を更新したら必ず `make release-product` からやり直す**（verify は鍵が新しいかを判定できない）
+4. **release のエクスポートテンプレートで書き出す（debug のテンプレートで書き出さない）**。debug で書き出すと、実行時の https / wss の強制が外れ、http や環境変数の上書きが通る（設計 2-4。複製の検査ではテンプレート種別は見えない。`DEVICE_CHECKS.md` S5 で確かめる）。書き出すのは `build/release-product` **だけ**。`build/release-project` は鍵なしの検査用で、書き出すと鍵なしの製品ができる（取り違えに注意。鍵なしの複製を書き出す誤りは、verify を飛ばさないことでしか防げない）。Godot で開いて書き出す。`export_presets.cfg` は複製の中に置く（元のリポジトリに置いてあれば、複製に自動でコピーされる）
 5. 製品の起動確認は、`NEXUS_CLIENT_SECRET` と `NEXUS_RELEASE_CLIENT_SECRET` を外した環境で行う（開発者のシェルの `NEXUS_CLIENT_SECRET` が実行時のフォールバックで効いて、鍵なしの製品が正常に見えるため）
 6. 書き出しテンプレートと export_presets.cfg は別途用意が要る（リポジトリには無い）
 

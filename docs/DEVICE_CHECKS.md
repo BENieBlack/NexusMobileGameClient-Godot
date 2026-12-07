@@ -36,7 +36,7 @@
 | --- | --- |
 | 端末 | iOS と Android を 1 台ずつ以上。ノッチ付き（安全領域が 0 でない）端末を含める。小さい端末（高さが足りないもの）があれば加える |
 | クライアントを入れる | 開発用の書き出し（debug）を端末に入れる。**書き出しテンプレートと `export_presets.cfg` が手元に無いため、この手順は未整備**（PR #20・#21・#34 の「未確認」）。手順が決まったらここに足す。製品用の複製は [CLAUDE.md](../CLAUDE.md) の `make release-product` → `make verify-product` |
-| サーバーへの接続 | 実機から `localhost` は見えない。端末と開発機を同じ LAN に置き、`NEXUS_API_BASE_URL`・`NEXUS_MASTER_BASE_URL`・Reverb（`NEXUS_REVERB_HOST` など）を開発機の LAN の IP にする（[CLAUDE.md](../CLAUDE.md) の `ApiConfig`）。**http を使えるのは debug ビルドだけ**（release は https のみ。master-distribution 設計）。実機では環境変数が使えないことがあり、その場合は `project.godot` の `[nexus]` を書き換えて書き出す（実機での効き方は項目 S2 で確かめる。**仮置き**） |
+| サーバーへの接続 | 実機から `localhost` は見えない。端末と開発機を同じ LAN に置き、`NEXUS_API_BASE_URL`・`NEXUS_MASTER_BASE_URL`・Reverb（`NEXUS_REVERB_HOST` など）を開発機の LAN の IP にする（[CLAUDE.md](../CLAUDE.md) の `ApiConfig`）。**http / ws を使えるのは debug ビルドだけ**（release は API・Reverb・マスター配信のすべてが https / wss のみ。実行時と複製の検査で強制。[release-transport-security 設計](design/release-transport-security/client_design.md)）。実機では環境変数が使えないことがあり、その場合は `project.godot` の `[nexus]` を書き換えて書き出す（実機での効き方は項目 S2 で確かめる。**仮置き**） |
 | 署名の鍵 | サーバーの `CLIENT_SECRET` と同じ値をクライアントに渡す（[CLAUDE.md](../CLAUDE.md) の「署名の鍵」）。鍵の値をコマンドライン・画面・スクリーンショット・この表に出さない |
 | サーバー | `make up` と `make seed`。録画用データは Nexus の `docs/workflow/recording.md` の 1 節と、サーバーの `api/database/seeders/Recording/README.md` に従う（`make seed-recording`、`make seed-recording-one SEEDER=<クラス名>`）。録画用の版（`7777777777`）が要る画面は、その README の「録画用の版と配信ファイル」 |
 | プレイヤーの指定 | メール・通知・ログインボーナスの状態は `RECORDING_PLAYER_MY_ID=<my_id>` で**既存の 1 人**に入れる。`my_id` は画面には出ない。サーバーの `sys_player` から選ぶ。端末とプレイヤーの対応は取れないので、**実機で（アプリを新規に起動して）作った直後の、最新の行**を使う（**仮置き**。サーバー README の「クライアントを `--e2e-reset` で起動して控える」はデスクトップ向けなので写さない） |
@@ -130,7 +130,10 @@ C4 の読み上げの名前（ホーム）: ログインボーナス・メール
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | S1 | 書き出したアプリで埋め込んだ鍵が読める | `make release-product` → `make verify-product` で作った複製を書き出し、`NEXUS_CLIENT_SECRET`・`NEXUS_RELEASE_CLIENT_SECRET` を外した環境（実機）で起動し、sign_up まで進める | sign_up が成功する（「鍵が設定されていません」が出ない）。`preload` した定数が読める | Client #20・#21、Nexus の client-secret-protection issues R1（書き出し後の Godot 4.7 の挙動は未確認） | | | 未 |
 | S2 | 実機での接続先の上書き | 実機に入れたアプリが、2 節の接続先でサーバーに繋がる（環境変数が効くか、`[nexus]` の書き換えが必要か） | ログイン → ホームまで進む。**どちらで効いたかを結果に書く**（2 節を直す材料） | CLAUDE.md の `ApiConfig`（実機の効き方は記載なし。**仮置きで足した**） | | | 未 |
-| S3 | 実 CDN の https 配信でのマスター更新 | release ビルドで、https のマスター配信（実 CloudFront）から更新する | 更新に成功する。http の基準 URL は release で拒否される | master-distribution 設計 5 節・Client #18・#19（R24・R58。単体テストのみ） | | | 未 |
+| S3 | 実 CDN の https 配信でのマスター更新 | release ビルドで、https のマスター配信（実 CloudFront）から更新する | 更新に成功する。http の基準 URL は release で拒否される。**API・Reverb も https / wss で繋がる**（S4） | master-distribution 設計 5 節・Client #18・#19（R24・R58。単体テストのみ） | | | 未 |
+| S4 | 製品の実機で https / wss の本番（またはステージング）に接続できる（肯定側） | `NEXUS_RELEASE_*` を設定して `make release-product` → `make verify-product` で作った複製を **release テンプレートで**書き出し、実機で起動する | ログイン・マスター更新・通知（Reverb）が動く | release-transport-security 設計 2-2・2-4 | | | 未 |
+| S5 | release で書き出した製品は、接続先を http にすると拒否される（否定側。release で書き出せている確認にもなる） | `[nexus]` の `api_base_url` を http にした複製を書き出して起動する（検査用に `make verify-product` を通さずに作る。製品として配らない） | ログイン前に「接続先の設定が正しくありません」が出て、サーバーにリクエストが届かない。**debug テンプレートで書き出すと通ってしまう**ので、通ったら書き出しが debug である | release-transport-security 設計 2-4 | | | 未 |
+| S6 | `make verify-product` が、接続先を http にした複製で不合格になる（実機不要） | `build/release-product` の `[nexus]` の `api_base_url` を http に書き換えて `make verify-product` を実行する | 終了コード 6（make 経由では verify-product が 6 をそのまま返さず 2 になる）。理由コードだけが出て、値は出ない | release-transport-security 設計 3 節 | | | 未 |
 
 ## 出どころの一覧
 
