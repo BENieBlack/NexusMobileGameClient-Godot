@@ -15,6 +15,10 @@
 ## 注意:
 ##   - チャンネル認証（POST /broadcasting/auth）は API の /api の外にあり ApiClient に通せないため、
 ##     この Node が自分の HTTPRequest で行う（architecture.md 11 節の例外。設計 Q16）
+##   - 製品の通信の安全（release-transport-security 設計 2-1）: 製品（allow_insecure が偽）では wss / https 以外へ
+##     接続・認証しない。出口 3 点（WebSocket の接続前 _do_connect、チャンネル認証の 2 送信点 =
+##     _authenticate_channel と subscribe_guild。後者 2 つは _build_auth_request に検査を寄せる）。違反は
+##     画面に出さず、ログを 1 回（URL・app_key は出さない）。HTTP の API には影響しない。debug は ws / http も通る
 ##   - _process で受信するので、AppContext の子 Node として置く。_ready では接続しない
 class_name ReverbClient
 extends Node
@@ -28,6 +32,10 @@ const PING_TIMEOUT_SEC := 35.0  # ping未到達でタイムアウトとみなす
 const RECONNECT_DELAY_SEC := 3.0  # 再接続待機秒数
 const MAX_RECONNECT_ATTEMPTS := 5  # 最大再接続試行回数
 
+## http / ws を許すか。既定は TransportPolicy.allow_insecure_default()（debug ビルドで真）。
+## テストが製品相当（偽）を作るために差し替える。製品のコードは設定しない
+var allow_insecure: bool = TransportPolicy.allow_insecure_default()
+
 var _ws: WebSocketPeer = null
 var _socket_id: String = ""
 var _is_subscribed: bool = false
@@ -35,6 +43,9 @@ var _reconnect_attempts: int = 0
 var _reconnect_timer: float = 0.0
 var _is_reconnecting: bool = false
 var _ping_timer: float = 0.0
+
+## 検査で止めたことのログを 1 回だけ出すためのフラグ
+var _transport_error_logged: bool = false
 
 # チャンネル認証用の一時 HTTPRequest
 var _auth_http: HTTPRequest = null
@@ -119,6 +130,9 @@ func subscribe_guild(guild_id: int) -> void:
 		return
 
 	var channel_name := "presence-guild." + str(guild_id)
+	var request := _build_auth_request(channel_name)
+	if request.is_empty():
+		return  # 製品で認証 URL が https でない（送らない）
 	print("[Reverb] ギルドチャンネル認証リクエスト送信: ", channel_name)
 
 	# presence チャンネルも認証が必要なため HTTPRequest で auth を取得する
@@ -129,7 +143,6 @@ func subscribe_guild(guild_id: int) -> void:
 			_on_guild_auth_completed(result, code, body, channel_name, auth_http)
 	)
 
-	var request := _build_auth_request(channel_name)
 	var url: String = request["url"]
 	var headers: PackedStringArray = request["headers"]
 	var body: String = request["body"]
@@ -156,13 +169,34 @@ func _do_connect() -> void:
 	_is_subscribed = false
 	_ping_timer = 0.0
 
+	# 製品で wss 以外（reverb_scheme の不正値が解決された ws を含む）なら、接続せず、再接続もしない。
+	# 画面には出さない（通知は付加機能）
+	if not _passes_transport_policy(_endpoint.ws_url):
+		_ws = null
+		_reconnect_attempts = MAX_RECONNECT_ATTEMPTS
+		return
+
 	_ws = WebSocketPeer.new()
 	var err: int = _ws.connect_to_url(_endpoint.ws_url)
 	if err != OK:
 		print("[Reverb] WebSocket 接続失敗: ", err)
 		_handle_disconnect()
 		return
-	print("[Reverb] WebSocket 接続中: ", _endpoint.ws_url)
+	# 接続先（app_key を含む）は製品では出さない（設計 10 節 Q10 の仮置き）
+	if allow_insecure:
+		print("[Reverb] WebSocket 接続中: ", _endpoint.ws_url)
+	else:
+		print("[Reverb] WebSocket 接続中")
+
+
+## url が通信の安全の規則（製品は https / wss のみ）に合うか。違反ならログを 1 回出して偽（URL は出さない）。
+func _passes_transport_policy(url: String) -> bool:
+	if TransportPolicy.is_allowed(url, allow_insecure):
+		return true
+	if not _transport_error_logged:
+		_transport_error_logged = true
+		push_error("[Reverb] 接続先が wss / https ではないため、通知に接続しません（製品ビルドは wss / https のみ）")
+	return false
 
 
 func _handle_disconnect() -> void:
@@ -239,6 +273,10 @@ func _authenticate_channel() -> void:
 
 	var channel_name := "private-notification." + _user_id
 
+	var request := _build_auth_request(channel_name)
+	if request.is_empty():
+		return  # 製品で認証 URL が https でない（送らない）
+
 	# 一時 HTTPRequest で認証APIを叩く
 	if _auth_http != null:
 		_auth_http.queue_free()
@@ -249,7 +287,6 @@ func _authenticate_channel() -> void:
 			_on_auth_completed(result, code, body, channel_name)
 	)
 
-	var request := _build_auth_request(channel_name)
 	var url: String = request["url"]
 	var headers: PackedStringArray = request["headers"]
 	var body: String = request["body"]
@@ -260,7 +297,11 @@ func _authenticate_channel() -> void:
 
 ## チャンネル認証の POST の組み立て（送信はしない）。url は endpoint の auth_url、
 ## ヘッダーはアクセストークンの Bearer、本文は socket_id とチャンネル名。
+## 認証 URL を TransportPolicy で検査し、製品で https 以外なら**空の辞書**を返す（2 つの送信点が送らない。
+## ログは 1 回。URL・トークンは出さない）。
 func _build_auth_request(channel_name: String) -> Dictionary:
+	if not _passes_transport_policy(_endpoint.auth_url):
+		return {}
 	return {
 		"url": _endpoint.auth_url,
 		"headers":

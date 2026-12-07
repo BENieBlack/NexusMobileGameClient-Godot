@@ -22,8 +22,13 @@
 ##   - EventBus を直接呼ばず、自分のシグナル session_expired / master_update_required を出す。
 ##     AppContext が EventBus に中継する（core/data はオートロード名を参照できない。依存チェック A1）
 ##
-## テスト: HTTP の送信は _send_http() の 1 か所に閉じてある。テストは継承してこれを差し替え、
-##       実通信をしない（tests/unit/core/data/http/api_client_test.gd）。
+## 製品の通信の安全（release-transport-security 設計 2-1）: _send_http の冒頭 1 か所で URL のスキームを見る
+##       （request・_refresh・download の全経路が通る）。製品（allow_insecure が偽）で http は送らず、
+##       Kind.LOCAL の失敗で返す。debug ビルドでは http も通る。
+##
+## テスト: HTTP の送信は _send_http()（検査）→ _transmit()（実送信）の 2 段。実通信をしないテストは
+##       FakeApiClient のように _send_http を差し替える（検査は通らない）。検査を通したいテストは
+##       _transmit だけを差し替え、allow_insecure を注入する（api_client_transport_test.gd）。
 class_name ApiClient
 extends Node
 
@@ -56,6 +61,9 @@ const VERSION_PATH_PREFIX := "/auth/version"
 
 const REFRESH_PATH := "/auth/refresh_token"
 
+## _send_http が URL を検査で止めたときの戻り値に付けるキー（値は true）。_classify・download が見る
+const KEY_TRANSPORT_REJECTED := "transport_rejected"
+
 ## X-Platform の欠落・不正を表す error_code（サーバー api.md 10 節。HTTP 299。仮置きのコード）。
 ## 分類（BUSINESS）はこの値に依存させず、開発者向けの push_error を出す判定にだけ使う
 const ERROR_CODE_PLATFORM_REJECTED := 99003
@@ -69,6 +77,8 @@ const NOT_TRIED_KINDS: Array[AppError.Kind] = [
 	AppError.Kind.RATE_LIMITED,
 	AppError.Kind.MAINTENANCE,
 	AppError.Kind.SERVER_BUSY,
+	# 送信前の検査（TransportPolicy）で止めただけ。通信していないのでセッションは壊さない
+	AppError.Kind.LOCAL,
 ]
 
 ## デバッグ専用: 応答の差し替え。(method: String, endpoint: String) -> ApiResult か null を返す Callable を
@@ -87,6 +97,13 @@ var debug_override: Callable = Callable()
 var last_error: Dictionary = {}
 ## 記録した失敗の回数（last_error の serial の元）。成功では増えない
 var error_serial: int = 0
+
+## http / ws を許すか。既定は TransportPolicy.allow_insecure_default()（debug ビルドで真）。
+## テストが製品相当（偽）・debug 相当（真）を作るために差し替える。製品のコードは設定しない
+var allow_insecure: bool = TransportPolicy.allow_insecure_default()
+
+## 送信前の検査で止めたことのログを 1 回だけ出すためのフラグ
+var _transport_error_logged: bool = false
 
 ## 今 refresh を実行中か（refresh を 1 本にまとめるためのフラグ）
 var _is_refreshing: bool = false
@@ -171,6 +188,8 @@ func request(
 func download(url: String, timeout: float = DOWNLOAD_TIMEOUT) -> ApiResult:
 	var headers := PackedStringArray(["Accept: application/octet-stream"])
 	var response := await _send_http("GET", url, headers, "", timeout)
+	if response.get(KEY_TRANSPORT_REJECTED, false):
+		return _transport_rejected_result()
 	var result_code: int = response.get("result", HTTPRequest.RESULT_CANT_CONNECT)
 	if result_code != HTTPRequest.RESULT_SUCCESS:
 		return ApiResult.make_error(AppError.Kind.NETWORK)
@@ -209,12 +228,34 @@ static func find_header(headers: PackedStringArray, header_name: String) -> Stri
 	return ""
 
 
-## HTTP を実際に送る唯一の場所。テストはここを差し替える（継承して上書き）。
+## HTTP を送る入口。**送信の前に URL を検査する唯一の場所**（_send・_refresh・download がここを通る）。
+## 製品で https 以外（http・不正なスキーム）なら、送らず HTTPRequest も作らずに、
+## result = RESULT_CANT_CONNECT・transport_rejected = true の辞書を返す（呼び出し側が Kind.LOCAL にする）。
+## 通れば _transmit で送る。
 ## 戻り値の辞書: {"result": HTTPRequest.Result, "status": HTTP ステータス,
 ##   "headers": PackedStringArray, "body": PackedByteArray}。
 ## 送れなかった（リクエスト作成の失敗）ときも result に失敗を入れて返す。
 ## 1 呼び出しごとに HTTPRequest を作って破棄するので、同時に何本でも送れる。
 func _send_http(
+	method: String, url: String, headers: PackedStringArray, body: String, timeout: float
+) -> Dictionary:
+	if TransportPolicy.check(url, allow_insecure) != TransportPolicy.REASON_NONE:
+		# URL（接続先）は出さない。1 起動で 1 回だけ
+		if not _transport_error_logged:
+			_transport_error_logged = true
+			push_error("接続先が https ではないため、通信しませんでした（製品ビルドは https のみ）")
+		return {
+			"result": HTTPRequest.RESULT_CANT_CONNECT,
+			"status": 0,
+			"headers": PackedStringArray(),
+			"body": PackedByteArray(),
+			KEY_TRANSPORT_REJECTED: true,
+		}
+	return await _transmit(method, url, headers, body, timeout)
+
+
+## HTTP を実際に送る唯一の場所（検査は _send_http）。テストが検査も通したいときはここを差し替える。
+func _transmit(
 	method: String, url: String, headers: PackedStringArray, body: String, timeout: float
 ) -> Dictionary:
 	var http := HTTPRequest.new()
@@ -323,6 +364,9 @@ func _build_headers(
 ## 1. 通信自体の失敗 → NETWORK  2. 401  3. 429  4. 503  5. 409  6. 299  7. 422・その他の非 2xx
 ## 8. 2xx で本文が JSON(Dictionary) でない → PARSE。401・429・503（メンテ）は error_code を持たない。
 func _classify(response: Dictionary, use_auth: bool, allow_empty_body: bool = false) -> ApiResult:
+	# 送信前の検査で止めた（通信していない）。端末内の設定の誤りなので LOCAL
+	if response.get(KEY_TRANSPORT_REJECTED, false):
+		return _transport_rejected_result()
 	var result_code: int = response.get("result", HTTPRequest.RESULT_CANT_CONNECT)
 	if result_code != HTTPRequest.RESULT_SUCCESS:
 		return ApiResult.make_error(AppError.Kind.NETWORK)
@@ -387,6 +431,11 @@ func _classify(response: Dictionary, use_auth: bool, allow_empty_body: bool = fa
 	result.data = data
 	result.headers = headers
 	return result
+
+
+## 送信前の検査で止めたときの失敗（Kind.LOCAL。文言は TransportPolicy。URL の値は入れない）。
+func _transport_rejected_result() -> ApiResult:
+	return ApiResult.make_error(AppError.Kind.LOCAL, 0, TransportPolicy.MESSAGE_HTTPS_REQUIRED)
 
 
 ## 503 を、ロック基盤の不達（error_code = 50300 → SERVER_BUSY）とメンテナンス（error_code 無し）に分ける。
