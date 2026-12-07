@@ -362,7 +362,12 @@ contexts/mailbox/
 │  └─ repositories/
 │     └─ mailbox_api_repository.gd     MailboxApiRepository（5 API を ApiClient で呼ぶ）
 └─ presentation/mailbox/
-   ├─ mailbox.tscn / mailbox_presenter.gd
+   ├─ mailbox.tscn / mailbox_presenter.gd     配線・一覧の取得・遷移・公開の口（シーンから使う API はここだけ）
+   ├─ mailbox_list_view.gd                    一覧の領域（行・読み込み中・失敗・空・ヘッダーの未読数）の描画
+   ├─ mailbox_filter_bar.gd                   絞り込み（タブ・優先度・トグル）の部品と条件（MailFilter）
+   ├─ mailbox_overlay_flow.gd                 詳細・結果・確認の開閉と、書き込みの流れ（`busy`・`dirty` もここ）
+   ├─ mailbox_actions.gd                      書き込みの UseCase 呼び出し・冪等キー・録画用の last_action
+   ├─ mailbox_recording.gd                    録画ドライバー用の一覧の名前引き・要約（静的関数）
    ├─ mail_row.tscn / mail_row.gd
    ├─ mail_detail.tscn / mail_detail.gd
    ├─ receive_result.tscn / receive_result.gd
@@ -377,7 +382,7 @@ S5-2 で足したもの（設計の表にあった「`MailboxText` は純粋関�
 
 | 層 | 責務（既存の流儀に合わせる） |
 | --- | --- |
-| presentation | 画面状態（初回読み込み・取り直し・空・失敗・通信中）、重ねる部品の開閉、`_busy`、冪等キーの保持（presenter が持つ。IdempotencyKey の規約。4-2）、文言（`MailboxText`）。UseCase だけを呼ぶ。`setup(...)` で UseCase を渡せる（無ければ `_ready` で `AppContext` から取る。既存の presenter と同じ） |
+| presentation | 画面状態（初回読み込み・取り直し・空・失敗・通信中）、重ねる部品の開閉、通信中の状態（`_busy`。実体は `MailboxOverlayFlow` の `busy`）、冪等キーの保持（`MailboxActions` が持つ。IdempotencyKey の規約。4-2）。これらは `mailbox_presenter.gd` が配線する（部品の分け方は上の構成図）、文言（`MailboxText`）。UseCase だけを呼ぶ。`setup(...)` で UseCase を渡せる（無ければ `_ready` で `AppContext` から取る。既存の presenter と同じ） |
 | domain | 一覧・絞り込み・受け取りの手順（open → receive → 反映）。`MailItem.is_receivable()` のような**表示の可否の規則**（判断の最終はサーバー）。名前・絵の引き方（`MailContentViewBuilder`）。Node に依存しない（D2） |
 | data | 5 API の呼び出し、応答 → ドメインモデル（null・欠落・型違いの吸収）。`ApiClient` の `ApiResult` を `AppError` に直して返す |
 
@@ -668,7 +673,7 @@ presenter は成功したら（a）所持データは反映済み、（b）項�
 **presentation**
 - `MailboxText`: 日時の整形（正常・空・形式違い）、色（`#RRGGBB`・空・不正）、**エラー文（`MailboxError` の分類ごとの文。20001〜20005・99999・`receive_all` の 20001 の別文・それ以外は `ErrorMessages`）**、再試行の可否（20001・20002・20004・20005 は不可、他は可）、`show_error` の再試行ボタンの出し分け
 - `MailRow`: 未読・既読・受け取り済み・ロック・添付なし・期限なし・添付 3 件以上（「ほか N 件」）・null のラベルを省く・**ラベルが幅 0 に潰れていない**（`size.x > 0`。review-checklists のログインボーナスの振り返りの検査）・`ItemIcon` が入る
-- `MailboxPresenter`（偽の UseCase。シーンを作る）: 初回「読み込み中…」→ 一覧 / 0 件で空（絞り込みなし・あり）/ 取得失敗で `ErrorView`（再試行で同じ条件）/ タブ・優先度・トグルで条件つきの `list` / `_busy` の間は二重に送らない / 行のタップで詳細 → 未読なら `open` が裏で呼ばれる・失敗しても詳細は開いたまま / 「受け取る」の可否（`is_receivable`）/ **受け取りの成功 → 結果 → 閉じると一覧を取り直す** / **メール固有の 4 つのエラーでは再試行ボタンを出さない・他では出す** / **再試行のキー: 通信断は同じ・BUSINESS の後は新しい**（`_receive_key` などの変化）/ 一括: 確認の対象の文（すべて・カテゴリ・絞り込みの注意）→ 受け取る → 結果 / 一括の 20001 が「受け取るものがありません」/ セッション切れでタイトルへ（ルーターの偽物）/ 画面を離れたあとの応答で落ちない（`is_inside_tree()` の確認）
+- `MailboxPresenter`（偽の UseCase。シーンを作る）: 初回「読み込み中…」→ 一覧 / 0 件で空（絞り込みなし・あり）/ 取得失敗で `ErrorView`（再試行で同じ条件）/ タブ・優先度・トグルで条件つきの `list` / 通信中（`flow.busy`）の間は二重に送らない / 行のタップで詳細 → 未読なら `open` が裏で呼ばれる・失敗しても詳細は開いたまま / 「受け取る」の可否（`is_receivable`）/ **受け取りの成功 → 結果 → 閉じると一覧を取り直す** / **メール固有の 4 つのエラーでは再試行ボタンを出さない・他では出す** / **再試行のキー: 通信断は同じ・BUSINESS の後は新しい**（スロットごとの冪等キー。`MailboxActions`。スロット名 `open:`・`receive:`・`lock:`・`receive_all:`）/ 一括: 確認の対象の文（すべて・カテゴリ・絞り込みの注意）→ 受け取る → 結果 / 一括の 20001 が「受け取るものがありません」/ セッション切れでタイトルへ（ルーターの偽物）/ 画面を離れたあとの応答で落ちない（`MailboxOverlayFlow._is_gone()` の確認。解放・ツリーから外す両方）
 - 重ねる部品: 暗幕のタップは通信中は閉じない・閉じると背面が操作できる
 - シーンの検査: 行・装飾の `mouse_filter`（ラベル・アイコン・帯は `IGNORE`）、1080x1920 と 720x1280 で全体が画面に収まる（ホームのレイアウトテストの方式）
 - `SceneRouter`: `MAILBOX_SCENE` の定数が実在する
