@@ -34,9 +34,7 @@ func before_test() -> void:
 func _entry(
 	is_unread: bool, title: String = "【録画用】重要", category: String = "important"
 ) -> InformationEntry:
-	var item := InformationItem.new(
-		7, title, category, "/information/a.html", "2026-12-05 09:00:00"
-	)
+	var item := SysInformation.new(7, title, category, "/information/a.html", "2026-12-05 09:00:00")
 	return InformationEntry.new(item, is_unread)
 
 

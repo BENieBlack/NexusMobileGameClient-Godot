@@ -12,7 +12,7 @@ var _host: SubViewport
 var _clicking: bool = false
 
 
-func _show(items: Array[InformationItem]) -> InformationPresenter:
+func _show(items: Array[SysInformation]) -> InformationPresenter:
 	var memory := LocalInformationRepository.new()
 	var read := FakeInformationRepositories.FakeRead.new()
 	var list_api := FakeInformationRepositories.FakeList.new()
@@ -59,8 +59,8 @@ func _click(position: Vector2) -> void:
 	_clicking = false
 
 
-func _items() -> Array[InformationItem]:
-	var items: Array[InformationItem] = []
+func _items() -> Array[SysInformation]:
+	var items: Array[SysInformation] = []
 	items.append(FakeInformationRepositories.item(1, "important"))
 	items.append(FakeInformationRepositories.item(2, "event"))
 	items.append(FakeInformationRepositories.item(3, "event"))

@@ -250,3 +250,13 @@
 - 挙動の差（バグ側の修正・境界）: 主キーが空の一覧の行は login でも捨てる（旧は辞書のまま保持していたが読む道が無かった）。`sys_player.my_id` が null のとき旧は `"<null>"`、新は空文字。名前が文字列でないときは旧も空文字
 - 許可リスト: U1 の `apply_updated_resources_use_case.gd` 10・`apply_login_data_use_case.gd` 5・`get_home_summary_use_case.gd` 1 を削除（U1 は `apply_login_information_use_case.gd` 1 件だけ）。U2 の `login_data_result.gd` は 8 → 2（`information_list` の項目とコンストラクタ引数。S5c で消える）
 - テスト: 新規 `tests/unit/contexts/player/player_fixtures.gd`（login 本文の辞書から本番の `LoginResponse` を通して `PlayerSnapshot`・`PlayerState` を作る）。`apply_login_data_use_case_test.gd`・`apply_updated_resources_use_case_test.gd`・`diamond_total_test.gd`・`login_response_test.gd`・`trx_models_test.gd` ほかを型付きの入力に直した。観点は維持（`is_empty()` の変更・`sys_player` の型違い・読めない行を捨てる・旧キー `free_amount` を足さない・削除行）
+
+## 辞書の境界その 3: InformationItem → SysInformation（client-architecture S5c。2026-12）
+
+設計: [docs/design/client-architecture/client_design.md](../docs/design/client-architecture/client_design.md) 2-2。login 応答の `information_list` を辞書から型付きに変えた。
+
+- `InformationItem` を `SysInformation` に改名して `core/domain/models/` へ（`git mv`・`.uid` も追従。`from_dict`・`parse_list` の規則は変えない）。テストも `tests/unit/core/domain/models/sys_information_test.gd` へ
+- `LoginResponse.information_list` は `Array[SysInformation]`（`SysInformation.parse_list(JsonReader.get_array(...))`）。`LoginDataResult.information_list` も同じ型。`LoginUseCase` はそのまま `ApplyLoginInformationUseCase.handle(items: Array[SysInformation])` に渡し、`handle` の中の変換はなくなった（変換は `LoginResponse` が持つ）
+- 許可リスト: U1 の `apply_login_information_use_case.gd` 1・U2 の `login_data_result.gd` 2 を削除（U1 は空、U2 は恒久の `table_hashes()` 1 件だけ）
+- 挙動の差: なし（辞書でない要素・ID が数値でない行・重複 ID を捨てる規則と警告は、変換の場所が `LoginResponse` に移っただけ。警告の文言は「お知らせの一覧で読めない行・重複を N 件捨てました」の 1 本になった）
+- テスト: `login_response_test.gd`（型付きの出力・読めない行と重複 ID の除去を追加）、`login_use_case_test.gd`（型付きの入力）

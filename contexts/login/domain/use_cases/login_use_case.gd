@@ -7,7 +7,7 @@
 ##   2. LoginRepository.fetch_login で送る。失敗ならその AppError を返す（何も反映しない）
 ##   3. プレイヤーと所持データを、player の公開 UseCase（ApplyLoginDataUseCase）に渡す
 ##   4. ログインボーナスと、カレンダーの段の進捗（新キー。無ければ両方 null）を自コンテキストの Repository に置く
-##   5. お知らせの一覧を、information の公開 UseCase（ApplyLoginInformationUseCase）に辞書のまま渡す
+##   5. お知らせの一覧を、information の公開 UseCase（ApplyLoginInformationUseCase）に渡す
 ## 冪等キーの扱い（client_design.md 3-4）: キーの寿命は「ひとつの操作」で、持つのは呼び出し元（presenter）。
 ##   失敗して再送するとき、IdempotencyKey.can_reuse(error.kind) が真なら同じキーを渡し、
 ##   偽（BUSINESS。業務エラーも保存され、同じエラーが返り続ける）なら IdempotencyKey.generate() で作り直す。

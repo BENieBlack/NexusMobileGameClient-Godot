@@ -73,12 +73,12 @@ func before_test() -> void:
 	_router = ScreenTestDoubles.FakeRouter.new()
 
 
-func _item(id: int, category: String = "important") -> InformationItem:
+func _item(id: int, category: String = "important") -> SysInformation:
 	return FakeInformationRepositories.item(id, category)
 
 
-func _items(ids: Array, category: String = "important") -> Array[InformationItem]:
-	var items: Array[InformationItem] = []
+func _items(ids: Array, category: String = "important") -> Array[SysInformation]:
+	var items: Array[SysInformation] = []
 	for id: int in ids:
 		items.append(_item(id, category))
 	return items
@@ -86,7 +86,7 @@ func _items(ids: Array, category: String = "important") -> Array[InformationItem
 
 ## login の一覧（メモリ）を置いてから画面を出す。取り直しの応答は _list_api.result で決める。
 func _show(
-	login_items: Array[InformationItem] = [], shell_open: Callable = Callable()
+	login_items: Array[SysInformation] = [], shell_open: Callable = Callable()
 ) -> InformationPresenter:
 	_memory.replace(login_items)
 	var screen: InformationPresenter = load(SCENE).instantiate()
@@ -225,7 +225,7 @@ func test_response_after_screen_freed_is_safe() -> void:
 ## event のタブは 2 行（順を保つ）。未知のカテゴリはどのタブにも出ない（「すべて」が無い）。タブは 4 つ。
 ## タブを押しても取り直さない（count 1）。
 func test_tab_filters_without_fetching_and_keeps_order() -> void:
-	var items: Array[InformationItem] = [
+	var items: Array[SysInformation] = [
 		_item(1, "important"),
 		_item(2, "event"),
 		_item(3, "zzz"),
@@ -265,7 +265,7 @@ func test_empty_category_message() -> void:
 ## 前提: important の 1 件だけ既読、event は未読。期待: 未読のあるタブ（event）に「●」、
 ## important（既読のみ）・maintenance（0 件）には付かない。
 func test_tabs_show_unread_mark() -> void:
-	var items: Array[InformationItem] = [_item(1, "important"), _item(2, "event")]
+	var items: Array[SysInformation] = [_item(1, "important"), _item(2, "event")]
 	_read.ids[1] = true
 	_list_api.result = FetchInformationListResult.new(null, items)
 	var screen := await _show(items)
@@ -278,7 +278,7 @@ func test_tabs_show_unread_mark() -> void:
 ## 出ない（落とす）。どのタブの「●」にも効かず、タブは 4 つのまま。ホームのバッジは一覧全体を見る
 ## （HasUnreadInformationUseCase。ここでは一覧そのものを確かめる）。
 func test_retired_gacha_and_unknown_rows_appear_in_no_tab() -> void:
-	var items: Array[InformationItem] = [
+	var items: Array[SysInformation] = [
 		_item(1, "important"), _item(2, "gacha"), _item(3, "zzz"), _item(4, "")
 	]
 	_list_api.result = FetchInformationListResult.new(null, items)
@@ -302,7 +302,7 @@ func test_retired_gacha_and_unknown_rows_appear_in_no_tab() -> void:
 ## 前提: 未読の一覧で行を押し、本文が表示できる。期待: 本文のパネルが開き（一覧は隠れる）、表示できた時点で既読になり、
 ## 戻ると行・タブの「●」が消える。
 func test_open_body_marks_read_and_updates_dots() -> void:
-	var items: Array[InformationItem] = [_item(1, "important"), _item(2, "event")]
+	var items: Array[SysInformation] = [_item(1, "important"), _item(2, "event")]
 	_list_api.result = FetchInformationListResult.new(null, items)
 	var screen := await _show(items)
 	(_rows(screen)[0] as InformationRow).pressed.emit()

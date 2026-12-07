@@ -7,12 +7,12 @@ extends RefCounted
 
 
 ## 一覧で置き換える（全量。サーバーの順のまま。0 件でも置き換える）。
-func replace(_items: Array[InformationItem]) -> void:
+func replace(_items: Array[SysInformation]) -> void:
 	push_error("未実装: InformationRepository.replace")
 
 
 ## 保持している一覧。ログイン前・破棄後は空。
-func list() -> Array[InformationItem]:
+func list() -> Array[SysInformation]:
 	push_error("未実装: InformationRepository.list")
 	return []
 

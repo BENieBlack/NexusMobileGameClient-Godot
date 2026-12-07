@@ -5,15 +5,15 @@
 class_name LocalInformationRepository
 extends InformationRepository
 
-var _items: Array[InformationItem] = []
+var _items: Array[SysInformation] = []
 
 
-func replace(items: Array[InformationItem]) -> void:
+func replace(items: Array[SysInformation]) -> void:
 	_items = items.duplicate()
 
 
 ## 呼び出し側が並べ替えても、メモリの一覧は変わらない（複製を返す）。
-func list() -> Array[InformationItem]:
+func list() -> Array[SysInformation]:
 	return _items.duplicate()
 
 

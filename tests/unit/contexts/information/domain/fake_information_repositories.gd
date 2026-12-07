@@ -3,9 +3,9 @@ class_name FakeInformationRepositories
 extends RefCounted
 
 
-## InformationItem を手早く作る。
-static func item(id: int, category: String = "important") -> InformationItem:
-	return InformationItem.new(
+## SysInformation を手早く作る。
+static func item(id: int, category: String = "important") -> SysInformation:
+	return SysInformation.new(
 		id, "t%d" % id, category, "/information/%d.html" % id, "2026-12-05 00:00:00"
 	)
 

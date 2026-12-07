@@ -12,8 +12,8 @@
 ##   login_bonus_list（LoginBonus の配列。要素の expire_at・metadata の null は空に直す）、
 ##   login_bonus_calendar・vip_login_bonus_calendar（段の進捗。LoginBonusCalendarsResponse に任せる。
 ##   キー欠落・null は「その段なし」。旧サーバーの応答は両方 null）、
-##   information_list（お知らせの一覧。**辞書のまま**information の公開 UseCase に渡す。キー無し・null・配列でない → 空。
-##   辞書でない要素は捨てて警告。項目の読み方は information の InformationItem.from_dict が持つ）
+##   information_list（お知らせの一覧。SysInformation.parse_list で SysInformation の配列にする。キー無し・null・
+##   配列でない → 空。辞書でない要素・ID が数値でない行・重複 ID は捨てて警告）
 ## 使い方: LoginResponse.from_dict(api_result.data).to_domain() で LoginDataResult にする。
 class_name LoginResponse
 extends RefCounted
@@ -23,8 +23,8 @@ extends RefCounted
 var player: PlayerSnapshot = PlayerSnapshot.new()
 var login_bonus_list: Array[LoginBonus] = []
 var login_bonus_calendars: LoginBonusCalendars = LoginBonusCalendars.new()
-## お知らせの一覧（要素は辞書のまま。他コンテキストの型を作らない。client_design.md 3-4）
-var information_list: Array[Dictionary] = []
+## お知らせの一覧（SysInformation の配列に変換する。型は core/domain/models。client_design.md 2-2）
+var information_list: Array[SysInformation] = []
 
 
 ## 応答の辞書から取り込む。キーが無い・null は既定値（D3）。
@@ -33,7 +33,9 @@ static func from_dict(data: Dictionary) -> LoginResponse:
 	response.player = _parse_player(data)
 	response.login_bonus_list = parse_login_bonus_list(data)
 	response.login_bonus_calendars = LoginBonusCalendarsResponse.from_dict(data)
-	response.information_list = _parse_information_list(data)
+	response.information_list = SysInformation.parse_list(
+		JsonReader.get_array(data, "information_list")
+	)
 	return response
 
 
@@ -81,21 +83,6 @@ static func _parse_sys_player(raw: Dictionary) -> SysPlayer:
 		TrxRowValue.to_int(raw.get("total_paid_amount", null)),
 		raw_login_at if raw_login_at is String else ""
 	)
-
-
-## data の information_list を辞書の配列にする。キー無し・null・配列でないときは空（JsonReader）。
-## 辞書でない要素は捨て、捨てた件数を警告に出す。
-static func _parse_information_list(data: Dictionary) -> Array[Dictionary]:
-	var rows: Array[Dictionary] = []
-	var dropped := 0
-	for raw in JsonReader.get_array(data, "information_list"):
-		if raw is Dictionary:
-			rows.append(raw)
-		else:
-			dropped += 1
-	if dropped > 0:
-		push_warning("login の information_list で辞書でない要素を %d 件捨てました" % dropped)
-	return rows
 
 
 ## 1 件の辞書を LoginBonus にする。amount は Godot が float で持つので int に直す。

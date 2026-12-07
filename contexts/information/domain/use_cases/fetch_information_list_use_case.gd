@@ -34,7 +34,7 @@ func handle() -> FetchInformationListResult:
 
 ## 置き換えた一覧が 1 件以上のときだけ、既読から一覧に無い ID を捨てる（5-3）。
 ## 0 件の応答では捨てない（サーバーの一時的な不具合で空が返ったとき、既読を全部失わないため）。
-func _retain_read(items: Array[InformationItem]) -> void:
+func _retain_read(items: Array[SysInformation]) -> void:
 	if items.is_empty():
 		return
 	var ids: Array[int] = []

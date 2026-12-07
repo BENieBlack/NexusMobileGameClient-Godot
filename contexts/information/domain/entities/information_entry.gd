@@ -2,10 +2,10 @@
 class_name InformationEntry
 extends RefCounted
 
-var item: InformationItem
+var item: SysInformation
 var is_unread: bool = false
 
 
-func _init(p_item: InformationItem = null, p_is_unread: bool = false) -> void:
-	item = p_item if p_item != null else InformationItem.new()
+func _init(p_item: SysInformation = null, p_is_unread: bool = false) -> void:
+	item = p_item if p_item != null else SysInformation.new()
 	is_unread = p_is_unread

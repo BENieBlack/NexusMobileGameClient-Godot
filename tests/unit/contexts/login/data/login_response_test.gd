@@ -207,13 +207,13 @@ func test_calendar_keys_are_imported_and_existing_fields_unchanged() -> void:
 	assert_int(result.login_bonuses.size()).is_equal(1)
 
 
-## 前提: information_list が有る（辞書 2 件）。期待: 辞書のまま LoginDataResult に載る。
-func test_information_list_is_passed_as_dictionaries() -> void:
+## 前提: information_list が有る（辞書 2 件）。期待: SysInformation に直って LoginDataResult に載る。
+func test_information_list_is_converted_to_sys_information() -> void:
 	var body := _full_body()
 	body["information_list"] = [{"sys_information_id": 1, "title": "a"}, {"sys_information_id": 2}]
 	var result := LoginResponse.from_dict(body).to_domain()
 	assert_int(result.information_list.size()).is_equal(2)
-	assert_int(int(result.information_list[0]["sys_information_id"])).is_equal(1)
+	assert_int(result.information_list[0].id).is_equal(1)
 
 
 ## 前提: information_list が無い・null・配列でない。期待: 空（既存の項目は同じように読める）。
@@ -231,10 +231,25 @@ func test_information_list_missing_null_or_wrong_type_is_empty() -> void:
 		assert_int(result.login_bonuses.size()).is_equal(1)
 
 
-## 前提: 辞書でない要素が混ざる。期待: 辞書の要素だけ残る（読めない行の扱いは information 側）。
+## 前提: 辞書でない要素が混ざる。期待: 辞書の要素だけ残る。
 func test_information_list_drops_non_dictionary_elements() -> void:
 	var body := _full_body()
 	body["information_list"] = [1, {"sys_information_id": 3}, "x", null]
 	var result := LoginResponse.from_dict(body).to_domain()
 	assert_int(result.information_list.size()).is_equal(1)
-	assert_int(int(result.information_list[0]["sys_information_id"])).is_equal(3)
+	assert_int(result.information_list[0].id).is_equal(3)
+
+
+## 前提: ID が数値でない行・重複 ID が混ざる。期待: その行を捨て、重複は最初の 1 件だけ残る（順序は入力のまま）。
+func test_information_list_drops_unreadable_and_duplicate_rows() -> void:
+	var body := _full_body()
+	body["information_list"] = [
+		{"sys_information_id": 5, "title": "first"},
+		{"title": "no id"},
+		{"sys_information_id": 5, "title": "dup"},
+		{"sys_information_id": 6},
+	]
+	var result := LoginResponse.from_dict(body).to_domain()
+	assert_int(result.information_list.size()).is_equal(2)
+	assert_str(result.information_list[0].title).is_equal("first")
+	assert_int(result.information_list[1].id).is_equal(6)

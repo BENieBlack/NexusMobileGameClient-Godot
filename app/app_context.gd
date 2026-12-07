@@ -241,7 +241,7 @@ func mail_content_view_builder() -> MailContentViewBuilder:
 	return _mail_content_view_builder
 
 
-## login の応答の information_list をメモリに置く（login の UseCase が呼ぶ。辞書のまま渡す）。
+## login の応答の information_list をメモリに置く（login の UseCase が呼ぶ。SysInformation の配列を渡す）。
 func apply_login_information_use_case() -> ApplyLoginInformationUseCase:
 	return _apply_login_information_use_case
 

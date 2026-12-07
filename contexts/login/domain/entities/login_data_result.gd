@@ -6,7 +6,7 @@
 ##                   LoginApiRepository が作る（has_server_time が偽なら端末時計のみ・オフセット 0）
 ##   login_bonuses   ログインボーナスの受取結果。付与が無い日は空
 ##   login_bonus_calendars 通常・VIP の段の進捗（login 応答の新キー。キー欠落・null の段は null）。既定は空の束
-##   information_list お知らせの一覧（辞書のまま。information の公開 UseCase に渡す）。無ければ空
+##   information_list お知らせの一覧（SysInformation。information の公開 UseCase に渡す）。無ければ空
 ## 契約ごとの専用型（共用しない方針）。API の応答の型（LoginResponse。data）は domain に出さず、
 ## data が変換して作る。
 class_name LoginDataResult
@@ -15,7 +15,7 @@ extends Result
 var player: PlayerSnapshot = PlayerSnapshot.new()
 var login_bonuses: Array[LoginBonus] = []
 var login_bonus_calendars: LoginBonusCalendars = LoginBonusCalendars.new()
-var information_list: Array[Dictionary] = []
+var information_list: Array[SysInformation] = []
 
 
 func _init(
@@ -23,7 +23,7 @@ func _init(
 	p_player: PlayerSnapshot = null,
 	p_login_bonuses: Array[LoginBonus] = [],
 	p_login_bonus_calendars: LoginBonusCalendars = null,
-	p_information_list: Array[Dictionary] = []
+	p_information_list: Array[SysInformation] = []
 ) -> void:
 	super(p_error == null, p_error)
 	if p_player != null:

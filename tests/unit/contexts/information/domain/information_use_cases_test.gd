@@ -14,8 +14,8 @@ func before_test() -> void:
 	_memory = LocalInformationRepository.new()
 
 
-func _items(ids: Array[int]) -> Array[InformationItem]:
-	var out: Array[InformationItem] = []
+func _items(ids: Array[int]) -> Array[SysInformation]:
+	var out: Array[SysInformation] = []
 	for id in ids:
 		out.append(FakeInformationRepositories.item(id))
 	return out
@@ -24,13 +24,14 @@ func _items(ids: Array[int]) -> Array[InformationItem]:
 # --- ApplyLoginInformationUseCase ---
 
 
-## 前提: 辞書の配列（1 行は読めない）。期待: 読める行がメモリに置かれ、既読が一覧に無い ID だけ捨てられる。
+## 前提: SysInformation の配列（id 1 と 2）。期待: そのままメモリに置かれ、既読が一覧に無い ID（99）だけ捨てられる。
 func test_apply_login_places_items_and_retains_read() -> void:
 	_read.ids = {1: true, 99: true}
 	var use_case := ApplyLoginInformationUseCase.new(_memory, _read)
-	use_case.handle([{"sys_information_id": 1, "title": "a"}, {"title": "bad"}, "x"])
+	var items: Array[SysInformation] = [SysInformation.new(1, "a"), SysInformation.new(2, "b")]
+	use_case.handle(items)
 
-	assert_int(_memory.list().size()).is_equal(1)
+	assert_int(_memory.list().size()).is_equal(2)
 	assert_int(_memory.list()[0].id).is_equal(1)
 	assert_array(_read.read_ids()).contains_exactly([1])
 

@@ -15,7 +15,7 @@ signal pressed_information(information_id: int)
 const REGULAR_FONT := preload("res://assets/fonts/MPLUSRounded1c-Regular.ttf")
 
 ## 描いているお知らせ（外から読む用）と、未読か
-var item: InformationItem = InformationItem.new()
+var item: SysInformation = SysInformation.new()
 var is_unread: bool = false
 
 @onready var _stripe: ColorRect = $Stripe

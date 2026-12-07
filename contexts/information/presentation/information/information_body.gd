@@ -28,7 +28,7 @@ const OPENABLE_SCHEMES: Array[String] = ["http://", "https://"]
 var _fetch_body: FetchInformationBodyUseCase
 ## (url: String) -> 外部ブラウザで開く。既定は OS.shell_open
 var _shell_open: Callable = Callable()
-var _item: InformationItem = InformationItem.new()
+var _item: SysInformation = SysInformation.new()
 var _state: State = State.IDLE
 var _is_loading: bool = false
 ## 取得のたびに進める番号（古い応答を捨てる判定）
@@ -63,7 +63,7 @@ func _ready() -> void:
 
 
 ## item の本文を開く。タイトル・2 行目は取得前から出し、取得は await で待つ。
-func open(item: InformationItem) -> void:
+func open(item: SysInformation) -> void:
 	_item = item
 	_title_label.text = InformationText.title_text(item.title)
 	_meta_label.text = InformationText.meta_line(item)
