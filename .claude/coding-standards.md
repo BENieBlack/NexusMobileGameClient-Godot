@@ -99,7 +99,7 @@ func try_login() -> bool:
 | `print` | 経過の記録。新規のコードでは、失敗の通知に `print` を使わない（`push_error` / `push_warning` か `AppError`）。既存の `print` は個別に見直す | 接続状況の記録 |
 
 - 同じ原因で毎回出る `push_error` は、1 起動に 1 回へ絞ることが多い（例: `api_client.gd` の `_transport_error_logged`）
-- 禁止（新規のコードに適用する）: 秘密（署名の鍵・トークン・パスワード）、URL・接続先（app_key を含む）、端末 ID（device_id）、応答の本文は、値をログに出さない。秘密でない設定値（X-Platform の値など）は出してよい。秘密・本文の代わりには「何が・どの件数で」を書く。製品ビルドで URL を出さない扱いは `TransportPolicy`・`ReverbClient` の実装に従う（`allow_insecure` が真の開発時だけ出す）
+- 禁止（新規のコードに適用する）: 秘密（署名の鍵・トークン・パスワード）、URL・接続先（app_key を含む）、端末 ID（device_id）、応答の本文は、値をログに出さない。秘密でない設定値（X-Platform の値など）は出してよい。秘密・本文の代わりには「何が・どの件数で」を書く。`TransportPolicy`・`ReverbClient` は、製品も debug も URL・接続先をログに出さない
 - テスト: GdUnit4 にはログを捕まえる手段が無いものとして扱い（既存テストの注記による。公式の確認はまだ）、ログが出ることを検証しない（`push_error` でテストが失敗になるかも未確認。仮置き）。ログが出ること自体はテストせず、戻り値（空・`AppError`・`false`）と、ログを出す分岐に入ったことを検証する。本文に値が載らないことはコードレビューで見る（例: `tests/unit/master_data/data/version_response_test.gd` の注記）
 - 仮置き: 「設定の欠落（署名の鍵なし）」「起動を続けられる初期化の失敗（マスター DB を開けない）」は、現状 `push_warning`。誤りか想定内の失敗かの線引きは、実コードの慣習に合わせた暫定。判断が割れたら直さず相談する。呼び出し側の誤りを警告で出している例（成功の結果に `ApiResult.to_app_error` を呼ぶ場合）は、基準の 1 行目と食い違う。基準の例外・仮置きとして残し、直すかは別途判断する
 
