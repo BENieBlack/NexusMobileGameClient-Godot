@@ -127,13 +127,19 @@ func test_links_only_http_and_https() -> void:
 	assert_array(_opened).contains_exactly(["https://example.com/privacy", "HTTP://example.com/x"])
 
 
-## 操作: 「閉じる」。期待: closed を出して画面が消える。
+## 操作: 「閉じる」。期待: close_pressed だけを出す（閉じるのは OverlayHost の仕事。画面はまだ残る）。
+## 操作: close()。期待: closed を出して画面が消える。
 func test_close_emits_closed_and_frees() -> void:
 	_repository.results = [FakeAgreementDocumentRepository.ok("<p>a</p>")]
 	await _start()
 	var closed_count := [0]
+	var pressed_count := [0]
 	_viewer.closed.connect(func() -> void: closed_count[0] += 1)
+	_viewer.close_pressed.connect(func() -> void: pressed_count[0] += 1)
 	(_viewer.get_node("VBoxContainer/CloseButton") as Button).pressed.emit()
+	assert_int(pressed_count[0]).is_equal(1)
+	assert_int(closed_count[0]).is_equal(0)
+	_viewer.close()
 	assert_int(closed_count[0]).is_equal(1)
 	await get_tree().process_frame
 	assert_bool(is_instance_valid(_viewer)).is_false()

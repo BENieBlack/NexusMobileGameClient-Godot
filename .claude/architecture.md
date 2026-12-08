@@ -91,7 +91,7 @@ presentation ──▶ domain ◀── data（domain の契約を実装する�
 
 #### OverlayHost（`core/presentation/overlay_host.gd`）
 
-画面に重ねる部品の共通の入れ物（規則は [coding-standards.md](coding-standards.md)「画面に重ねる部品」）。持つのは、全面の入力遮断（`mouse_filter = STOP`）・暗幕の型（`DimType`: `ACTION` 暗幕あり、`FULLSCREEN` 暗幕なし・閉じるボタンと戻るだけ、`HINT` 暗幕なし・全面タップとタイマーで閉じる）・排他の切替・Android の戻る操作・通信中に閉じてよいかのゲートだけ。後始末（再取得・応答を捨てる・`queue_free`）は各部品が持ち、ホストは `closing`（直前）・`closed`（直後）で知らせる。autoload・contexts は参照しない（A1）。**適用は別の PR**（今は使っている画面は無い）。
+画面に重ねる部品の共通の入れ物（規則は [coding-standards.md](coding-standards.md)「画面に重ねる部品」）。持つのは、全面の入力遮断（`mouse_filter = STOP`）・暗幕の型（`DimType`: `ACTION` 暗幕あり、`FULLSCREEN` 暗幕なし・閉じるボタンと戻るだけ、`HINT` 暗幕なし・全面タップとタイマーで閉じる）・排他の切替・Android の戻る操作・通信中に閉じてよいかのゲートだけ。後始末（再取得・応答を捨てる・`queue_free`）は各部品が持ち、ホストは `closing`（直前）・`closed`（直後）で知らせる。autoload・contexts は参照しない（A1）。**適用済み**: ホーム（ポップアップ・HINT）・お知らせ本文（FULLSCREEN）・規約閲覧（FULLSCREEN）。メールは最後に移す。
 
 - 型と定数: `DimType`（`ACTION`・`FULLSCREEN`・`HINT`）、`DIM_COLOR`（暗幕の色。`Color(0, 0, 0, 0.6)`）。`auto_close_sec` は 0 より大きければ開いてからその秒数で自動で閉じる（`HINT` 用）。タイマーもタップ・戻ると同じく `can_close` を見て、閉じてはいけない間は数え直す。遷移中に切れたら保留し、`is_leaving` が解けたときに閉じる
 - 入力の扱い: 閉じるタップは実マウス左の押下とタッチの押下。タッチ由来のエミュレートされたマウス（`DEVICE_ID_EMULATION`）は無視し、押下は `accept_event()` で背面へ抜けさせない。**実機の動作は未確認**。再入は、`closing` 中の `open`・`close`・`request_close` を無視する。`closed` の受け手が `open(c)` を呼ぶと c は開き、外側の `open(b)` は false を返す。ゲートの Callable の束縛先が解放済みなら「閉じてよい」として扱う。部品を `remove_child` して戻さず解放もしないと、見えないままホストが開いたままになる（前提外。呼び出し側が `close()` する）。tree の外では `open()` が false（tree に入ってから開く）
@@ -319,7 +319,7 @@ P3〜F1 は、既存の違反を **`tools/dependency_pending.txt`** に棚上げ
 | --- | --- | --- |
 | タイトル | `contexts/auth/presentation/title/title.tscn` | version 確認 → 認証 → login |
 | 規約 | `contexts/agreement/presentation/agreement/agreement.tscn` | 未同意の規約があるときだけ表示。同意を送る。「確認する」で下の閲覧画面を重ねて開く |
-| 規約の閲覧 | `contexts/agreement/presentation/terms_viewer/terms_viewer.tscn` | 規約画面の上に重ねる全画面。規約の URL から HTML を取得し（`FetchAgreementDocumentUseCase`）、`HtmlToBbcode`（`core/presentation/`。お知らせと共有するため agreement の presentation から移した）で BBCode にして `RichTextLabel` に描く。状態は読み込み中 / 表示 / エラー（再試行・ブラウザで開く）。遷移ではなく、閉じると規約画面に戻る |
+| 規約の閲覧 | `contexts/agreement/presentation/terms_viewer/terms_viewer.tscn` | 規約画面の上に重ねる全画面。規約の URL から HTML を取得し（`FetchAgreementDocumentUseCase`）、`HtmlToBbcode`（`core/presentation/`。お知らせと共有するため agreement の presentation から移した）で BBCode にして `RichTextLabel` に描く。状態は読み込み中 / 表示 / エラー（再試行・ブラウザで開く）。遷移ではなく、閉じると規約画面に戻る。規約画面の `OverlayHost`（`TermsOverlay`。`FULLSCREEN`＝暗幕なし・全面タップでは閉じない）の上に載り、閉じるボタンと Android の戻る操作で閉じる（通信中も可） |
 | ログインボーナス | `contexts/login/presentation/login_bonus/login_bonus.tscn`（login 直後の入口）・`login_bonus_from_home.tscn`（ホームのボタンから。継承シーンで `entry` だけ変える） | カレンダー（通常の段・VIP の段）と今日の報酬を表示する。login 直後は通信しない。ホームから開くときは `POST /login_bonus/list` で状態を取り、VIP の再受け取りボタン（`POST /login_bonus/receive`）を持つ |
 | ホーム | `contexts/player/presentation/home/home.tscn` | メインメニュー |
 | メール | `contexts/mailbox/presentation/mailbox/mailbox.tscn` | ホームの「メール」ボタンから開く（`SceneRouter.goto_mailbox()`）。一覧・カテゴリのタブ・絞り込み・一括受け取り。詳細・受け取り結果・一括の確認は同じシーンの上に重ねる部品（別シーンへ遷移しない）。開くたびに `POST /mailbox/list` |

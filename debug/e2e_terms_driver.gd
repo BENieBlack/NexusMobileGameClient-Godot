@@ -18,7 +18,7 @@ const SHOT_DELAY := 1.0
 ## 規約画面（agreement.tscn）の部品のパス
 const AGREEMENT_LIST_PATH := "VBoxContainer/ScrollContainer/AgreementList"
 ## 規約画面の上に重なる閲覧画面（ノード名と中の部品。terms_viewer.tscn）
-const TERMS_VIEWER_NAME := "TermsViewer"
+const TERMS_VIEWER_NAME := "TermsOverlay/TermsViewer"
 const TERMS_BODY_PATH := "VBoxContainer/BodyLabel"
 const TERMS_STATUS_PATH := "VBoxContainer/StatusLabel"
 const TERMS_CLOSE_PATH := "VBoxContainer/CloseButton"
