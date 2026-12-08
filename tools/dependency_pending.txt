@@ -13,4 +13,3 @@
 U2	master_data/domain/repositories/master_storage_repository.gd	1	恒久: table_hashes() はテーブル名からハッシュへの対応表で、行の型を持たないため Dictionary のままにする
 F1	contexts/login/presentation/login_bonus/login_bonus_presenter.gd	493	見送り: presenter の分割は今回やらない（増やさない）
 F1	contexts/information/presentation/information/information_presenter.gd	458	見送り: presenter の分割は今回やらない（増やさない）
-F1	contexts/notification/presentation/notification/notification_presenter.gd	414	見送り: presenter の分割は今回やらない（増やさない）

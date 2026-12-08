@@ -308,7 +308,7 @@ P3〜F1 は、既存の違反を **`tools/dependency_pending.txt`** に棚上げ
 - 検出は「コメントと文字列リテラルの中を空白にした行（`sanitize` の結果）を 1 行ずつ正規表現で調べる」だけ。構文は解析しないので、複数行の引数リストの途中の行も拾い、コメント・文字列の中の語は拾わない
 - **F1 だけ**件数が「ファイルの行数」。増えても減っても失敗（減ったら件数を実際の行数に直す）、400 行以下になったら失敗（行を削除する）。段の都合で増えるときは、その PR が件数を書き換え、理由に増えた分と理由を書いてレビューで確かめる
 - 理由が `恒久:` で始まる行は、移行が終わっても残してよい（縮みの判定は同じ）。移行が終わって残ってよいのは、恒久と、見送りの理由つきの行だけ
-- **移行の結果（client-architecture S8 時点。その後 mailbox の presenter を分割して F1 の行を外し、許可リストは U2 1 件と F1 の 3 件の計 4 行）**: 残っているのは理由つきの 5 行だけ。恒久（U2 の `master_storage_repository.gd` 1 件。`table_hashes()` はテーブル名からハッシュへの対応表で、行の型を持たない）と、見送り（F1 の presenter 4 件〔mailbox・login_bonus・information・notification〕。presenter の分割は今回やらない）。P3・U1・H1・V1・V2 と、F1 の `toast.gd`・`app_context.gd` の行は消えた。残りの presenter の行は縮めず、増やさない。分割する場合は行を削除して分割する（再検討の材料は Nexus の ADR 0009 の「結果」〔Nexus #102 でマージ済み〕）
+- **移行の結果（client-architecture S8 時点。その後 mailbox の presenter を分割して F1 の行を外し、許可リストは U2 1 件と F1 の 3 件の計 4 行。その後 notification も分割して計 3 行）**: S8 時点で残っていたのは理由つきの 5 行（現在は計 3 行）。恒久（U2 の `master_storage_repository.gd` 1 件。`table_hashes()` はテーブル名からハッシュへの対応表で、行の型を持たない）と、見送り（F1 の presenter 2 件〔login_bonus・information〕。mailbox・notification は分割して行を外した。notification は一覧の行を `NotificationListView`、既読の操作を `NotificationOperation` へ切り出した。presenter の分割は今回やらない）。P3・U1・H1・V1・V2 と、F1 の `toast.gd`・`app_context.gd` の行は消えた。残りの presenter の行は縮めず、増やさない。分割する場合は行を削除して分割する（再検討の材料は Nexus の ADR 0009 の「結果」〔Nexus #102 でマージ済み〕）
 - 許可リストを使えるのは P3〜F1 だけ。既存の規則（D1〜T1）と R1・N2 には使えず、違反は設計の誤りとして直す。**抑止コメントは今までどおり用意しない**。許可リストへの追加は、この移行（`docs/design/client-architecture/client_design.md`）の間の**既存の違反に限る**。新しい違反は足さず、直す
 - 出力は `パス:行: [ID] 内容`。許可リストで許した件数は「許可リストで許容 N 件（規則別）」の 1 行で表示する
 
