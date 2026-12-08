@@ -16,6 +16,7 @@
 ## 戻る: 通信中も押せる。連打しても goto_home は 1 回（_is_leaving）。Android の戻る操作は「戻る」と同じ（仮置き）。
 ## セッション切れ: SESSION_EXPIRED は文を見せ、2 秒後にタイトルへ（待つ間は操作を受けない）。
 ## 画面の破棄: await から戻ったとき、ツリーの外なら何も触らない。
+## 部品: 行の一覧は NotificationListView、既読の操作（キーの保持と UseCase の呼び分け）は NotificationOperation。
 ## 安全領域: SafeAreaMargins で Margin に足す（モバイルのみ。基本の余白は上下左右 48）。
 class_name NotificationPresenter
 extends Control
@@ -27,20 +28,17 @@ const BASE_MARGIN_SIDE := 48
 const BASE_MARGIN_VERTICAL := 48
 ## SESSION_EXPIRED の文を見せてからタイトルへ戻るまでの秒数の既定（お知らせ・メールと同じ）
 const SESSION_NOTICE_SEC := 2.0
-const ROW_SCENE := preload(
-	"res://contexts/notification/presentation/notification/notification_row.tscn"
-)
 
-## 帯に出す操作の種類
-const OP_READ := "read"
-const OP_READ_ALL := "read_all"
+## 帯に出す操作の種類（NotificationOperation と同じ）
+const OP_READ := NotificationOperation.OP_READ
+const OP_READ_ALL := NotificationOperation.OP_READ_ALL
 
 ## SESSION_EXPIRED の文を見せてからタイトルへ戻るまでの秒数（テストで短くできるよう変数にしてある）
 var session_notice_sec: float = SESSION_NOTICE_SEC
 
 var _fetch_list: FetchNotificationListUseCase
-var _read: ReadNotificationUseCase
-var _read_all: ReadAllNotificationsUseCase
+var _operation: NotificationOperation
+var _list_view: NotificationListView
 var _router: Object
 var _is_configured: bool = false
 var _is_leaving: bool = false
@@ -54,14 +52,9 @@ var _list_error: AppError = null
 var _list_loaded: bool = false
 ## 直近の既読の失敗（帯。次の操作の開始・成功で null に戻す）
 var _banner_error: AppError = null
-## 失敗した（または通信中の）既読の操作。{kind, id, key}。無ければ空
-var _pending: Dictionary = {}
-var _items: Array[NotificationItem] = []
 ## 応答の unread_count（-1 = 分からない）。表示用。メモリの値とは別に、この画面の表示だけに使う
 var _unread_count: int = -1
 var _view: View = View.LOADING
-## 行（trx_notification_id → NotificationRow）
-var _rows: Dictionary = {}
 
 @onready var _margin: MarginContainer = $Margin
 @onready var _header: PanelContainer = $Margin/Root/Header
@@ -89,8 +82,7 @@ func setup(
 	router: Object
 ) -> void:
 	_fetch_list = fetch_list
-	_read = read
-	_read_all = read_all
+	_operation = NotificationOperation.new(read, read_all)
 	_router = router
 	_is_configured = true
 
@@ -107,6 +99,8 @@ func _ready() -> void:
 	_banner.add_theme_stylebox_override("panel", NotificationText.panel_style())
 	_back_button.pressed.connect(_on_back_pressed)
 	_read_all_button.pressed.connect(_on_read_all_pressed)
+	_list_view = NotificationListView.new(_row_list)
+	_list_view.row_pressed.connect(_on_row_pressed)
 	_banner_retry_button.pressed.connect(_on_banner_retry_pressed)
 	_retry_button.pressed.connect(_on_list_retry_pressed)
 	_apply_safe_area()
@@ -145,9 +139,8 @@ func _fetch() -> void:
 		return
 	_list_error = null
 	_list_loaded = true
-	_items = result.items
 	_unread_count = result.unread_count
-	_build_rows()
+	_list_view.set_items(result.items)
 	_render()
 
 
@@ -164,8 +157,7 @@ func _on_list_retry_pressed() -> void:
 func _on_row_pressed(trx_notification_id: int) -> void:
 	if _is_leaving or _busy:
 		return
-	var row: NotificationRow = _rows.get(trx_notification_id, null)
-	if row == null or row.is_read:
+	if not _list_view.is_unread_row(trx_notification_id):
 		return
 	await _start_operation(OP_READ, trx_notification_id)
 
@@ -179,37 +171,28 @@ func _on_read_all_pressed() -> void:
 ## 新しい既読の操作を始める（前の失敗の帯と冪等キーは捨てる）。
 func _start_operation(kind: String, id: int) -> void:
 	_banner_error = null
-	_pending = {"kind": kind, "id": id, "key": IdempotencyKey.generate()}
+	_operation.begin(kind, id)
 	await _run_pending()
 
 
 ## 帯の「再試行」。再利用できる失敗なら同じキー、そうでなければ新しいキーで同じ操作を送り直す。
 func _on_banner_retry_pressed() -> void:
-	if _is_leaving or _busy or _pending.is_empty() or _banner_error == null:
+	if _is_leaving or _busy or not _operation.has_pending() or _banner_error == null:
 		return
-	if not IdempotencyKey.can_reuse(_banner_error.kind):
-		_pending["key"] = IdempotencyKey.generate()
+	_operation.prepare_retry(_banner_error.kind)
 	_banner_error = null
 	await _run_pending()
 
 
-## _pending の操作を送り、結果を描く。
+## 保持している操作を送り、結果を描く。
 func _run_pending() -> void:
 	_busy = true
 	_render()
-	var kind: String = _pending["kind"]
-	var id: int = _pending["id"]
-	var key: String = _pending["key"]
-	var error: AppError = null
-	var unread_count := -1
-	if kind == OP_READ:
-		var result := await _read.handle(id, key)
-		error = result.error
-		unread_count = result.unread_count
-	else:
-		var result := await _read_all.handle(key)
-		error = result.error
-		unread_count = result.unread_count
+	var kind := _operation.kind()
+	var id := _operation.id()
+	var outcome := await _operation.execute()
+	var error: AppError = outcome["error"]
+	var unread_count: int = outcome["unread_count"]
 	if not is_inside_tree():
 		return
 	_busy = false
@@ -223,37 +206,19 @@ func _run_pending() -> void:
 		_render()
 		return
 	# 成功: 行を既読にし、件数を応答の値にする（読めなければ件数は触らない）
-	_pending = {}
+	_operation.clear()
 	_banner_error = null
 	if unread_count >= 0:
 		_unread_count = unread_count
 	if kind == OP_READ:
-		var row: NotificationRow = _rows.get(id, null)
-		if row != null and is_instance_valid(row):
-			row.mark_read()
+		_list_view.mark_read(id)
 	else:
 		# 応答の unread_count が 0 でなくても、表示中の全行を既読にする
-		for row: NotificationRow in _rows.values():
-			if is_instance_valid(row):
-				row.mark_read()
+		_list_view.mark_all_read()
 	_render()
 
 
 # --- 描画 ---
-
-
-## 行を作り直す（一覧の取得に成功したときだけ）。
-func _build_rows() -> void:
-	_rows.clear()
-	for child in _row_list.get_children():
-		_row_list.remove_child(child)
-		child.queue_free()
-	for item in _items:
-		var row: NotificationRow = ROW_SCENE.instantiate()
-		_row_list.add_child(row)
-		row.setup(item)
-		row.pressed.connect(_on_row_pressed)
-		_rows[item.id] = row
 
 
 ## 状態（1-4）に合わせて、領域・サブヘッダー・帯・「すべて既読」を決める。
@@ -262,7 +227,7 @@ func _render() -> void:
 		_view = View.ERROR
 	elif not _list_loaded:
 		_view = View.LOADING
-	elif _items.is_empty():
+	elif _list_view.is_empty():
 		_view = View.EMPTY
 	else:
 		_view = View.LIST
@@ -294,10 +259,7 @@ func _can_read_all() -> bool:
 		return false
 	if _unread_count >= 0:
 		return _unread_count > 0
-	for item in _items:
-		if not item.is_read:
-			return true
-	return false
+	return _list_view.has_unread_item()
 
 
 ## エラー文を label に出し、再試行ボタンを決める。セッション切れは文だけ（2 秒後にタイトルへ戻るので再試行なし）。
@@ -361,32 +323,17 @@ func has_fetched() -> bool:
 
 ## 行の指定（"#<n>"＝表示順の 1 始まりか、タイトル全文）の行。無ければ null。
 func row_of(spec: String) -> NotificationRow:
-	if spec.begins_with("#") and spec.substr(1).is_valid_int():
-		var index := spec.substr(1).to_int() - 1
-		if index >= 0 and index < _items.size():
-			return _rows.get(_items[index].id, null)
-		return null
-	for item in _items:
-		if item.title == spec:
-			return _rows.get(item.id, null)
-	return null
+	return _list_view.row_of(spec)
 
 
 ## 表示順のタイトル。
 func displayed_titles() -> Array[String]:
-	var titles: Array[String] = []
-	for item in _items:
-		titles.append(item.title)
-	return titles
+	return _list_view.displayed_titles()
 
 
 ## 表示している行のうち未読の件数。
 func displayed_unread_count() -> int:
-	var count := 0
-	for item in _items:
-		if not item.is_read:
-			count += 1
-	return count
+	return _list_view.displayed_unread_count()
 
 
 # --- 安全領域 ---

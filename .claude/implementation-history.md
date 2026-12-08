@@ -152,7 +152,7 @@
 
 設計: `docs/design/notification/client_design.md`（1〜5・7・8 節）。
 
-- `contexts/notification/{domain,data,presentation}/`: 通知の一覧・既読・すべて既読の UseCase、未読の状態（メモリ。`generation`・`is_fetching`・`has_fetched`・受信の印）、通知画面（`NotificationPresenter`・`NotificationRow`・`NotificationText`）。契約のファイル名は `notification_repository.gd`、行のルートは `PanelContainer`（設計 md との差分。受け入れ済み）
+- `contexts/notification/{domain,data,presentation}/`: 通知の一覧・既読・すべて既読の UseCase、未読の状態（メモリ。`generation`・`is_fetching`・`has_fetched`・受信の印）、通知画面（`NotificationPresenter`・`NotificationRow`・`NotificationText`。のち presenter から `NotificationListView`・`NotificationOperation` を切り出した）。契約のファイル名は `notification_repository.gd`、行のルートは `PanelContainer`（設計 md との差分。受け入れ済み）
 - `EventBus.notification_received(type)`: `Toast` が直接出し、`AppContext` が未読ありにする。`SceneRouter.goto_notification()`
 - ホーム: `NotificationButton` の接続（`_is_leaving` は 4 ボタンで共有）、`NotificationBadge` の出し入れ、`EnsureNotificationBadgeUseCase`（`_ready` の最後に await せず 1 回）と `badge_updated`・`notification_received` の購読。`HomePresenter.setup` の末尾の省略可能な引数
 - 取得失敗後の再試行は、開始で失敗の表示を捨てて「読み込み中…」に戻す（`_list_loaded` で「通知はありません」と区別）

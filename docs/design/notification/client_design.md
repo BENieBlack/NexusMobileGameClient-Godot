@@ -256,6 +256,8 @@ contexts/notification/
 └─ presentation/notification/
    ├─ notification.tscn / notification_presenter.gd
    ├─ notification_row.tscn / notification_row.gd
+   ├─ notification_list_view.gd               行の一覧（行の生成・既読の見た目・表示中の件数）
+   ├─ notification_operation.gd               既読の操作（種類・id・冪等キーの保持と UseCase の呼び分け）
    └─ notification_text.gd
 ```
 
@@ -630,6 +632,7 @@ sequenceDiagram
 | 各 UseCase | 一覧が成功したらメモリの未読数と `has_fetched` が更新される・失敗では触らない・`unread_count` が分からない（-1）ときメモリを更新しない・`Ensure` は `has_fetched` が真なら通信しない／偽なら `only_unread: true` で 1 回・失敗で印を立てない・`MarkReceived` は 0／-1 → 1、1 以上はそのまま・`read` が冪等キーを渡す |
 | `NotificationApiHttpRepository` | 7-4 ①②（キー・本文）。応答の型への変換。偽の `ApiClient` で |
 | `NotificationPresenter` | 1-4 の全状態（取得中・一覧・未読 0・空・取得失敗・既読成功・すべて既読成功・既読失敗の帯・セッション切れ）、`_busy` の間の押下を捨てる、既読の行で通信しない、「すべて既読」の有効・無効の条件、連打で `goto_home()` が 1 回、再試行で同じキー、帯の間に別の操作をすると新しいキー、ルーターなしで落ちない |
+| `NotificationListView`・`NotificationOperation` | 行の入れ替え・行の押下の伝播・`#n` とタイトルでの行の指定・既読の見た目、再送のキー（再利用できる失敗なら同じ・できなければ新しい）・`clear` |
 | `NotificationRow` | 未読・既読の見た目、`mark_read()`、タイトル・本文の空、長い本文の折り返し |
 | ホームの presenter | 4 つのボタンと `_is_leaving` の共有・通知の押下で `goto_notification()`・点の出し入れ・`Ensure` の呼び出しと応答後の更新（画面が消えていれば触らない）・`EventBus.notification_received` で点を付け直す・`_exit_tree` で切断・`setup` の既存の呼び方がそのまま動く。**その他の変更（アイコンのボタン・パス・大きさ）は home-player-info 10-6** |
 | `ReverbClient` の再開（5-5。実装済み。クライアント #66） | WebSocket 層を差し替えて（8-2）: 再試行 5 回が尽きて止まったあとの復帰で再接続を始める・**試行回数が 0 に戻る**（再び 5 回まで試す）・**再開でまた尽きて止まり、次の復帰でまた再開する**・接続中と再接続の待機中の復帰は無視（接続を二重に始めない）・`stop()` 後・`start()` 前の復帰は無視・**`STOPPED` から `start()` で再び再開できる**・wss 以外の拒否のあとの復帰は無視・endpoint が null の `start()` は状態を変えない・復帰が連続しても 1 回だけ・再開で `resumed` が 1 回出る（無視する状態では出ない）・**チャンネル認証の失敗で `SUBSCRIBE_FAILED` になり、次の復帰で WebSocket を閉じて繋ぎ直す**（購読成功・切断・`stop()` で下りる）・再開で渡された最新のトークンが認証に使われる。`EnsureNotificationBadgeUseCase` の再開用メソッド: `has_fetched` が真でも `only_unread: true` で 1 回だけ通信・通信中は通信しない・応答でメモリと `badge_updated`・**失敗（409 を含む）は黙って捨てる**（`badge_updated` を出さない）・世代違いは捨てる（**再開中に `stop()`・`clear()` が呼ばれても `resumed` 後の `list` の応答が捨てられる**）・**画面で既読にした直後に再開の古い応答が着いたとき、メモリが応答の値になる（許容した挙動を固定）**・`handle()` の既存の振る舞い（has_fetched が真なら通信しない）が変わらない・`AppContext` が `resumed` で最新のトークンを渡し、再開用メソッドを呼ぶ |
