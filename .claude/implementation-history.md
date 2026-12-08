@@ -101,9 +101,9 @@
 
 設計: `docs/design/login-bonus-calendar/client_design.md`（1・3・6・7 節）。V3a の UseCase に画面をつないだ。
 
-- 画面（`login/presentation/login_bonus/`）: `LoginBonusPresenter`（入口 `FROM_LOGIN` / `FROM_HOME`。継承シーン `login_bonus_from_home.tscn` が `entry` だけ変える）、`CalendarSection`・`CalendarCell`・`CalendarText`（固定文字を作る静的関数。段・マスの文字の画面は `LoginBonusPresenter.build_text`）・`RewardRow`（今日の報酬の行）・`StampPlayer`（押印のアニメーション）。`LoginBonusPresenter` は背面の `TapCatcher` でホームへ進み、前面の表示専用ノードは `mouse_filter = IGNORE`
+- 画面（`login/presentation/login_bonus/`）: `LoginBonusPresenter`（入口 `FROM_LOGIN` / `FROM_HOME`。継承シーン `login_bonus_from_home.tscn` が `entry` だけ変える）、`CalendarSection`・`CalendarCell`・`CalendarText`（固定文字を作る静的関数。段・マスの文字の画面は `LoginBonusPresenter.build_text`）・`RewardRow`（今日の報酬の行）・`StampPlayer`（押印のアニメーション）。のち presenter から `LoginBonusReceiveFlow`（受け取りボタンの置き場・押下・冪等キー・取り直し。493 → 351 行）と `LoginBonusText`（報酬の文字の静的関数。presenter の `build_text`・`build_row_text` は委譲）を切り出した。`LoginBonusPresenter` は背面の `TapCatcher` でホームへ進み、前面の表示専用ノードは `mouse_filter = IGNORE`
 - 入口: login 直後は通信しない。ホームの「ログインボーナス」ボタン（`SceneRouter.goto_login_bonus_from_home()`）は開くたびに `POST /login_bonus/list`（冪等キーなし。`FetchLoginBonusCalendarsUseCase`）
-- 再受け取り: 受け取りボタン → `ReceiveVipLoginBonusUseCase`（`POST /login_bonus/receive`。冪等キーは presenter が持つ）。成功で `ApplyUpdatedResourcesUseCase` が所持数を反映し、VIP の段を置き換える。BUSINESS（26001〜26003）はコードで分岐せず、新しいキーで状態を取り直す
+- 再受け取り: 受け取りボタン → `ReceiveVipLoginBonusUseCase`（`POST /login_bonus/receive`。冪等キーは `LoginBonusReceiveFlow` が持つ）。成功で `ApplyUpdatedResourcesUseCase` が所持数を反映し、VIP の段を置き換える。BUSINESS（26001〜26003）はコードで分岐せず、新しいキーで状態を取り直す
 - `SafeAreaMargins` を `contexts/player/presentation/home/` から `core/presentation/` へ移動（ホームとログインボーナス画面が共有）
 - e2e ドライバー: `--e2e-open-login-bonus`（ホームのボタンから開く）・`--e2e-receive=home|login`・`--e2e-stale-receive`（押す直前に先に受け取って業務エラーを再現）・`--e2e-fail-bonus=<種別>`（`/login_bonus/*` の偽の失敗）。`E2E_RESULT: OK` にログインボーナス画面の最後の状態を足す
 - debug: `login_bonus_preview`（偽のマスター・API で画面を描いて撮る）
