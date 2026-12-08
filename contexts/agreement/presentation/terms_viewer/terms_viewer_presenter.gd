@@ -2,7 +2,8 @@
 ##
 ## 目的: 規約画面の「確認する」で開き、規約の HTML を取得して RichTextLabel に描く。外部ブラウザへ
 ##       出さずに読めるようにする（WebView は使わない）。規約画面の上に重ねる全画面のオーバーレイで、
-##       「閉じる」で閉じると下の規約画面に戻る（遷移はしない）。
+##       「閉じる」で閉じると下の規約画面に戻る（遷移はしない）。重ねる入れ物は OverlayHost（規約画面が持つ。
+##       FULLSCREEN）。閉じる操作は close_pressed で知らせ、閉じる後始末（解放）は close() が持つ。
 ## 流れ:
 ##   1. 読み込み: 「読み込み中...」を出し、本文を取得する（fetch_agreement_document_use_case）
 ##      - 成功 → HtmlToBbcode で BBCode にして本文に出す（スクロールできる）
@@ -15,7 +16,9 @@
 class_name TermsViewerPresenter
 extends Control
 
-## 「閉じる」が押されたとき（規約画面が、開いている閲覧画面の参照を捨てるために受ける）
+## 「閉じる」が押された（規約画面が OverlayHost の close へつなぐ）
+signal close_pressed
+## 閉じた（close() の中。解放の直前）
 signal closed
 
 const OPENABLE_SCHEMES: Array[String] = ["http://", "https://"]
@@ -102,6 +105,12 @@ func _on_browser_pressed() -> void:
 
 
 func _on_close_pressed() -> void:
+	close_pressed.emit()
+
+
+## 閉じる後始末。OverlayHost の closing から呼ぶ（戻る操作・閉じるボタンのどちらでも）。
+## 取得中でも閉じてよい（取得の応答は、ツリーの外なら捨てる）。
+func close() -> void:
 	closed.emit()
 	queue_free()
 

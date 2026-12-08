@@ -10,6 +10,7 @@ const LIST_PATH := "VBoxContainer/ScrollContainer/AgreementList"
 const AGREE_PATH := "VBoxContainer/AgreeAllButton"
 const RETRY_PATH := "VBoxContainer/RetryButton"
 const STATUS_PATH := "VBoxContainer/StatusLabel"
+const HOST_PATH := "TermsOverlay"
 
 var _repository: FakeAgreementRepository
 var _document_repository: FakeAgreementDocumentRepository
@@ -254,7 +255,7 @@ func test_open_button_opens_terms_viewer_and_close_returns() -> void:
 	open_button.pressed.emit()
 	open_button.pressed.emit()
 	await get_tree().process_frame
-	var viewer := _screen.get_node("TermsViewer") as TermsViewerPresenter
+	var viewer := _screen.get_node(HOST_PATH + "/TermsViewer") as TermsViewerPresenter
 	assert_object(viewer).is_not_null()
 	assert_array(_document_repository.urls).contains_exactly(["/legal/a.html"])
 	assert_str((viewer.get_node("VBoxContainer/TitleLabel") as Label).text).is_equal("規約1 v1.0")
@@ -268,3 +269,125 @@ func test_open_button_opens_terms_viewer_and_close_returns() -> void:
 	open_button.pressed.emit()
 	await get_tree().process_frame
 	assert_array(_document_repository.urls).has_size(2)
+
+
+## 規約閲覧を 1 件開いておく（本文の取得は wait_frames で保留できる）。開いた閲覧画面を返す。
+func _open_viewer(wait_frames: int = 0) -> TermsViewerPresenter:
+	var pending := FakeAgreementRepository.pending_ok([1])
+	pending.agreements[0].url = "/legal/a.html"
+	_repository.pending_results = [pending]
+	_document_repository.wait_frames = wait_frames
+	_document_repository.results = [
+		FakeAgreementDocumentRepository.ok("<p>本文</p>"),
+		FakeAgreementDocumentRepository.ok("<p>本文</p>"),
+	]
+	await _start()
+	var card := (_screen.get_node(LIST_PATH) as VBoxContainer).get_child(0)
+	(card.get_node("OpenButton") as Button).pressed.emit()
+	await get_tree().process_frame
+	return _screen.get_node_or_null(HOST_PATH + "/TermsViewer") as TermsViewerPresenter
+
+
+## 前提: 閲覧画面が開いている。操作: 戻る操作。期待: 閉じる（OverlayHost が処理して true）。開いていなければ false。
+func test_back_request_closes_viewer_only_when_open() -> void:
+	var viewer := await _open_viewer()
+	var host := _screen.get_node(HOST_PATH) as OverlayHost
+	assert_bool(host.is_open()).is_true()
+	_screen.propagate_notification(NOTIFICATION_WM_GO_BACK_REQUEST)
+	await get_tree().process_frame
+	assert_bool(host.is_open()).is_false()
+	assert_bool(is_instance_valid(viewer)).is_false()
+	assert_array(_router.calls).is_empty()
+	assert_bool(host.handle_back_request()).is_false()
+
+
+## 前提: 遷移中などで OverlayHost が開けない。期待: 閲覧画面は残らない。解けたあとは開け、閉じても旧ハンドラは動かない。
+func test_open_refused_leaves_no_viewer_and_no_stale_handler() -> void:
+	await _open_viewer()
+	var host := _screen.get_node(HOST_PATH) as OverlayHost
+	host.close()
+	await get_tree().process_frame
+	host.is_leaving = true
+	var card := (_screen.get_node(LIST_PATH) as VBoxContainer).get_child(0)
+	(card.get_node("OpenButton") as Button).pressed.emit()
+	await get_tree().process_frame
+	await get_tree().process_frame
+	assert_object(_screen.get_node_or_null(HOST_PATH + "/TermsViewer")).is_null()
+	assert_int(host.get_child_count()).is_equal(2)
+	host.is_leaving = false
+	(card.get_node("OpenButton") as Button).pressed.emit()
+	await get_tree().process_frame
+	var viewer := _screen.get_node(HOST_PATH + "/TermsViewer") as TermsViewerPresenter
+	assert_bool(host.is_open()).is_true()
+	assert_bool(host.handle_back_request()).is_true()
+	await get_tree().process_frame
+	assert_bool(is_instance_valid(viewer)).is_false()
+	assert_bool(host.is_open()).is_false()
+
+
+## 操作: 閉じる→開く を 2 往復。期待: 毎回別の閲覧画面が開き、閉じると解放され、旧ハンドラが次の閲覧画面を巻き込まない。
+func test_reopen_twice_closes_each_viewer_independently() -> void:
+	var first := await _open_viewer()
+	var host := _screen.get_node(HOST_PATH) as OverlayHost
+	var card := (_screen.get_node(LIST_PATH) as VBoxContainer).get_child(0)
+	var previous: Array = [first]
+	for _round in range(2):
+		var viewer := _screen.get_node_or_null(HOST_PATH + "/TermsViewer") as TermsViewerPresenter
+		assert_object(viewer).is_not_null()
+		assert_bool(host.is_open()).is_true()
+		(viewer.get_node("VBoxContainer/CloseButton") as Button).pressed.emit()
+		await get_tree().process_frame
+		assert_bool(is_instance_valid(viewer)).is_false()
+		assert_bool(host.is_open()).is_false()
+		(card.get_node("OpenButton") as Button).pressed.emit()
+		await get_tree().process_frame
+		var next := _screen.get_node_or_null(HOST_PATH + "/TermsViewer")
+		assert_object(next).is_not_null()
+		assert_bool(previous.has(next)).is_false()
+		previous.append(next)
+		assert_bool(host.is_open()).is_true()
+
+
+## 操作: 閉じるボタン。期待: 閉じる。閉じたあとに再び開ける。
+func test_close_button_closes_and_reopens() -> void:
+	var viewer := await _open_viewer()
+	var host := _screen.get_node(HOST_PATH) as OverlayHost
+	(viewer.get_node("VBoxContainer/CloseButton") as Button).pressed.emit()
+	await get_tree().process_frame
+	assert_bool(host.is_open()).is_false()
+	assert_bool(is_instance_valid(viewer)).is_false()
+
+	var card := (_screen.get_node(LIST_PATH) as VBoxContainer).get_child(0)
+	(card.get_node("OpenButton") as Button).pressed.emit()
+	await get_tree().process_frame
+	assert_bool(host.is_open()).is_true()
+	assert_object(_screen.get_node_or_null(HOST_PATH + "/TermsViewer")).is_not_null()
+
+
+## 操作: 全面（背景）のタップ。期待: 閉じない（暗幕なし。閉じるのは閉じるボタンと戻る操作だけ）。
+func test_fullscreen_tap_does_not_close() -> void:
+	var viewer := await _open_viewer()
+	var host := _screen.get_node(HOST_PATH) as OverlayHost
+	var press := InputEventMouseButton.new()
+	press.button_index = MOUSE_BUTTON_LEFT
+	press.pressed = true
+	host.gui_input.emit(press)
+	await get_tree().process_frame
+	assert_bool(host.is_open()).is_true()
+	assert_bool(host.has_dim()).is_false()
+	assert_bool(is_instance_valid(viewer)).is_true()
+
+
+## 前提: 規約本文の取得中。操作: 戻る操作。期待: 閉じられ、取得の応答が返っても例外を出さない。
+func test_close_while_loading_is_harmless() -> void:
+	var viewer := await _open_viewer(4)
+	var host := _screen.get_node(HOST_PATH) as OverlayHost
+	assert_bool(host.is_open()).is_true()
+	assert_bool(host.handle_back_request()).is_true()
+	await get_tree().process_frame
+	assert_bool(host.is_open()).is_false()
+	assert_bool(is_instance_valid(viewer)).is_false()
+	for i in range(6):
+		await get_tree().process_frame
+	assert_bool(host.is_open()).is_false()
+	assert_bool(_agree().visible).is_true()
