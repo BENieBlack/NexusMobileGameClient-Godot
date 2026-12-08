@@ -71,7 +71,7 @@ Information (Control, information_presenter.gd)
 │        ├─ ListScroll (ScrollContainer) └ RowList (VBoxContainer, 間隔 12) … information_row.tscn の並び
 │        ├─ StatusBox (VBoxContainer, 中央寄せ) └ StatusLabel / RetryButton  … 一覧が無い状態での取得失敗（1-4）
 │        └─ EmptyBox (VBoxContainer, 中央寄せ) └ EmptyLabel               … 空（1-4）
-└─ BodyOverlay (Control, 全面, 通常は非表示)      … 本文の部品の置き場（暗幕は使わず、一覧を覆う全面のパネル）
+└─ BodyOverlay (OverlayHost, FULLSCREEN, 全面, 通常は非表示) … 本文の部品の置き場（暗幕は使わず、一覧を覆う全面のパネル。重ね表示の規約に従い OverlayHost で載せる。#74。API は .claude/architecture.md）
    └─ InformationBody (information_body.tscn)
 ```
 
