@@ -17,3 +17,7 @@ __pycache__/
 
 # 個人名・会社名の拒否リスト（scripts/check-private-info.sh が使う。git に入れない）
 /.private-denylist
+
+# 署名の鍵（Android の keystore）。リポジトリの外に置くが、置き間違えても入らないようにする
+*.keystore
+*.jks

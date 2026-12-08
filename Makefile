@@ -13,7 +13,7 @@
 #   - Godot は PATH 上の godot。別の場所なら `GODOT_BIN=/path/to/godot make ...`
 #   - lint / format-check / format は .venv-tools が無いと失敗する（setup-tools を先に）
 
-.PHONY: help setup-tools setup-gdunit4 check-deps lint format-check format import test test-quiet check check-quiet clean-reports release-project release-product verify-product check-release check-release-quiet icons check-icons
+.PHONY: help setup-tools setup-gdunit4 check-deps lint format-check format import test test-quiet check check-quiet clean-reports release-project release-product verify-product export-android export-ios check-release check-release-quiet icons check-icons
 
 # Godot 本体。環境変数 GODOT_BIN で上書きできる（GdUnit4 の runtest.sh と同じ変数名）。
 # 未指定なら PATH 上の godot を使う。
@@ -164,6 +164,17 @@ release-product: ## 製品の書き出し用の複製（build/release-product）
 verify-product: ## 書き出す前の確認: build/release-product に鍵と https / wss の接続先が入っているか
 	$(PYTHON) tools/prepare_release_project.py --verify-embedded $(RELEASE_PRODUCT_DIR)
 	$(PYTHON) tools/prepare_release_project.py --verify-transport $(RELEASE_PRODUCT_DIR)
+	$(PYTHON) tools/export_product.py verify-presets $(RELEASE_PRODUCT_DIR)
+
+# 製品の複製（build/release-product）を release テンプレートで書き出す（出力: build/export/）。先に verify-product を通す。
+# 秘密は環境変数で渡し、足りなければ Godot を呼ばずに失敗する（値は出さない。tools/export_product.py）:
+#   Android: GODOT_ANDROID_KEYSTORE_RELEASE_PATH / _USER / _PASSWORD（Godot が読む）。SDK・JDK はエディタ設定
+#   iOS: NEXUS_IOS_TEAM_ID / NEXUS_IOS_CODE_SIGN_IDENTITY / NEXUS_IOS_PROVISIONING_PROFILE_UUID（複製の中のコピーにだけ埋める）
+export-android: verify-product ## 製品の複製を Android（release）で書き出す（build/export/nexus.apk）
+	$(PYTHON) tools/export_product.py export android --project $(RELEASE_PRODUCT_DIR) --godot $(GODOT_BIN)
+
+export-ios: verify-product ## 製品の複製を iOS（release）で書き出す（build/export/nexus.ipa）
+	$(PYTHON) tools/export_product.py export ios --project $(RELEASE_PRODUCT_DIR) --godot $(GODOT_BIN)
 
 # 製品用の複製をヘッドレスで起動し、次を確かめる（どれかが崩れたら失敗）:
 #   (a) 初回のインポートが成功する
