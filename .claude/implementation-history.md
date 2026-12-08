@@ -353,3 +353,12 @@
 - 挙動の差（異常入力のみ）: JSON として正しいが辞書でない受信メッセージ・認証応答・`data` は、従来は型エラーで落ちうる側だった。受信メッセージと認証応答は「パース失敗」の警告、`data` は空の辞書として扱う（改善の側）
 - テスト: 新規 `reverb_protocol_test.gd`。既存の `reverb_client_*_test.gd` は無改変
 - 許可リスト: 変更なし（`contexts/*/data/` は F1 の対象外）
+
+## ReverbClient からチャンネル認証の送信と世代管理を切り出す（クライアント再評価 A2 後半・案 2。2026-12）
+
+`contexts/notification/data/realtime/reverb_client.gd`（519 行）を 480 行にした。挙動は変えない純粋な移動（#85 の旧い認証応答を世代で捨てる挙動を含む）。
+
+- 新規 `reverb_channel_auth.gd`（`ReverbChannelAuth`・`RefCounted`、106 行）: 世代 `epoch`・個人宛の応答待ち `personal_http`・ギルド宛の `guild_https`、個人宛・ギルド宛の送信（HTTPRequest の生成・`ReverbClient` の子へ追加・世代と保持中の HTTPRequest の一致判定つき closure・POST）、`discard_pending`・`discard_guild`・`release_personal`。応答が現行のときだけ、生の結果を呼び出し側の Callable へ渡す
+- `ReverbClient` に残したもの: 認証の組み立てと通信の安全の検査（`_build_auth_request`。接続前の検査と同じログ 1 回のフラグを使う）、応答の解釈（`_on_auth_completed`・`_on_guild_auth_completed`。個人宛は失敗で `_mark_subscribe_failed`、ギルド宛は呼ばない。警告文言も別）、`_subscribe_channel`・`HaltReason` の遷移・再接続・`_ws`。`_auth_http`・`_connection_epoch`・`_guild_https` は `_auth` へ委譲するプロパティで、同名・同意味のまま
+- 形を `RefCounted` にしたのは、HTTPRequest を `ReverbClient` の直接の子のまま保ち（ツリーの形が変わらない）、`queue_free` は従来どおり次のフレームまで Node を残すので、同じフレームに届く応答は世代と一致判定で捨てるため
+- テスト: 新規 `reverb_channel_auth_test.gd`（11 件）。既存の `reverb_client_*_test.gd`・`app_context_test.gd` は無改変
