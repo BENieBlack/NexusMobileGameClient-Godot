@@ -41,7 +41,7 @@ func test_handle_disconnect_retries_up_to_max_then_stops() -> void:
 
 ## 前提: 切断で _ws・socket_id・購読済みが残っている。期待: _handle_disconnect が空に戻す。
 func test_handle_disconnect_clears_connection_state() -> void:
-	_client._ws = WebSocketPeer.new()
+	_client._ws = ReverbSocket.new()
 	_client._socket_id = "1.2"
 	_client._is_subscribed = true
 	_client._handle_disconnect()
@@ -115,7 +115,7 @@ func test_guild_subscribe_and_unsubscribe_do_nothing_when_not_ready() -> void:
 	_client._socket_id = "1.2"
 	_client.subscribe_guild(1)  # トークンが無い
 	_client.unsubscribe_guild(1)  # _ws が無い
-	_client._ws = WebSocketPeer.new()
+	_client._ws = ReverbSocket.new()
 	_client.unsubscribe_guild(1)  # 接続前（STATE_OPEN でない）
 	assert_int(_client.get_child_count()).is_equal(children_before)
 
