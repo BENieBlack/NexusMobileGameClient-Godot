@@ -24,55 +24,14 @@ const DETAIL := "Overlay/Center/MailDetail"
 const RESULT := "Overlay/Center/ReceiveResult"
 const CONFIRM := "Overlay/Center/ConfirmDialog"
 
-var _api: GatedMailbox
+var _api: FakeMailboxRepositories.GatedMailbox
 var _items: FakeMailboxRepositories.FakeItems
 var _player: LocalPlayerRepository
 var _router: ScreenTestDoubles.FakeRouter
 
 
-## 応答を止められる偽の Repository（hold が真の間、応答を返さずに待つ。release で再開する）。
-class GatedMailbox:
-	extends FakeMailboxRepositories.FakeMailbox
-	signal released
-	var hold: bool = false
-
-	func release() -> void:
-		hold = false
-		released.emit()
-
-	func fetch_list(filter: MailFilter) -> FetchMailListResult:
-		var result := super.fetch_list(filter)
-		if hold:
-			await released
-		return result
-
-	func open(id: int, key: String) -> Result:
-		var result := super.open(id, key)
-		if hold:
-			await released
-		return result
-
-	func receive(id: int, key: String) -> ReceiveMailResult:
-		var result := super.receive(id, key)
-		if hold:
-			await released
-		return result
-
-	func receive_all(category: String, key: String) -> ReceiveAllMailResult:
-		var result := super.receive_all(category, key)
-		if hold:
-			await released
-		return result
-
-	func lock(id: int, is_locked: bool, key: String) -> Result:
-		var result := super.lock(id, is_locked, key)
-		if hold:
-			await released
-		return result
-
-
 func before_test() -> void:
-	_api = GatedMailbox.new()
+	_api = FakeMailboxRepositories.GatedMailbox.new()
 	_items = FakeMailboxRepositories.FakeItems.new()
 	_items.names["gold"] = "ゴールド"
 	_player = LocalPlayerRepository.new()
@@ -145,6 +104,18 @@ func _tap_row(screen: Node, index: int) -> void:
 func _press(screen: Node, path: String) -> void:
 	(_node(screen, path) as Button).pressed.emit()
 	await get_tree().process_frame
+
+
+## 暗幕のタップは、ホスト（Overlay）の gui_input に送る（Overlay/Dim は無い。OverlayHost のテストと同じ形）。
+func _tap_dim(screen: Node, event: InputEvent) -> void:
+	(_node(screen, OVERLAY) as Control).gui_input.emit(event)
+
+
+func _mouse_tap() -> InputEventMouseButton:
+	var tap := InputEventMouseButton.new()
+	tap.button_index = MOUSE_BUTTON_LEFT
+	tap.pressed = true
+	return tap
 
 
 # ---------------------------------------------------------------- 一覧の状態
@@ -243,7 +214,8 @@ func test_session_expired_on_list_goes_to_title() -> void:
 		ErrorMessages.text(AppError.new(AppError.Kind.SESSION_EXPIRED))
 	)
 	assert_bool((_node(screen, RETRY) as Button).visible).is_false()
-	await get_tree().create_timer(0.1).timeout
+	for i in 3:
+		await get_tree().process_frame
 	assert_array(_router.calls).is_equal(["title"])
 	# 待つ間・離れた後は操作を受けない
 	await _press(screen, RECEIVE_ALL)
@@ -403,16 +375,13 @@ func test_dim_tap_closes_only_when_idle() -> void:
 	await _tap_row(screen, 0)
 	_api.hold = true
 	await _press(screen, DETAIL + "/VBox/ReceiveButton")
-	var tap := InputEventMouseButton.new()
-	tap.button_index = MOUSE_BUTTON_LEFT
-	tap.pressed = true
-	(_node(screen, "Overlay/Dim") as Control).gui_input.emit(tap)
+	_tap_dim(screen, _mouse_tap())
 	await get_tree().process_frame
 	assert_int(screen.current_overlay()).is_equal(MailboxPresenter.Overlay.DETAIL)
 	_api.release()
 	await get_tree().process_frame
 	assert_int(screen.current_overlay()).is_equal(MailboxPresenter.Overlay.RESULT)
-	(_node(screen, "Overlay/Dim") as Control).gui_input.emit(tap)
+	_tap_dim(screen, _mouse_tap())
 	await get_tree().process_frame
 	assert_int(screen.current_overlay()).is_equal(MailboxPresenter.Overlay.NONE)
 
@@ -483,7 +452,7 @@ func test_unreceivable_mails_show_reason() -> void:
 func test_receive_final_errors_show_text_without_retry() -> void:
 	var expected := {20002: "すでに受け取り済みです", 20005: "期限が切れています", 20001: "メールが見つかりません"}
 	for code in expected:
-		_api = GatedMailbox.new()
+		_api = FakeMailboxRepositories.GatedMailbox.new()
 		_set_list([_mail(1, "a", false, _gold())])
 		var screen := await _show()
 		_api.receive_result = ReceiveMailResult.new(_business(code))
@@ -763,10 +732,7 @@ func test_confirm_not_closed_while_busy() -> void:
 	await _press(screen, RECEIVE_ALL)
 	_api.hold = true
 	await _press(screen, CONFIRM + "/VBox/ButtonRow/ConfirmButton")
-	var tap := InputEventMouseButton.new()
-	tap.button_index = MOUSE_BUTTON_LEFT
-	tap.pressed = true
-	(_node(screen, "Overlay/Dim") as Control).gui_input.emit(tap)
+	_tap_dim(screen, _mouse_tap())
 	await get_tree().process_frame
 	assert_int(screen.current_overlay()).is_equal(MailboxPresenter.Overlay.CONFIRM)
 	_api.release()

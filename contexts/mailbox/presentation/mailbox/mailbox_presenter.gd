@@ -108,9 +108,7 @@ func _ready() -> void:
 func _notification(what: int) -> void:
 	if what != NOTIFICATION_WM_GO_BACK_REQUEST:
 		return
-	if _flow.overlay_kind != Overlay.NONE:
-		_flow.close_overlay()
-	else:
+	if not _flow.handle_back_request():
 		_on_back_pressed()
 
 

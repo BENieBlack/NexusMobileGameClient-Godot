@@ -3,6 +3,8 @@
 ## 目的: mailbox_presenter.gd から、詳細・結果・確認の表示の切り替えと、既読・受け取り・ロック・一括受け取りの
 ##       「呼ぶ → 画面の項目へ即時反映 → 閉じるとき list を取り直す」の流れを切り出した。通信中（busy）・取り直しが要る
 ##       （_dirty）・タイトルへ戻る途中（is_leaving）の状態もここが持つ。一覧の取得・絞り込み・遷移は presenter 側。
+##       暗幕・排他の切り替え・戻る操作・通信中のゲートだけは共通部品 OverlayHost（シーンの Overlay ノード）に任せる
+##       （client_design.md 1-8。案B）。状態はここに残し、ホストの opened・closed から更新する。
 ##       UseCase の呼び出しと冪等キーは MailboxActions（client_design.md 4-2・5-1・5-2）。
 class_name MailboxOverlayFlow
 extends RefCounted
@@ -15,8 +17,17 @@ enum Overlay { NONE, DETAIL, RESULT, CONFIRM }
 ## 詳細の「再試行」で何をやり直すか
 enum DetailRetry { NONE, RECEIVE, LOCK }
 
-## タイトルへ戻る途中（その間は操作を受けない）
-var is_leaving: bool = false
+## ホストに登録する部品の種類（overlay_kind の Overlay とは、opened・closed の変換で対応させる）
+const KIND_DETAIL := &"detail"
+const KIND_RESULT := &"result"
+const KIND_CONFIRM := &"confirm"
+
+## タイトルへ戻る途中（その間は操作を受けない）。正はここで、ホストの is_leaving へ流す（逆は流さない。規則 8）
+var is_leaving: bool = false:
+	set(value):
+		is_leaving = value
+		if _host != null:
+			_host.is_leaving = value
 ## 通信中か（同時 1 リクエスト）と、何の通信か（詳細のボタンの出し方と閉じてよいかに使う）
 var busy: bool = false
 var busy_op: MailDetail.Busy = MailDetail.Busy.NONE
@@ -35,7 +46,9 @@ var _detail_mail: MailItem = null
 var _detail_retry: DetailRetry = DetailRetry.NONE
 ## 一括受け取りの確認で見せた対象のカテゴリ（空はすべて）
 var _confirm_category: String = ""
-var _overlay: Control
+var _host: OverlayHost
+## 詳細・確認から結果への切り替え中の印（host.open(RESULT) の前後だけ立つ）。立っている間の closed は取り直し・片づけをしない
+var _switching: bool = false
 var _detail: MailDetail
 var _result: ReceiveResult
 var _confirm: ConfirmDialog
@@ -60,19 +73,25 @@ func setup(
 	_mails = mails
 	_reload = reload
 	_go_title = go_title
-	_overlay = root.get_node("Overlay")
 	_detail = root.get_node("Overlay/Center/MailDetail")
 	_result = root.get_node("Overlay/Center/ReceiveResult")
 	_confirm = root.get_node("Overlay/Center/ConfirmDialog")
-	root.get_node("Overlay/Dim").gui_input.connect(_on_dim_input)
+	_host = root.get_node("Overlay")
+	# 3 部品とも暗幕あり（タップで閉じる）。通信中のゲートは can_close（1-8）
+	_host.register(KIND_DETAIL, _detail, OverlayHost.DimType.ACTION, _can_close_detail)
+	_host.register(KIND_RESULT, _result, OverlayHost.DimType.ACTION, _can_close_other)
+	_host.register(KIND_CONFIRM, _confirm, OverlayHost.DimType.ACTION, _can_close_other)
+	_host.opened.connect(_on_host_opened)
+	_host.closed.connect(_on_host_closed)
+	_host.is_leaving = is_leaving
 	_detail.receive_pressed.connect(_on_detail_receive_pressed)
 	_detail.lock_pressed.connect(_on_detail_lock_pressed)
-	_detail.close_pressed.connect(close_overlay)
+	_detail.close_pressed.connect(request_close)
 	_detail.retry_pressed.connect(_on_detail_retry_pressed)
-	_result.close_pressed.connect(close_overlay)
+	_result.close_pressed.connect(request_close)
 	_confirm.confirmed.connect(_on_confirm_pressed)
 	_confirm.retry_pressed.connect(_on_confirm_pressed)
-	_confirm.cancelled.connect(close_overlay)
+	_confirm.cancelled.connect(request_close)
 
 
 ## 画面が解放された・ツリーの外か。flow は RefCounted で await のあとも生き残るので、解放済みの _root を触らない。
@@ -98,10 +117,13 @@ func set_busy(value: bool, op: MailDetail.Busy) -> void:
 
 ## 行のタップ。詳細を重ね、未読なら裏で既読にする（詳細はすぐ出す。本文・添付は一覧で返っている）。
 func open_detail(mail: MailItem) -> void:
+	# 先に開く。開けなかったとき（遷移中など）は、開いている別の詳細の表示・状態を上書きしない
+	if not _host.open(KIND_DETAIL):
+		return
+	# opened は同期で出るので、ここで overlay_kind は DETAIL（_open_in_background の判定に影響しない）
 	_detail_mail = mail
 	_detail_retry = DetailRetry.NONE
 	_detail.show_mail(mail, _views_of.call(mail))
-	_show_overlay(Overlay.DETAIL)
 	if mail.is_unread:
 		await _open_in_background(mail)
 
@@ -155,7 +177,7 @@ func _on_detail_receive_pressed() -> void:
 		mail.is_received = true
 		_dirty = true
 		_list.refresh_row(mail)
-		_show_result("", result.views)
+		await _show_result("", result.views)
 		return
 	# 受け取りの前の open は成功している（サーバー側は既読）。閉じるとき取り直して揃える
 	if result.failed_step != ReceiveMailResult.FailedStep.OPEN and mail.is_unread:
@@ -214,7 +236,7 @@ func show_receive_all_confirm(filter: MailFilter) -> void:
 	_confirm.show_confirm(
 		MailboxText.bulk_confirm_text(_confirm_category), MailboxText.bulk_confirm_note(filter)
 	)
-	_show_overlay(Overlay.CONFIRM)
+	_host.open(KIND_CONFIRM)
 
 
 ## 確認の「受け取る」と、失敗後の「再試行」。確認は失敗しても閉じない。
@@ -232,7 +254,7 @@ func _on_confirm_pressed() -> void:
 	_confirm.set_busy(false)
 	if result.ok:
 		_dirty = true
-		_show_result(
+		await _show_result(
 			MailboxText.receive_all_count_text(result.total_count),
 			MailboxText.merge_views(result.views)
 		)
@@ -247,49 +269,59 @@ func _on_confirm_pressed() -> void:
 # --- 重ねる部品 ---
 
 
+## 結果を重ねる。詳細・確認が開いていれば、ホストがそれを closing → closed してから結果を開く（ゲートは見ない）。
+## 切り替え中の印は、open の前に立て、戻り値に関係なく直後に必ず倒す（1-8）。
 func _show_result(sub_text: String, views: Array[MailContentView]) -> void:
 	_result.show_result(sub_text, views)
-	_show_overlay(Overlay.RESULT)
+	_switching = true
+	var opened := _host.open(KIND_RESULT)
+	_switching = false
+	# 開けなかったとき: 遷移中なら何も閉じていないので放置する。部品が解放済みで、先に詳細・確認だけ閉じたときは、
+	# その closed を印で無視したので、ここで取り直しと片づけをする（まれ）
+	if not opened and overlay_kind == Overlay.NONE:
+		_detail_mail = null
+		await _reload_if_dirty()
 
 
-func _show_overlay(kind: Overlay) -> void:
-	overlay_kind = kind
-	_overlay.visible = kind != Overlay.NONE
-	_detail.visible = kind == Overlay.DETAIL
-	_result.visible = kind == Overlay.RESULT
-	_confirm.visible = kind == Overlay.CONFIRM
+## ユーザーの閉じる操作（部品の「閉じる」「やめる」）。ゲートを見て閉じる。取り直しは closed の受け手が行う。
+func request_close() -> void:
+	_host.request_close()
 
 
-## 重ねる部品を閉じて、書き込みが成功していたら list を取り直す（5-1）。通信中は閉じない。
-func close_overlay() -> void:
-	if overlay_kind == Overlay.NONE or not _can_close_overlay():
+## Android の戻る操作。重ねた部品があれば閉じる（通信中は無視）ので true。無ければ false（画面の「戻る」へ流す）。
+func handle_back_request() -> bool:
+	return _host.handle_back_request()
+
+
+## 詳細が閉じてよいか。既読の記録（裏の open）の間だけ閉じられる。
+func _can_close_detail() -> bool:
+	return not is_leaving and (not busy or busy_op == MailDetail.Busy.OPEN)
+
+
+## 結果・確認が閉じてよいか。通信中でなければ閉じられる。
+func _can_close_other() -> bool:
+	return not is_leaving and not busy
+
+
+## 部品が開いた（切り替えで結果が開いた場合も）。overlay_kind はここだけで更新する。
+func _on_host_opened(kind: StringName) -> void:
+	match kind:
+		KIND_DETAIL:
+			overlay_kind = Overlay.DETAIL
+		KIND_RESULT:
+			overlay_kind = Overlay.RESULT
+		KIND_CONFIRM:
+			overlay_kind = Overlay.CONFIRM
+
+
+## 部品が閉じた。closed の受け手はここだけ。順序は「先に overlay_kind = NONE、次に印を見て片づけ・取り直し」。
+## 切り替え（詳細・確認→結果）の closed は印が立っているので何もしない（結果を閉じたときに 1 回だけ行う。5-1・5-3）。
+func _on_host_closed(_kind: StringName) -> void:
+	overlay_kind = Overlay.NONE
+	if _switching:
 		return
 	_detail_mail = null
-	_show_overlay(Overlay.NONE)
 	await _reload_if_dirty()
-
-
-## 閉じてよいか。詳細は既読の記録（裏の open）の間だけ閉じられる。結果・確認は通信中でなければ閉じられる。
-func _can_close_overlay() -> bool:
-	if is_leaving:
-		return false
-	if overlay_kind == Overlay.DETAIL:
-		return not busy or busy_op == MailDetail.Busy.OPEN
-	return not busy
-
-
-## 暗幕のタップ（マウス左・タッチ）で閉じる。通信中は閉じない（結果を取りこぼさない）。
-func _on_dim_input(event: InputEvent) -> void:
-	var is_tap := (
-		(
-			event is InputEventMouseButton
-			and (event as InputEventMouseButton).pressed
-			and (event as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT
-		)
-		or (event is InputEventScreenTouch and (event as InputEventScreenTouch).pressed)
-	)
-	if is_tap:
-		await close_overlay()
 
 
 func _reload_if_dirty() -> void:
