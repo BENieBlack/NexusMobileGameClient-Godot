@@ -1,10 +1,11 @@
-[gd_scene load_steps=6 format=3]
+[gd_scene load_steps=7 format=3]
 
 [ext_resource type="Script" path="res://contexts/information/presentation/information/information_presenter.gd" id="1_information"]
 [ext_resource type="Theme" path="res://assets/ui/casual_theme.tres" id="2_theme"]
 [ext_resource type="VideoStream" path="res://assets/video/bg_loop.ogv" id="3_video"]
 [ext_resource type="PackedScene" path="res://core/presentation/background_moon/background_moon.tscn" id="4_moon"]
 [ext_resource type="PackedScene" path="res://contexts/information/presentation/information/information_body.tscn" id="5_body"]
+[ext_resource type="Script" path="res://core/presentation/overlay_host.gd" id="6_overlay_host"]
 
 [node name="Information" type="Control"]
 layout_mode = 3
@@ -186,6 +187,7 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
+script = ExtResource("6_overlay_host")
 
 [node name="InformationBody" parent="BodyOverlay" instance=ExtResource("5_body")]
 layout_mode = 1

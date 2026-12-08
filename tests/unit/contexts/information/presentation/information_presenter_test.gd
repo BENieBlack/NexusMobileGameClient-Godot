@@ -428,6 +428,91 @@ func test_android_back_closes_body_first() -> void:
 	assert_array(_router.calls).is_equal(["home"])
 
 
+## 前提: 本文が無い。期待: handle_back_request は false（画面の「戻る」へ流す）。開いていれば true で閉じる。
+func test_host_back_request_is_false_without_body() -> void:
+	var items := _items([1])
+	_list_api.result = FetchInformationListResult.new(null, items)
+	var screen := await _show(items)
+	var host := _node(screen, OVERLAY) as OverlayHost
+	assert_bool(host.handle_back_request()).is_false()
+	(_rows(screen)[0] as InformationRow).pressed.emit()
+	await get_tree().process_frame
+	assert_bool(host.handle_back_request()).is_true()
+	assert_bool(screen.is_body_open()).is_false()
+	assert_array(_router.calls).is_empty()
+
+
+## 前提: 本文が開いている。期待: 全面のタップ（マウス左・タッチ）では閉じない（FULLSCREEN。暗幕も出ない）。
+func test_body_not_closed_by_fullscreen_tap() -> void:
+	var items := _items([1])
+	_list_api.result = FetchInformationListResult.new(null, items)
+	var screen := await _show(items)
+	(_rows(screen)[0] as InformationRow).pressed.emit()
+	await get_tree().process_frame
+	var host := _node(screen, OVERLAY) as OverlayHost
+	var mouse := InputEventMouseButton.new()
+	mouse.button_index = MOUSE_BUTTON_LEFT
+	mouse.pressed = true
+	host.gui_input.emit(mouse)
+	var touch := InputEventScreenTouch.new()
+	touch.pressed = true
+	host.gui_input.emit(touch)
+	assert_bool(screen.is_body_open()).is_true()
+	assert_bool(host.has_dim()).is_false()
+
+
+## 前提: 一覧から「戻る」を押した（遷移中）。期待: 行を押しても本文は開かない。
+func test_body_not_opened_while_leaving() -> void:
+	var items := _items([1])
+	_list_api.result = FetchInformationListResult.new(null, items)
+	var screen := await _show(items)
+	(_node(screen, BACK) as Button).pressed.emit()
+	(_rows(screen)[0] as InformationRow).pressed.emit()
+	await get_tree().process_frame
+	assert_bool(screen.is_body_open()).is_false()
+	assert_bool((_node(screen, MARGIN) as Control).visible).is_true()
+
+
+## 前提: 「戻る」を押した後・セッション切れの後。期待: OverlayHost の is_leaving が真になり、close / request_close は false。
+func test_leaving_syncs_to_body_host() -> void:
+	var items := _items([1])
+	_list_api.result = FetchInformationListResult.new(null, items)
+	var screen := await _show(items)
+	var host := _node(screen, OVERLAY) as OverlayHost
+	(_node(screen, BACK) as Button).pressed.emit()
+	assert_bool(host.is_leaving).is_true()
+	assert_bool(host.close()).is_false()
+	assert_bool(host.request_close()).is_false()
+
+
+func test_session_expired_syncs_leaving_to_body_host() -> void:
+	_list_api.result = FetchInformationListResult.new(_error(AppError.Kind.SESSION_EXPIRED))
+	var screen := await _show(_items([1]))
+	var host := _node(screen, OVERLAY) as OverlayHost
+	assert_bool(host.is_leaving).is_true()
+	assert_bool(host.close()).is_false()
+	assert_bool(host.request_close()).is_false()
+	await get_tree().create_timer(0.1).timeout
+
+
+## 前提: 取得中（通信中）の本文。期待: Android の戻る操作でも閉じられ、その後の応答は捨てられる（既読にならない）。
+func test_back_closes_body_while_loading_and_discards_response() -> void:
+	var items := _items([1])
+	_list_api.result = FetchInformationListResult.new(null, items)
+	_body_api.hold = true
+	var screen := await _show(items)
+	(_rows(screen)[0] as InformationRow).pressed.emit()
+	await get_tree().process_frame
+	assert_bool(screen.is_body_open()).is_true()
+	screen.notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST)
+	assert_bool(screen.is_body_open()).is_false()
+	assert_array(_router.calls).is_empty()
+	_body_api.release()
+	await get_tree().process_frame
+	assert_bool(_read.is_read(1)).is_false()
+	assert_int(screen.body_state()).is_equal(InformationBody.State.IDLE)
+
+
 ## 前提: 取り直しが SESSION_EXPIRED。期待: セッション切れの文を出し、待ったあとタイトルへ（戻るは受けない）。
 func test_session_expired_goes_to_title() -> void:
 	_list_api.result = FetchInformationListResult.new(_error(AppError.Kind.SESSION_EXPIRED))
