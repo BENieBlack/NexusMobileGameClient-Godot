@@ -94,6 +94,14 @@ var _transport_error_logged: bool = false
 # チャンネル認証用の一時 HTTPRequest
 var _auth_http: HTTPRequest = null
 
+## 接続の世代。stop()・切断・接続のやり直しで進める。認証の POST を送った時点の世代を応答の closure が持ち、
+## 応答が届いたときに世代が違えば（旧い接続への応答）購読を送らず捨てる。socket_id は接続ごとに変わり、
+## 旧い応答の auth は新しい接続では使えないため。stop() 後の応答で _ws が null のまま送ることも防ぐ
+var _connection_epoch: int = 0
+
+## 応答待ちのギルド認証の HTTPRequest（チャンネル名 → HTTPRequest）。stop()・切断・脱退で捨てる
+var _guild_https: Dictionary = {}
+
 # start で受け取った、チャンネル認証に使うプレイヤー ID とアクセストークン、接続先と認証先
 var _endpoint: ReverbEndpoint = null
 var _user_id: String = ""
@@ -130,7 +138,8 @@ func _process(delta: float) -> void:
 				_handle_disconnect()
 				return
 			# 受信パケットを処理
-			while _ws.get_available_packet_count() > 0:
+			# 防御: 受け手が受信の処理中に stop() を呼ぶと _ws が null になる（現状、その経路があるかは未確認）
+			while _ws != null and _ws.get_available_packet_count() > 0:
 				var raw: PackedByteArray = _ws.get_packet()
 				_handle_message(raw.get_string_from_utf8())
 
@@ -171,9 +180,8 @@ func set_access_token(access_token: String) -> void:
 func stop() -> void:
 	_halt_reason = HaltReason.STOPPED  # 再接続も、画面復帰の再開もしない
 	# 旧セッションの認証の応答が、のちの start() の新しい接続の状態を変えないよう、通信中の HTTPRequest を捨てる
-	if _auth_http != null:
-		_auth_http.queue_free()
-		_auth_http = null
+	# （個人・ギルドの両方）
+	_discard_pending_auth()
 	if _ws != null:
 		_ws.close()
 		_ws = null
@@ -199,10 +207,19 @@ func subscribe_guild(guild_id: int) -> void:
 	print("[Reverb] ギルドチャンネル認証リクエスト送信")
 
 	# presence チャンネルも認証が必要なため HTTPRequest で auth を取得する
+	if _guild_https.has(channel_name):
+		_guild_https[channel_name].queue_free()  # 同じチャンネルの応答待ちは新しい方に置き換える
 	var auth_http := HTTPRequest.new()
 	add_child(auth_http)
+	_guild_https[channel_name] = auth_http
+	var epoch := _connection_epoch
 	auth_http.request_completed.connect(
 		func(result: int, code: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
+			# 旧い接続・stop()・脱退のあとに届いた応答は捨てる
+			if epoch != _connection_epoch or _guild_https.get(channel_name) != auth_http:
+				auth_http.queue_free()
+				return
+			_guild_https.erase(channel_name)
 			_on_guild_auth_completed(result, code, body, channel_name, auth_http)
 	)
 
@@ -214,6 +231,11 @@ func subscribe_guild(guild_id: int) -> void:
 
 ## ギルドから脱退したときに呼び出す（presence-guild.{guild_id} の購読を解除する）
 func unsubscribe_guild(guild_id: int) -> void:
+	# 応答待ちの購読があれば、脱退後に届いて購読し直さないよう捨てる
+	var pending_channel := "presence-guild." + str(guild_id)
+	if _guild_https.has(pending_channel):
+		_guild_https[pending_channel].queue_free()
+		_guild_https.erase(pending_channel)
 	if _ws == null or _ws.get_ready_state() != WebSocketPeer.STATE_OPEN:
 		push_warning("[Reverb] WebSocket 未接続のためギルドチャンネル購読解除できません")
 		return
@@ -228,6 +250,7 @@ func unsubscribe_guild(guild_id: int) -> void:
 # WebSocket 接続処理
 # ============================================================
 func _do_connect() -> void:
+	_discard_pending_auth()
 	_socket_id = ""
 	_is_subscribed = false
 	_ping_timer = 0.0
@@ -259,7 +282,20 @@ func _passes_transport_policy(url: String) -> bool:
 	return false
 
 
+## 応答待ちの認証（個人・ギルド）を、旧い接続のものとして捨てる。世代を進めるので、同じフレームに届いて
+## closure が走る応答も捨てられる（queue_free は次のフレームまで Node を残すため）
+func _discard_pending_auth() -> void:
+	_connection_epoch += 1
+	if _auth_http != null:
+		_auth_http.queue_free()
+		_auth_http = null
+	for http: HTTPRequest in _guild_https.values():
+		http.queue_free()
+	_guild_https.clear()
+
+
 func _handle_disconnect() -> void:
+	_discard_pending_auth()
 	_ws = null
 	_socket_id = ""
 	_is_subscribed = false
@@ -364,10 +400,16 @@ func _authenticate_channel() -> void:
 	# 一時 HTTPRequest で認証APIを叩く
 	if _auth_http != null:
 		_auth_http.queue_free()
-	_auth_http = HTTPRequest.new()
-	add_child(_auth_http)
-	_auth_http.request_completed.connect(
+	var http := HTTPRequest.new()
+	_auth_http = http
+	add_child(http)
+	var epoch := _connection_epoch
+	http.request_completed.connect(
 		func(result: int, code: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
+			# 旧い接続・stop() のあとに届いた応答は捨てる（新しい接続の _auth_http も触らない）
+			if epoch != _connection_epoch or _auth_http != http:
+				http.queue_free()
+				return
 			_on_auth_completed(result, code, body, channel_name)
 	)
 
@@ -376,7 +418,7 @@ func _authenticate_channel() -> void:
 	var body: String = request["body"]
 
 	print("[Reverb] チャンネル認証リクエスト送信")
-	auth_post_sender.call(_auth_http, url, headers, body)
+	auth_post_sender.call(http, url, headers, body)
 
 
 ## チャンネル認証の POST の組み立て（送信はしない）。url は endpoint の auth_url、
@@ -437,6 +479,10 @@ func _mark_subscribe_failed() -> void:
 
 
 func _subscribe_channel(channel_name: String, auth_str: String) -> void:
+	if _ws == null:
+		# 切断・stop() との競合（世代で捨てきれなかった分）。送る相手がいない
+		push_warning("[Reverb] WebSocket が無いため購読を送れません")
+		return
 	var msg := JSON.stringify(
 		{"event": "pusher:subscribe", "data": {"channel": channel_name, "auth": auth_str}}
 	)
