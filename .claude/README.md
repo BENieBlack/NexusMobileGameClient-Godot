@@ -56,7 +56,7 @@ NexusMobileGameClient-Godot/
 |---------|------|
 | [language.md](./language.md) | **言語設定（日本語で対応）** |
 | [architecture.md](./architecture.md) | アーキテクチャ設計（3 層・コンテキスト・依存ルール・命名・移行方針） |
-| [coding-standards.md](./coding-standards.md) | コーディング規約 |
+| [coding-standards.md](./coding-standards.md) | コーディング規約（コメント・ログ・画面に重ねる部品など） |
 | [api.md](./api.md) | サーバAPIとの通信仕様 |
 | [implementation-history.md](./implementation-history.md) | **実装履歴** |
 | `docs/design/<機能>/client_design.md` | 機能ごとのクライアント設計 |
