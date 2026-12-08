@@ -1,6 +1,6 @@
 ## 「今日配られた報酬」の 1 行（client_design.md 1-2）: ItemIcon（56）＋「名前 x数量」。
 ##
-## 名前の規則は今の build_text のまま（LoginBonusPresenter.build_row_text）。
+## 名前の規則は今の build_text のまま（LoginBonusText.build_row_text）。
 ## タップ: 全ノード mouse_filter = IGNORE（閉じるタップを TapCatcher へ通す。1-1）。
 class_name RewardRow
 extends HBoxContainer
@@ -14,4 +14,4 @@ const ICON_SIZE := 56
 
 func setup(display: LoginBonusDisplay) -> void:
 	_icon.setup(display.icon_type, display.bonus.id, display.item_type, ICON_SIZE)
-	_label.text = LoginBonusPresenter.build_row_text(display)
+	_label.text = LoginBonusText.build_row_text(display)

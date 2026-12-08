@@ -2,7 +2,7 @@
 ##
 ## 目的: 「N 日目」「＋n」「VIP ボーナス　VIP n」などの文字を 1 か所に置き、presenter・部品・テストが同じ文字を使う。
 ##       言語は ja 固定（overview 7 節 h）。数量の桁区切りは NumberText（ホームと同じ規則）。
-## 名前はマスに出さない（C3）。名前は「今日配られた報酬」の行だけ（LoginBonusPresenter.build_row_text）。
+## 名前はマスに出さない（C3）。名前は「今日配られた報酬」の行だけ（LoginBonusText.build_row_text）。
 class_name CalendarText
 extends RefCounted
 

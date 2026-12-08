@@ -83,6 +83,8 @@ LoginBonus (Control, login_bonus_presenter.gd)         … 入口 entry を @exp
 | `calendar_cell.tscn`（`CalendarCell`） | マス 1 つ。「N 日目」・`ItemIcon`・数量・「＋n」・「今日」の印・縁取り・スタンプ（`TextureRect`）。状態は `apply_state(state, play)` で切り替える（`play = false` が最終状態へ飛ぶ入口。6 節。引数は常にこの 2 つに統一） | `CalendarCellView` |
 | `reward_row.tscn`（`RewardRow`） | 「今日配られた報酬」の 1 行: `ItemIcon`（56）＋「名前 x数量」（名前の規則は今の `build_text` のまま） | `LoginBonusDisplay` |
 | `stamp_player.gd`（`StampPlayer`、RefCounted） | スタンプのアニメーションの再生・即時完了。`Tween` はホストの Node から作る（6 節） | セル、開始の遅れ |
+| `login_bonus_receive_flow.gd`（`LoginBonusReceiveFlow`、RefCounted） | 受け取りボタンの置き場の表示・押下・冪等キー・成功／失敗の分岐・業務エラーの取り直し（3-2・3-4）。画面の作り直しは `succeeded`・`refreshed` の signal で presenter へ返す（のち presenter から切り出した） | ボタン・メッセージ・UseCase、`is_leaving` と `go_title` の Callable |
+| `login_bonus_text.gd`（`LoginBonusText`、RefCounted） | 報酬の文字（`build_text`・`build_row_text`）の静的関数。presenter の同名の静的関数はここへ委譲する（のち presenter から切り出した） | `LoginBonusDisplay` |
 | `item_icon.tscn`（`ItemIcon`、`core/presentation/item_icon/`） | アイコンの共通部品（5 節）。ログインボーナス・ホームで共用 | `type`・`id`・`mst_item_type`・サイズ |
 
 1 マスのノード数は、ルート 1＋「N 日目」ラベル・アイコン・数量ラベル・「＋n」ラベル・「今日」印・スタンプで 6〜7。14 マスで約 100 ノード（非機能「マスごとに数個」の範囲）。
@@ -228,7 +230,7 @@ LoginBonus (Control, login_bonus_presenter.gd)         … 入口 entry を @exp
 | --- | --- | --- | --- | --- |
 | POST `/auth/login`（既存） | タイトルの LOGIN 段階（変更なし） | なし | 付ける（既存） | 末尾に追加された 2 キー `login_bonus_calendar`・`vip_login_bonus_calendar`（常にキーはあり、マスターが無いと `null`）を読む（4 節）。`login_bonus_list` は今のまま |
 | POST `/login_bonus/list`（新） | `FROM_HOME` で画面を開いた直後に 1 回（`FetchLoginBonusCalendarsUseCase`）。再受け取りのエラーの後の取り直しにも使う | `{}` | **付けない**（サーバーは任意。同じキーは 24 時間 2xx を再生して古い状態が返るため、使い回さない。毎回新規にする案は採らず、キー自体を持たない。サーバー api.md 7.1。エラーも 299 で保存される） | `login_bonus_calendar`・`vip_login_bonus_calendar`（login の新キーと同じ形。`is_granted_now` は常に偽。`updated_resources`・`login_bonus_list` は無い）を `LoginBonusCalendars` に |
-| POST `/login_bonus/receive`（新） | 受け取りボタンのタップ（`ReceiveVipLoginBonusUseCase`） | `mst_vip_login_bonus_id`（`vip_login_bonus_calendar.mst_vip_login_bonus_id` をそのまま送る） | **付ける**（presenter が `_receive_key` に保持。3-4） | `updated_resources` を所持数へ（3-3）、`vip_login_bonus_calendar`（`is_granted_now` 真・`can_re_receive` 偽）で VIP の段を置き換え、`login_bonus_list` を「今日配られた報酬」の行へ、`trx_vip_login_bonus` は照合用（4 節） |
+| POST `/login_bonus/receive`（新） | 受け取りボタンのタップ（`ReceiveVipLoginBonusUseCase`） | `mst_vip_login_bonus_id`（`vip_login_bonus_calendar.mst_vip_login_bonus_id` をそのまま送る） | **付ける**（`LoginBonusReceiveFlow` の `_key` に保持。のち presenter から移した。3-4） | `updated_resources` を所持数へ（3-3）、`vip_login_bonus_calendar`（`is_granted_now` 真・`can_re_receive` 偽）で VIP の段を置き換え、`login_bonus_list` を「今日配られた報酬」の行へ、`trx_vip_login_bonus` は照合用（4 節） |
 
 ### 3-2. タイミングと失敗時
 
@@ -238,16 +240,16 @@ LoginBonus (Control, login_bonus_presenter.gd)         … 入口 entry を @exp
 
 **受け取りボタン**（`FROM_LOGIN`・`FROM_HOME` 共通）:
 
-1. タップ → ボタンを無効化して「受け取り中…」にする（**二重タップの防止**。応答が戻るまで再度押せない）。`_receive_key` が空なら作る
-2. `await receive_vip_login_bonus.handle(mst_id, _receive_key)`
-3. **成功**: メモリが更新済み。`GetLoginBonusScreenUseCase` で画面の値を作り直して描画し、VIP の今日のマスに**スタンプのアニメーション**（T5・K1。6 節）。ボタンは消す。「今日配られた報酬」の行には、応答の `login_bonus_list` の報酬を足す（`FROM_LOGIN` は既存の行の後ろ、`FROM_HOME` は行が無いので新しく出す。12 節 Q-3）。再受け取りの旨の `NoticeLabel` は、VIP の段が `is_granted_now` なので出ない。`_receive_key` を空に戻す
+1. タップ → ボタンを無効化して「受け取り中…」にする（**二重タップの防止**。応答が戻るまで再度押せない）。`LoginBonusReceiveFlow` の `_key` が空なら作る
+2. `await receive_vip_login_bonus.handle(mst_id, _key)`
+3. **成功**: メモリが更新済み。`GetLoginBonusScreenUseCase` で画面の値を作り直して描画し、VIP の今日のマスに**スタンプのアニメーション**（T5・K1。6 節）。ボタンは消す。「今日配られた報酬」の行には、応答の `login_bonus_list` の報酬を足す（`FROM_LOGIN` は既存の行の後ろ、`FROM_HOME` は行が無いので新しく出す。12 節 Q-3）。再受け取りの旨の `NoticeLabel` は、VIP の段が `is_granted_now` なので出ない。`_key（LoginBonusReceiveFlow）` を空に戻す
 4. **失敗**: `AppError.kind` で分ける。
-   - `BUSINESS`（HTTP 299 の `error_code` 26001〜26003。26001 = 今日の段でない・既に受け取り済み、26002 = 今のレベルのボーナスが無い・ID 不一致、26003 = マスターに報酬行が無い。**クライアントはコードで分岐しない**。サーバー api.md 6 節）: **状態を取り直す**（`FetchLoginBonusCalendarsUseCase`）→ 画面を更新（アニメーションなし。ボタンは取得結果で出し直し）→ 短いメッセージ（Toast「状態を更新しました」）。`_receive_key` は**新しく作り直す**（業務エラー 299 も 24 時間保存され、同じキーで再送すると状態が変わっても古いエラーが返り続ける。3-4）。再取得の結果でボタンが出たときだけ、新しいキーで送れる。26003 はマスターの設定ミスで、再取得すると `can_re_receive` が偽になりボタンが消える
-   - `NETWORK`・`SERVER_BUSY`・`CONFLICT`・`SERVER_ERROR` など再試行できるもの: ボタンの下に `ErrorMessages.text(error)` を出し、ボタンを有効に戻す。再タップは**同じ `_receive_key`** で送る（`IdempotencyKey.can_reuse`。サーバーが先に処理していても同じ応答が返る）
+   - `BUSINESS`（HTTP 299 の `error_code` 26001〜26003。26001 = 今日の段でない・既に受け取り済み、26002 = 今のレベルのボーナスが無い・ID 不一致、26003 = マスターに報酬行が無い。**クライアントはコードで分岐しない**。サーバー api.md 6 節）: **状態を取り直す**（`FetchLoginBonusCalendarsUseCase`）→ 画面を更新（アニメーションなし。ボタンは取得結果で出し直し）→ 短いメッセージ（Toast「状態を更新しました」）。`_key（LoginBonusReceiveFlow）` は**新しく作り直す**（業務エラー 299 も 24 時間保存され、同じキーで再送すると状態が変わっても古いエラーが返り続ける。3-4）。再取得の結果でボタンが出たときだけ、新しいキーで送れる。26003 はマスターの設定ミスで、再取得すると `can_re_receive` が偽になりボタンが消える
+   - `NETWORK`・`SERVER_BUSY`・`CONFLICT`・`SERVER_ERROR` など再試行できるもの: ボタンの下に `ErrorMessages.text(error)` を出し、ボタンを有効に戻す。再タップは**同じ `_key`** で送る（`IdempotencyKey.can_reuse`。サーバーが先に処理していても同じ応答が返る）
    - `RATE_LIMITED`: `ErrorView` の待ち（`retry_after` の間ボタンを無効にし、文の N を 1 秒ごとに減らす。受け取りの失敗も `_receive_message`・`_receive_button` を `ErrorView` に渡して同じ動きにする。[title-to-home 1-3](../title-to-home/client_design.md)）
    - `SESSION_EXPIRED`: メッセージを見せてタイトルへ（agreement と同じ）
    - `MAINTENANCE`: メンテナンスの文言（`ErrorMessages`）
-5. 受け取り中に画面を離れた（ホームへ戻った）場合も、応答後に画面を触らない（1-5 の 4）。**受け取り中は、タップで閉じない**（`_is_receiving` の間は `TapCatcher` の閉じる処理を無効にする。ボタンの二重タップが画面を閉じて所持数の反映前にホームへ戻るのを防ぐ）。通信は `ApiClient` のタイムアウトで終わり、失敗の表示のあとは閉じられる
+5. 受け取り中に画面を離れた（ホームへ戻った）場合も、応答後に画面を触らない（1-5 の 4）。**受け取り中は、タップで閉じない**（`LoginBonusReceiveFlow.is_receiving` の間は `TapCatcher` の閉じる処理を無効にする。ボタンの二重タップが画面を閉じて所持数の反映前にホームへ戻るのを防ぐ）。通信は `ApiClient` のタイムアウトで終わり、失敗の表示のあとは閉じられる
 
 **取り直しに失敗**したとき（BUSINESS の後の list も失敗）: 今の画面の表示は維持し、ボタンを消してエラー文を出す（古い状態でボタンを押させない）。
 
@@ -268,10 +270,10 @@ LoginBonus (Control, login_bonus_presenter.gd)         … 入口 entry を @exp
 
 ### 3-4. 冪等キー
 
-- receive だけ付ける。**キーの寿命は「ひとつの操作」**（title-to-home 3-4 と同じ）。presenter が `_receive_key` に持ち、`IdempotencyKey.generate()` で作る
+- receive だけ付ける。**キーの寿命は「ひとつの操作」**（title-to-home 3-4 と同じ）。`LoginBonusReceiveFlow` が `_key` に持ち（のち presenter から移した）、`IdempotencyKey.generate()` で作る
 - **同じキーで再送してよいのは、応答が届かなかったとき（通信断・409・503）だけ**（成功済みなら保存済みの同じ応答が返り、配らない）。**業務エラー（299。26001〜26003）の後・成功の後・list で取り直した後の送信は、必ず新しいキー**（`IdempotencyKey.can_reuse(error.kind)` が偽）。サーバー api.md 6.1 の約束
 - 状態の取得（list）には**付けない**（上の表。サーバー api.md 7.1）。list を再試行するときも付けない
-- テストで固定する: BUSINESS の後の `_receive_key` が変わる・list のリクエストに `X-Unique-Request-Identifier` が無い（9 節）
+- テストで固定する: BUSINESS の後の `_key`（`LoginBonusReceiveFlow`）が変わる・list のリクエストに `X-Unique-Request-Identifier` が無い（9 節）
 - ヘッダーの `X-Master-Hash`・`X-Platform`・`Accept-Language` は `ApiClient` が付ける（変更なし）
 
 ## 4. Response からモデルへの対応と null の扱い
@@ -423,6 +425,7 @@ S2 のマージ後の差分は直し済み（12 節）。V2 と V3 は別の PR�
 「前提 → 操作 → 期待」をテストごとに書く（coding-standards の規約 7）。偽物の Repository は `tests/unit/contexts/login/domain/fake_login_repositories.gd` に足す。
 
 **V2**
+- `LoginBonusReceiveFlow`・`LoginBonusText`（presenter から切り出した部品。画面なしの単体テスト）: 受け取りの成功（キーを捨てる）・通信断の再送は同じキー・業務エラーで新しいキー＋取り直し（失敗なら表示を消す）・SESSION_EXPIRED で `go_title`・離れる途中は送らない、報酬の文字（名前・無償ダイヤの固定名・種別と ID・グレード・字下げなし）
 - `ItemIconResolver`: `items/<id>` が在る → そのキー。無い＋`mst_item_type` あり → `category_*`。両方無い → `unknown`。`type` が `unit`・`equipment`・`stamina`・`paid_diamond`・未知 → `unknown`（`items/` に同じ ID があっても引かない）。`id` が空 → `unknown`。述語が全て偽 → 常に `unknown`（空にならない）
 - `ItemIconTable`: 生成物の全キーが `has_key` で真・`texture_of` が `null` でない（`preload` の実在）。`fallback/unknown` と `ui/stamp_check` が必ず在る
 - `ItemIcon`: `setup` で `texture` が入る・存在しない ID でもエラー・空表示にならない（シーンを作るテスト）
@@ -437,7 +440,7 @@ S2 のマージ後の差分は直し済み（12 節）。V2 と V3 は別の PR�
 - `ReceiveVipLoginBonusResponse`: `trx_vip_login_bonus`・`login_bonus_list`・`vip_login_bonus_calendar`・`updated_resources` の取り出し・各キー欠落でも失敗にしない・`vip_login_bonus_calendar` が `is_granted_now` 真・`can_re_receive` 偽で VIP の段になる
 - `LoginResponse`: 新キー無しの旧応答で `login_bonus_calendars` が空、`login_bonus_list` は従来どおり。新キーがあっても既存の項目は変わらない
 - `GetLoginBonusScreenUseCase`（**中核。表の全行**）: 今日の段（`last_day` = 1・中間・`cycle_days`）・今日の段でない・`is_granted_today` が真で `last_day` が範囲外・`is_granted_now` が真/偽（`play_stamp` が今日のマスだけ）・通常だけ/VIP だけ/両方/どちらも無い・8 日超（文字の画面）・再表示の旨の条件（どの段も今日の段でない日は出さない。T3・U-3）・`FROM_HOME` は `login_bonus_list` の行を出さない・サイクルが 1 周した後（`last_day` = 1 で前サイクルのスタンプを引き継がない）・カムバックだけが配られた日・`content_type = wallet` の報酬が `mst_item.is_wallet` の行として名前・絵で出る・片方の段だけ引けるとき（引けた段だけ表示・VIP を引けなければボタンも出さない）・両方引けないときの文字の画面
-- `FetchLoginBonusCalendarsUseCase` / `ReceiveVipLoginBonusUseCase`（偽の Repository）: 成功でメモリが更新される・VIP の段だけ `is_granted_now` が真で通常は変わらない・`ApplyUpdatedResourcesUseCase` が呼ばれる・失敗で何も反映しない・`BUSINESS`（26001〜26003 の 299）の `can_reuse` が偽（キー作り直し）。BUSINESS の後の再送は新しいキー・通信断の再送は同じキー（presenter のテストで `_receive_key` の変化を見る）
+- `FetchLoginBonusCalendarsUseCase` / `ReceiveVipLoginBonusUseCase`（偽の Repository）: 成功でメモリが更新される・VIP の段だけ `is_granted_now` が真で通常は変わらない・`ApplyUpdatedResourcesUseCase` が呼ばれる・失敗で何も反映しない・`BUSINESS`（26001〜26003 の 299）の `can_reuse` が偽（キー作り直し）。BUSINESS の後の再送は新しいキー・通信断の再送は同じキー（`login_bonus_receive_flow_test` と presenter のテストで、キーの変化を送信の記録で見る）
 - `ApplyUpdatedResourcesUseCase`: `trx_item_list` の差し替え（`mst_item_id` で置換・無ければ追加・他の行は残す）・`trx_diamond` の置換・キー無し/null/型違いで何も壊さない・他のキーを無視・`trx_wallet_list` の差し替え（`mst_item_id` が `coin` の行）・ホームの `CoinAmount`（wallet）・`DiamondTotal`（item）に反映される
 - `LoginBonusCalendarApiRepository`: list は冪等キー無し（リクエストのヘッダーに `X-Unique-Request-Identifier` が無い）・receive は冪等キーつきで本文に `mst_vip_login_bonus_id`・`ApiResult` の失敗が `AppError` になる（`login_api_repository_test` の方式）
 - `login_bonus_presenter`（シーンを作る）: `FROM_LOGIN` は通信しない・段の有無でセクションの表示が切り替わる・受け取りボタンは `can_re_receive` のときだけ・押下中は無効・成功で VIP のマスがスタンプ・BUSINESS で取り直し・タップでホーム（ボタンのタップでは閉じない・連打で 1 回）・アニメーション中のタップは閉じず最終状態へ
