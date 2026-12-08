@@ -16,7 +16,8 @@ GDScript の書き方は [coding-standards.md](./coding-standards.md)、サー�
 ```
 res://
 ├── app/                          # 合成ルート（起動・DI・オートロード）
-│   ├── app_context.gd            # 合成ルート（共有の依存・ApiClient の生成、モジュールの呼び出し、EventBus の中継と受け手、取得メソッドの委譲）
+│   ├── app_context.gd            # 合成ルート（共有の依存・ApiClient の生成、モジュールの呼び出し、取得メソッドの委譲）
+│   ├── event_bus_bridge.gd       # EventBus の中継（ApiClient・ReverbClient → EventBus）と受け手（session_expired など。EventBusBridge）
 │   ├── modules/                  # コンテキストごとの組み立て（*_module.gd。core・master_data・auth・player・information・login・mailbox・notification・agreement と、共有の束 module_shared.gd）
 │   └── scene_router.gd           # 画面遷移（旧 SceneManager）
 ├── core/                         # ゲーム非依存の基盤（HTTP・設定・Result 等。どこからも使える）
@@ -74,7 +75,7 @@ presentation ──▶ domain ◀── data（domain の契約を実装する�
 | `master_data` → `contexts/*` | **禁止** |
 | `master_data` → `core` | 使える（`ApiClient`・`ApiConfig`・`Result`・`AppError`・`EventBus`）。`core` は `master_data` に依存しない |
 | ビジネスルール | 置かない（参照と同期だけ）。マスターを使った計算・判定は各コンテキストの UseCase が行う |
-| ApiClient との循環 | core の契約（token / `master_hash` の供給）と `ApiClient` のシグナルと `EventBus`（`AppContext` が中継。`master_update_required` の受け手は `master_data`）で解く |
+| ApiClient との循環 | core の契約（token / `master_hash` の供給）と `ApiClient` のシグナルと `EventBus`（`AppContext` が組み立てる `EventBusBridge` が中継。`master_update_required` の受け手は `master_data`）で解く |
 | 層 | `master_data` も presentation / domain / data の 3 層の規則（2 節）に従う。UI は持たない |
 
 依存方向は、スクリプトで検査する（9 節）。違反は設計の誤りとして直し、検査を緩めない。
@@ -110,7 +111,7 @@ presentation ──▶ domain ◀── data（domain の契約を実装する�
 | `domain/repositories/` | Repository の**契約**（基底クラス）。テストで偽物に差し替える Repository にだけ作る | メソッドは `push_error("未実装")` を持つ。UseCase はこの型で受ける |
 | `data/api/` | API 呼び出しの部品と、項目の多い API 応答の型（`*_response.gd`） | 応答を型付きに変換し、null と欠落（D3）を処理する。`ApiClient` を使う |
 | `data/local/` | ローカル保存の部品（ファイル・SQLite・設定） | |
-| `data/realtime/` | リアルタイム通信の部品（notification の `ReverbClient` = WebSocket の接続・再接続・Pusher プロトコル・チャンネル認証。`Node`。`AppContext` の子として置く） | 受け取った通知は自分のシグナルで出し、`EventBus` へは出さない（`AppContext` が中継する）。契約 `NotificationRealtimeRepository` の実装（`data/repositories/notification_realtime_api_repository.gd`）が使う。**画面復帰（`NOTIFICATION_APPLICATION_RESUMED`）は `ReverbClient` 自身が `_notification` で受け**、再接続が上限で止まっていたら再開して自分のシグナルで知らせる（未読の点の確認と、最新のアクセストークンの受け渡しは `AppContext` が受けて行う。`ReverbClient` はトークンを値で受け取るだけ。設計: notification 5-5）。テスト用の差し替え口: WebSocket は `ReverbSocket`（`WebSocketPeer` の薄い包み）を `socket_factory`、認証の POST を `auth_post_sender` で渡す。製品のコードは設定しない |
+| `data/realtime/` | リアルタイム通信の部品（notification の `ReverbClient` = WebSocket の接続・再接続・Pusher プロトコル・チャンネル認証。`Node`。`AppContext` の子として置く） | 受け取った通知は自分のシグナルで出し、`EventBus` へは出さない（`EventBusBridge` が中継する）。契約 `NotificationRealtimeRepository` の実装（`data/repositories/notification_realtime_api_repository.gd`）が使う。**画面復帰（`NOTIFICATION_APPLICATION_RESUMED`）は `ReverbClient` 自身が `_notification` で受け**、再接続が上限で止まっていたら再開して自分のシグナルで知らせる（未読の点の確認と、最新のアクセストークンの受け渡しは `EventBusBridge` が受けて行う。`ReverbClient` はトークンを値で受け取るだけ。設計: notification 5-5）。テスト用の差し替え口: WebSocket は `ReverbSocket`（`WebSocketPeer` の薄い包み）を `socket_factory`、認証の POST を `auth_post_sender` で渡す。製品のコードは設定しない |
 | `data/repositories/` | 契約の実装（`*_api_repository.gd`、`*_http_repository.gd`、`local_*_repository.gd`） | `ApiResult` を `AppError` に直して `Result` で返す |
 
 **`Resource` か `RefCounted` か**: 既定は `RefCounted`。`Resource` は、`.tres` / `ResourceSaver` / `@export` を**実際に使う**ものだけ。
@@ -127,7 +128,7 @@ presentation ──▶ domain ◀── data（domain の契約を実装する�
 
 | ファイル | 責務 |
 | --- | --- |
-| `app_context.gd`（オートロード） | 起動時に ApiClient を作り、`modules/` の各モジュール（`RefCounted`。`build(shared)` でそのコンテキストの Repository 実装・UseCase を作り、取得メソッドを持つ）を依存の向きの順（core → master_data → auth → player → information → login → mailbox → notification → agreement）に作って結ぶ唯一の場所。共有の依存（`ApiClient`・時計・保存先・マスターの保存実装・先に作ったモジュール）は `module_shared.gd`（`ModuleShared`）の束で渡す。取得メソッドは各モジュールへの 1 行の委譲で、presenter の呼び出しは変わらない。presenter へ UseCase を渡す（`AppContext.login_use_case()` のような取得メソッド。presenter はオートロード名で参照する）。EventBus の購読（受け手）の登録と、`ApiClient` のシグナル（`session_expired` / `master_update_required`）・`ReverbClient` のシグナル（`notification_arrived` → `toast_requested` → `notification_received` の順。ギルド宛は `toast_requested` だけ）の `EventBus` への中継もここ。`ReverbClient` は `ApiClient` と同じく子 Node で、`_ready` では接続せず中継の登録だけ。`_ready` では他のオートロードを呼ばない |
+| `app_context.gd`（オートロード） | 起動時に ApiClient を作り、`modules/` の各モジュール（`RefCounted`。`build(shared)` でそのコンテキストの Repository 実装・UseCase を作り、取得メソッドを持つ）を依存の向きの順（core → master_data → auth → player → information → login → mailbox → notification → agreement）に作って結ぶ唯一の場所。共有の依存（`ApiClient`・時計・保存先・マスターの保存実装・先に作ったモジュール）は `module_shared.gd`（`ModuleShared`）の束で渡す。取得メソッドは各モジュールへの 1 行の委譲で、presenter の呼び出しは変わらない。presenter へ UseCase を渡す（`AppContext.login_use_case()` のような取得メソッド。presenter はオートロード名で参照する）。EventBus の購読（受け手）の登録と、`ApiClient` のシグナル（`session_expired` / `master_update_required`）・`ReverbClient` のシグナル（`notification_arrived` → `toast_requested` → `notification_received` の順。ギルド宛は `toast_requested` だけ）の `EventBus` への中継、Reverb 再開の配線は、`app/event_bus_bridge.gd`（`EventBusBridge`。`AppContext` が組み立てて `connect_all()` し、`_exit_tree` で `disconnect_all()` する）が持つ。`ReverbClient` は `ApiClient` と同じく子 Node で、`_ready` では接続せず中継の登録だけ。`_ready` では他のオートロードを呼ばない |
 | `scene_router.gd`（オートロード） | 画面遷移。遷移先はコンテキストの presentation のシーン。presenter が `SceneRouter.goto_*()` で呼ぶ |
 
 ## 4. 3 層にした理由と、DDD を軽量にする方針
@@ -174,11 +175,11 @@ HTTP          core/data/http/api_client.gd               分類・401 の refres
 5. UseCase が成功時にトークンを `local_auth_token_repository` に保存し、`Result` を返す
 6. 段階 3 で `login_use_case.handle(idempotency_key)`。`login_api_repository` が `POST /auth/login` を送り、`login_response` に変換する。UseCase は、プレイヤー・所持データを `player` コンテキストの公開 UseCase（`apply_login_data_use_case`）に渡し、ログインボーナスの受取結果（`login_bonus_list`）と段の進捗（`login_bonus_calendar`・`vip_login_bonus_calendar`）は自コンテキストの `LoginBonusStateRepository` に保持する（`replace` / `replace_calendars`。list・receive の応答でも段の進捗を置き換える。`clear` でセッション破棄時に両方消す）
 7. presenter は `Result` の成否で、エラー文と「再試行」を出す（`core/presentation` の共通表示を使う）か、オートロード名 `SceneRouter` で次の画面へ進む（presenter が UseCase を受け取る `AppContext`、`SceneRouter` は、presentation にだけ許すオートロード名での参照。2 節）
-8. refresh が失敗してセッションを破棄するときは、`ApiClient` が自分のシグナル `session_expired` を出し、`AppContext` がそれを `EventBus.session_expired` に中継する（`core/data` はオートロード名を参照しない。依存チェック A1）。`auth`（トークン）・`player`（所持データ）・`login`（ログインボーナス）が受け手になり、状態を空にする（受け手の登録は `AppContext`）。`master_data` は `session_expired` を受けない（マスターは端末のもので残す）。受けるのは `master_update_required` だけ。`ApiClient` はこれらを直接呼ばない
+8. refresh が失敗してセッションを破棄するときは、`ApiClient` が自分のシグナル `session_expired` を出し、`EventBusBridge`（`AppContext` が組み立てる）がそれを `EventBus.session_expired` に中継する（`core/data` はオートロード名を参照しない。依存チェック A1）。`auth`（トークン）・`player`（所持データ）・`login`（ログインボーナス）が受け手になり、状態を空にする（受け手の登録は `EventBusBridge`）。`master_data` は `session_expired` を受けない（マスターは端末のもので残す）。受けるのは `master_update_required` だけ。`ApiClient` はこれらを直接呼ばない
 
-**`ReverbClient` のシグナルも同じ形**（S3 で Toast の直接発行の例外をなくした）: Reverb で受けた個人宛の通知は `ReverbClient.notification_arrived(title, body, type)` で出て、`AppContext` が `EventBus.toast_requested(title, body, type)`（`Toast` が表示する）→ `EventBus.notification_received(type)` の順に出す。ギルド全員宛（`guild_notification_arrived`）は `toast_requested` だけで、未読にしない。`notification_received` の受け手は `AppContext`（`notification` のメモリを「未読あり」にする）と `HomePresenter`（点を付け直す。`AppContext` の購読が先）。**再接続が上限で止まったあとの再開は、`ReverbClient` が復帰を自分で受けて始め、再開したときのシグナルを `AppContext` が受けて未読の点の確認（`EnsureNotificationBadgeUseCase`）を呼ぶ**（`ReverbClient` は UseCase・`EventBus`・オートロード名を参照しない。依存チェック A1）。購読の開始は `StartRealtimeUseCase`（タイトルの完了時）、停止は `AppContext._on_session_expired` が契約 `NotificationRealtimeRepository.stop()` を呼ぶ。
+**`ReverbClient` のシグナルも同じ形**（S3 で Toast の直接発行の例外をなくした）: Reverb で受けた個人宛の通知は `ReverbClient.notification_arrived(title, body, type)` で出て、`EventBusBridge` が `EventBus.toast_requested(title, body, type)`（`Toast` が表示する）→ `EventBus.notification_received(type)` の順に出す。ギルド全員宛（`guild_notification_arrived`）は `toast_requested` だけで、未読にしない。`notification_received` の受け手は `EventBusBridge`（`notification` のメモリを「未読あり」にする）と `HomePresenter`（点を付け直す。`EventBusBridge` の購読が先）。**再接続が上限で止まったあとの再開は、`ReverbClient` が復帰を自分で受けて始め、再開したときのシグナルを `EventBusBridge` が受けて未読の点の確認（`EnsureNotificationBadgeUseCase`）を呼ぶ**（`ReverbClient` は UseCase・`EventBus`・オートロード名を参照しない。依存チェック A1）。購読の開始は `StartRealtimeUseCase`（タイトルの完了時）、停止は `EventBusBridge._on_session_expired` が契約 `NotificationRealtimeRepository.stop()` を呼ぶ。
 
-マスターデータの更新要求（`X-Master-Update-Required`）も同じ形で、`ApiClient` が自分のシグナル `master_update_required` を出し、`AppContext` が `EventBus.master_update_required` に中継して、`master_data` が受ける。
+マスターデータの更新要求（`X-Master-Update-Required`）も同じ形で、`ApiClient` が自分のシグナル `master_update_required` を出し、`EventBusBridge` が `EventBus.master_update_required` に中継して、`master_data` が受ける。
 
 ## 6. 命名
 
@@ -334,7 +335,7 @@ P3〜F1 は、既存の違反を **`tools/dependency_pending.txt`** に棚上げ
 
 - 通信は `core/data/http/ApiClient` に一本化する（**例外**: Reverb のチャンネル認証 `/broadcasting/auth`。API の `/api` の外にあり `ApiClient` は `/api` を含むベース URL に付けるので通せない。`ReverbClient` が自分の `HTTPRequest` で行う）。HTTP ステータスで失敗を分類し（NETWORK / MAINTENANCE / RATE_LIMITED / CONFLICT / BUSINESS 〔HTTP 299〕/ SESSION_EXPIRED など）、`AppError` として上位に渡す
 - 認証は device_id ベース（sign_up は HMAC-SHA256 署名つき、sign_in）。保存トークンの有無で最初に呼ぶ API を決める。振り分けは `auth` の UseCase が持つ
-- 401 は `ApiClient` が refresh して 1 回だけ再送する。refresh 失敗は `ApiClient` のシグナル `session_expired`（`AppContext` が `EventBus` へ中継）で知らせる
+- 401 は `ApiClient` が refresh して 1 回だけ再送する。refresh 失敗は `ApiClient` のシグナル `session_expired`（`EventBusBridge` が `EventBus` へ中継）で知らせる
 - 変更を伴う認証付き POST（login・consent・`/login_bonus/receive`・メールの `open`・`receive`・`receive_all`・`lock`）には `X-Unique-Request-Identifier`（冪等キー）を付ける。キーの寿命は「ひとつの操作」で、持つのは presenter（操作の呼び出し元）
 - API のベース URL と配信ホストは `ApiConfig` の 1 か所
 - Reverb（WebSocket の通知）の接続先も `ApiConfig`（環境変数 `NEXUS_REVERB_HOST` / `_PORT` / `_SCHEME` / `_APP_KEY`、`[nexus]` の `reverb_host` / `reverb_port` / `reverb_scheme` / `reverb_app_key`、既定 `localhost` / `8080` / `ws` / `nexus-local-key`）。チャンネル認証の URL は API のベース URL の origin + `/broadcasting/auth`（設定は無い。Reverb のポートではなく API サーバーにある）。`ReverbEndpoint`（`core/domain`）は `AppContext` が `ApiConfig.reverb_endpoint()` から作り、組み立て時に `NotificationRealtimeApiRepository` へ渡す。タイトルの presenter は `StartRealtimeUseCase.handle()` を呼ぶだけ（ID・トークンは UseCase が `GetPlayerIdUseCase`・`GetAccessTokenUseCase` から取る）

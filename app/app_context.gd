@@ -2,9 +2,10 @@
 ## 依存の組み立て（合成ルート。architecture.md 3 節 app、client_design.md 2-1）。
 ##
 ## 目的: ApiClient と各モジュール（app/modules/。コンテキストごとの組み立て）を生成して結ぶ唯一の場所。
-##       presenter（第 3 段）は
-##       オートロード名 AppContext の取得メソッド（login_use_case() など）で UseCase だけを受け取る。
-##       また、ApiClient の 2 つのシグナルを EventBus へ中継し、EventBus の受け手を登録する。
+##       presenter（第 3 段）はオートロード名 AppContext の取得メソッド（login_use_case() など）で
+##       UseCase だけを受け取る。
+##       ApiClient・ReverbClient のシグナルの EventBus への中継と EventBus の受け手は
+##       EventBusBridge（app/event_bus_bridge.gd）が持つ。
 ## 注意:
 ##   - 取得メソッドは各モジュールの取得メソッドへの 1 行の委譲（presenter の呼び出しは変えない。説明は各モジュール側）
 ##   - 先頭の gdlint の指定は公開メソッド数の上限（20）を外すもの。合成ルートは UseCase の取得メソッドが増えるのが本来の姿
@@ -13,7 +14,7 @@
 ##     load("res://app/app_context.gd").new() で別の Node として生成し、add_child する
 ##     （storage_root を差し替えて実機の user:// に触れない）。
 ##   - _ready では他のオートロードを呼ばない。EventBus は購読の登録（connect）と、ApiClient のシグナルを
-##     EventBus のシグナルへつなぐことだけ。通信・遷移・Toast は呼ばない（起動順序に依存しないため）
+##     EventBus のシグナルへつなぐことだけ（EventBusBridge）。通信・遷移・Toast は呼ばない（起動順序に依存しないため）
 ## 組み立ての流れ（_ready）:
 ##   1. 保存の窓口を作る（トークン = LocalAuthTokenRepository、マスター = LocalMasterStorageRepository）
 ##   2. ApiClient を 1 つ作って add_child し、configure(トークンの供給元, マスターハッシュの供給元) する
@@ -21,23 +22,7 @@
 ##   3. モジュールを順に作る（core → master_data → auth → player → information → login → mailbox →
 ##      notification → agreement。
 ##      後のモジュールは先のモジュールの公開 UseCase・Repository を shared 経由で使う）
-##   4. ApiClient・ReverbClient のシグナルを EventBus へ中継し、EventBus の受け手を登録する（下記）
-## 受け手（architecture.md 5 節 8）:
-##   - EventBus.session_expired        → auth（トークン）・player（所持データ）・login（ログインボーナス）・
-##                                        information（メモリの一覧）・notification（メモリの未読の状態）を空にする。
-##                                        端末の既読（ファイル）は消さない。
-##                                        master_data は受けない（マスターは端末のもので、アカウントに依存しない）
-##   - EventBus.master_update_required → master_data が CheckMasterDataUseCase を裏で呼ぶ（待たない。
-##                                        実行中の重複は UseCase が 1 本にまとめる）
-##   - EventBus.notification_received  → notification が MarkNotificationReceivedUseCase を呼ぶ（未読あり）
-## 中継（ReverbClient → EventBus。設計 2-3）:
-##   - ReverbClient.notification_arrived       → EventBus.toast_requested → notification_received の順
-##                                                （個人宛。トーストを出してから未読を立てる）
-##   - ReverbClient.guild_notification_arrived → EventBus.toast_requested だけ（ギルド宛は未読にしない）
-##   - ReverbClient.resumed                    → 最新のアクセストークンを渡し、未読の点の確認（再開用）を await せず呼ぶ
-##                                                （画面復帰での再開。設計 5-5。トークンが保存先に無ければ渡さない）
-##   ReverbClient は ApiClient と同じく子 Node。接続は StartRealtimeUseCase（タイトルの完了時）が始め、
-##   切断は session_expired の受け手（_on_session_expired）が行う。_ready では接続も切断もしない
+##   4. EventBusBridge を作り、中継と受け手を結ぶ
 ## テスト: storage_root を add_child の前に差し替えると、保存先（トークン・device_id・マスター）を
 ##   実機の user:// から外せる。
 extends Node
@@ -46,6 +31,7 @@ extends Node
 var storage_root: String = "user://"
 
 var _shared: ModuleShared
+var _event_bus_bridge: EventBusBridge
 var _api_client: ApiClient
 var _core_module: CoreModule
 var _master_data_module: MasterDataModule
@@ -60,17 +46,22 @@ var _agreement_module: AgreementModule
 
 func _ready() -> void:
 	_build()
-	_register_event_bus()
+	_event_bus_bridge = EventBusBridge.new(
+		_api_client,
+		_master_data_module,
+		_auth_module,
+		_player_module,
+		_information_module,
+		_login_module,
+		_notification_module
+	)
+	_event_bus_bridge.connect_all()
 
 
 func _exit_tree() -> void:
 	# EventBus はオートロードで長生きするので、受け手の登録を外す（解放済みの自分を呼ばせない）
-	if EventBus.session_expired.is_connected(_on_session_expired):
-		EventBus.session_expired.disconnect(_on_session_expired)
-	if EventBus.master_update_required.is_connected(_on_master_update_required):
-		EventBus.master_update_required.disconnect(_on_master_update_required)
-	if EventBus.notification_received.is_connected(_on_notification_received):
-		EventBus.notification_received.disconnect(_on_notification_received)
+	if _event_bus_bridge != null:
+		_event_bus_bridge.disconnect_all()
 	# SQLite の接続を閉じる（開いたままにしない）
 	if _shared != null and _shared.master_database != null:
 		_shared.master_database.close_all()
@@ -340,56 +331,3 @@ func _build() -> void:
 	_notification_module.build(shared)
 	_agreement_module = AgreementModule.new()
 	_agreement_module.build(shared)
-
-
-## ApiClient・ReverbClient のシグナルを EventBus へ中継し、EventBus の受け手を登録する。
-## 中継する理由: data 層（ApiClient・ReverbClient）はオートロード名を参照できない（依存チェック A1）ので、
-## 自分のシグナルを出すだけにし、EventBus に載せ替えるのはここ（app）の役目。
-func _register_event_bus() -> void:
-	var reverb_client := _notification_module.reverb_client()
-	_api_client.session_expired.connect(EventBus.session_expired.emit)
-	_api_client.master_update_required.connect(EventBus.master_update_required.emit)
-	EventBus.session_expired.connect(_on_session_expired)
-	EventBus.master_update_required.connect(_on_master_update_required)
-	EventBus.notification_received.connect(_on_notification_received)
-	reverb_client.notification_arrived.connect(_on_notification_arrived)
-	reverb_client.guild_notification_arrived.connect(EventBus.toast_requested.emit)
-	reverb_client.resumed.connect(_on_reverb_resumed)
-
-
-## セッションが無効になった。トークン・所持データ・ログインボーナス・お知らせの一覧・通知の未読（メモリ）を空にし、
-## 通知の購読を止める。端末の既読（ファイル）は消さない（お知らせは全員共通で、既読は端末の持ち物）。
-## master_hash と deploy_id（master_data の持ち物）は消さない。
-func _on_session_expired() -> void:
-	_auth_module.clear_session()
-	_player_module.clear_session()
-	_login_module.clear_session()
-	_information_module.clear_session()
-	_notification_module.clear_session()
-
-
-## 個人宛の通知が届いた。トーストを出してから、未読ありの通知（notification_received）を出す
-## （トースト → 未読の順。ギルド宛は toast_requested だけで、ここを通らない）。
-func _on_notification_arrived(title: String, body: String, type: String) -> void:
-	EventBus.toast_requested.emit(title, body, type)
-	EventBus.notification_received.emit(type)
-
-
-## Reverb が画面復帰で再開を始めた。最新のアクセストークンを渡してから（接続後の認証より前に同期で届く）、
-## 未読の点を確認する（await しない。失敗は UseCase が黙って捨てる）。トークンが無い（session_expired 後）ときは渡さない
-func _on_reverb_resumed() -> void:
-	var access_token := get_access_token_use_case().handle()
-	if access_token != "":
-		_notification_module.update_realtime_access_token(access_token)
-	ensure_notification_badge_use_case().refresh_after_resume()
-
-
-## トーストで個人宛の通知を受けた。メモリの未読を「あり」にする（ホームの点は HomePresenter が付け直す）。
-func _on_notification_received(_type: String) -> void:
-	_notification_module.mark_received()
-
-
-## サーバーのマスターが更新された。master_data の同期を裏で 1 本だけ走らせる（待たない）。
-## 実行中の重複は CheckMasterDataUseCase が IN_PROGRESS で断り、終了後に 1 回だけ再実行する。
-func _on_master_update_required() -> void:
-	_master_data_module.check_master_data_use_case().handle()

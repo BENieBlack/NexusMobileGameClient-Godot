@@ -138,7 +138,7 @@ ADR 0009 の決定のとおり、次の 7 つ。
 
 **チャンネル認証の HTTP（既定案: 例外として architecture.md 11 節に書く。確認事項 Q16）**: 当初の既定案は「`ApiClient` を通す」だったが、実コードを読むと**通せない理由がある**。認証先 `/broadcasting/auth` は API の `/api` の**外**（サーバーのルート直下）にあり、`ApiConfig.broadcasting_auth_url()` が API のベース URL の origin から作っている（`api_config.gd` 97〜100 行。ベース URL の例は `http://localhost:8090/api`）。`ApiClient.request(method, endpoint, …)` は `endpoint` を**ベース URL（`/api` を含む）の後ろに付ける**ので、`/broadcasting/auth` は `/api/broadcasting/auth` になってしまう。通すには `ApiClient` に「ベース URL を使わない絶対 URL」の経路を足す必要があり、`core/data/http/ApiClient`（461 行）の変更になる（範囲外。ほかに、`ApiClient` は `X-Platform`・`X-Master-*`・401 の refresh を付けるが、認証 API には不要）。**既定は、`ReverbClient`（data 層）が自分の `HTTPRequest` で認証する**（今と同じ。H1 は presentation の禁止なので違反ではない）。**architecture.md 11 節の「通信は `ApiClient` に一本化する」に「例外: Reverb のチャンネル認証（API の `/api` の外）」を 1 行足す**。人が `ApiClient` の絶対 URL の経路を望めば、別の段で足す（Q16）。
 
-**通知が届いたときの流れ**（今と同じ順序・同じ結果）:
+**通知が届いたときの流れ**（今と同じ順序・同じ結果。以下は S3 当時の記述で、中継・受け手・再開の配線は現状 `EventBusBridge` が持つ。2-4 の表を参照）:
 1. `ReverbClient.notification_arrived(title, body, type)`
 2. `AppContext` が受けて（`ApiClient` のシグナルを `EventBus` に中継するのと同じ位置。architecture.md 3 節の app の行）、`EventBus.toast_requested.emit(title, body, type)` → `EventBus.notification_received.emit(type)` の順に発行する（今の `_on_notification_created` の `show_toast` → `notification_received` の順）。**これで architecture.md 5 節の末尾の「例外（`EventBus` へ直接出すもの。Toast が `notification_received` を直接出す）」が無くなり、`core/data` のシグナルを `AppContext` が中継する通常の規則に揃う**（5 節の末尾を更新する。8 節）。
 3. `Toast` が `toast_requested` でトーストを出し、`AppContext` の既存の受け手が `MarkNotificationReceivedUseCase` を呼ぶ（今のまま）。
@@ -166,7 +166,8 @@ ADR 0009 の決定のとおり、次の 7 つ。
 
 | 部品（案） | 責務 |
 | --- | --- |
-| `app/app_context.gd`（オートロード） | 保存先のルート（`storage_root`）、`ApiClient`・`SystemClock` など共有の依存の生成、各モジュールの生成と呼び出し、`ApiClient` のシグナルの `EventBus` への中継と受け手の登録、presenter 向けの取得メソッド（各モジュールへの 1 行の委譲）。目標は 400 行以下（検査 F1 の許可リストから外す） |
+| `app/app_context.gd`（オートロード） | 保存先のルート（`storage_root`）、`ApiClient`・`SystemClock` など共有の依存の生成、各モジュールの生成と呼び出し、presenter 向けの取得メソッド（各モジュールへの 1 行の委譲）、`EventBusBridge` の組み立てと `connect_all()` / `disconnect_all()` の呼び出し。目標は 400 行以下（検査 F1 の許可リストから外す。現状 333 行） |
+| `app/event_bus_bridge.gd`（`EventBusBridge`。`RefCounted`） | `ApiClient`・`ReverbClient` のシグナルの `EventBus` への中継、`EventBus` の受け手（`session_expired`・`master_update_required`・`notification_received`）、通知の到着と Reverb 再開の配線。`AppContext` が組み立てる |
 | `app/modules/<name>_module.gd`（`RefCounted`。`class_name` あり） | そのコンテキストの Repository 実装・UseCase を作り、`<use_case>()` の取得メソッドを持つ。名前は `master_data`・`auth`・`player`・`login`・`mailbox`・`information`・`notification`・`agreement` と、`core`（月・時計）の 9 つ（既定。確認事項 Q5） |
 | 共有の依存 | モジュールの `build(shared)` に束で渡す（`shared` = `ApiClient`・`Clock`・`storage_root`・マスターの Repository 群など。**他モジュールの UseCase を使う依存**〔例: `login` が `player` の `ApplyLoginDataUseCase` を使う〕は、組み立ての順序（master_data → auth → player → information → login → mailbox → notification → agreement）で先に作ったものを渡す。今の `_build` の順序を保つ） |
 | `ModuleShared`（`app/modules/module_shared.gd`。束の実体） | 値の入れ物だけ（処理なし）。`ApiClient`・`Clock`・保存先のルート・トークン保存・マスター DB と保存実装・親 Node（`ReverbClient` の `add_child` 先）・先に作ったモジュール（master_data・auth・player・information）を持つ。モジュールは `build(shared)` の間だけ使い、保持しない |
