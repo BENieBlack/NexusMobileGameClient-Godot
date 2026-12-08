@@ -342,3 +342,14 @@
 - refresh（`_refresh`・`_do_refresh`・`_expire_session`・並行時の待機）とエラー記憶（`last_error`）は `ApiClient` に残した。シグナル `refresh_finished`・状態フラグと一体で、切ると挙動の同一性の確認が重くなるため触っていない
 - テスト: 新規 `api_response_classifier_test.gd`（分類の全分岐）、`api_headers_test.gd`。既存テストは変更なし
 - 許可リスト: 変更なし
+
+## ReverbClient から Pusher メッセージの解析と組み立てを切り出す（クライアント再評価 A2 後半・案 1。2026-12）
+
+`contexts/notification/data/realtime/reverb_client.gd`（566 行）を 519 行にした。挙動は変えない純粋な移動。
+
+- 新規 `reverb_protocol.gd`（`ReverbProtocol`・`RefCounted`、状態なしの static 関数）: `data` の二重デコード `decode_data`（3 か所の重複を 1 つに）、通知の項目の取り出し `notification_fields`、認証応答の解析 `parse_auth_response`（error は `AUTH_ERROR_*`）、subscribe・unsubscribe・pong の JSON、認証の POST のヘッダー・本文、チャンネル名、受信 JSON の解析 `parse_message`、イベント名の定数と `KNOWN_EVENTS`・`is_known_event`
+- 送信（`send_text`）・`print`・`push_*`・状態の更新は `ReverbClient` に残した。警告の文言・出るタイミングは変えていない。`ReverbClient.KNOWN_EVENTS` は `ReverbProtocol.KNOWN_EVENTS` への別名
+- 公開 API・シグナル・`HaltReason`・非公開変数・`_subscribe_channel` のシグネチャは変えていない。再接続・世代管理（`_connection_epoch`）・認証の closure は触っていない（チャンネル認証・世代管理の部品化は別 PR）
+- 挙動の差（異常入力のみ）: JSON として正しいが辞書でない受信メッセージ・認証応答・`data` は、従来は型エラーで落ちうる側だった。受信メッセージと認証応答は「パース失敗」の警告、`data` は空の辞書として扱う（改善の側）
+- テスト: 新規 `reverb_protocol_test.gd`。既存の `reverb_client_*_test.gd` は無改変
+- 許可リスト: 変更なし（`contexts/*/data/` は F1 の対象外）
