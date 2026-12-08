@@ -10,6 +10,9 @@
 ##      偽なら、受信の印があれば max(応答, 1) にして印を下ろし、メモリに入れて has_fetched を立てる
 ##   6. 書いた・捨てたのどちらでも badge_updated を出す（通信中にホームが作り直されても、その時点の
 ##      ホームが点を付け直せる）
+## 画面復帰での再開（refresh_after_resume。設計 5-5 (ii)）: has_fetched を見ずに 1 回だけ list(true) を呼び、
+##   書き込みは has_fetched に関わらず応答の値にする。is_fetching・世代・受信の印・badge_updated は共有。
+##   失敗は黙って捨てる（自動で繰り返さない）
 class_name EnsureNotificationBadgeUseCase
 extends RefCounted
 
@@ -44,4 +47,29 @@ func handle() -> void:
 			_unread.set_received_hint(false)
 		_unread.set_unread_count(count)
 		_unread.set_has_fetched(true)
+	badge_updated.emit()
+
+
+## 画面復帰で Reverb を再開するとき、未読の点だけ確かめ直す（一覧は取り直さない・触らない）。
+## handle() と違い has_fetched が真でも通信する。呼び出し側は await しない。
+## 通信中（Ensure・前の再開）なら何もしない（復帰が連続しても通信は 1 本）。
+## 世代が違えば（再開中に stop()・セッション切れで clear() 済み）何も書かない。失敗は黙って捨てる。
+## 画面で既読にした直後に古い応答が着くと点が戻りうるが、許容する（設計 5-5 (ii)）
+func refresh_after_resume() -> void:
+	if _unread.is_fetching():
+		return
+	_unread.set_is_fetching(true)
+	var generation := _unread.generation()
+	var result := await _api.list(true)
+	if generation != _unread.generation():
+		return
+	_unread.set_is_fetching(false)
+	if not result.ok or result.unread_count < 0:
+		return
+	var count := result.unread_count
+	if _unread.received_hint():
+		count = maxi(count, 1)
+		_unread.set_received_hint(false)
+	_unread.set_unread_count(count)
+	_unread.set_has_fetched(true)
 	badge_updated.emit()

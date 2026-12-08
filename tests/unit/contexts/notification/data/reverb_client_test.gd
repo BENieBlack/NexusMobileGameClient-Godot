@@ -138,4 +138,4 @@ func test_stop_clears_state_and_prevents_reconnect() -> void:
 	assert_str(_client._socket_id).is_equal("")
 	assert_bool(_client._is_reconnecting).is_false()
 	assert_object(_client._ws).is_null()
-	assert_int(_client._reconnect_attempts).is_equal(ReverbClient.MAX_RECONNECT_ATTEMPTS)
+	assert_int(_client._halt_reason).is_equal(ReverbClient.HaltReason.STOPPED)

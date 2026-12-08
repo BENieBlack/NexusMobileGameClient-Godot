@@ -17,3 +17,8 @@ func start(_user_id: String, _access_token: String) -> void:
 ## 購読を止める（切断する。再接続もしない。セッション切れで呼ぶ）。
 func stop() -> void:
 	push_error("未実装: NotificationRealtimeRepository.stop")
+
+
+## チャンネル認証に使うアクセストークンを、最新のものに差し替える（画面復帰の再開の前に呼ぶ）。
+func update_access_token(_access_token: String) -> void:
+	push_error("未実装: NotificationRealtimeRepository.update_access_token")

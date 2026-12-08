@@ -61,9 +61,13 @@ class FakeRealtime:
 	extends NotificationRealtimeRepository
 	var starts: Array = []
 	var stops: int = 0
+	var tokens: Array[String] = []
 
 	func start(user_id: String, access_token: String) -> void:
 		starts.append([user_id, access_token])
 
 	func stop() -> void:
 		stops += 1
+
+	func update_access_token(access_token: String) -> void:
+		tokens.append(access_token)
