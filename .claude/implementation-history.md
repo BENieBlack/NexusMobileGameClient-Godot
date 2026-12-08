@@ -143,7 +143,7 @@
 
 設計: `docs/design/information/client_design.md`（1・2・7・8 節。「実装時に決めたこと」を末尾に追記）。動画は人が静止画で見た目を確定してから撮る。
 
-- `contexts/information/presentation/information/`: `information.tscn`（Header・カテゴリのタブ・取り直しの帯・一覧・状態・本文の全面パネル）と `information_presenter.gd`、`information_row.tscn`、`information_body.tscn`、`information_text.gd`（文言・カテゴリのラベルと色・日付・タブ・パネルの色。メールと同じ暗い紺を持ち直した）。開いた直後に login の一覧をすぐ出し、取り直しは 1 本（`_is_fetching`）。失敗は一覧を残して帯（0 件なら中央）。本文が表示できたときだけ既読（`displayed` シグナル。取得中・失敗・閉じた後は既読にしない）
+- `contexts/information/presentation/information/`: `information.tscn`（Header・カテゴリのタブ・取り直しの帯・一覧・状態・本文の全面パネル）と `information_presenter.gd`、`information_row.tscn`、`information_body.tscn`、`information_text.gd`（のち presenter から一覧とタブを `information_list_view.gd` に切り出した。文言・カテゴリのラベルと色・日付・タブ・パネルの色。メールと同じ暗い紺を持ち直した）。開いた直後に login の一覧をすぐ出し、取り直しは 1 本（`_is_fetching`）。失敗は一覧を残して帯（0 件なら中央）。本文が表示できたときだけ既読（`displayed` シグナル。取得中・失敗・閉じた後は既読にしない）
 - `SceneRouter.goto_information()`、ホームの「お知らせ」ボタンの接続（`_is_leaving` は 3 つのボタンで共有）、`NoticeBadge` を未読のときだけ出す赤い丸に（`HasUnreadInformationUseCase`。`HomePresenter.setup` の末尾の省略可能な引数）。ホームのテストを更新
 - e2e: `--e2e-open-information[=button|direct]`・`--e2e-information-reset-read|mark-all-read|tab|open|retry|scroll-end|wait|back|fail`。解釈は `debug/e2e_information_plan.gd`、操作は `debug/e2e_information_driver.gd`。`AppContext.debug_information_read_repository()` を追加（既読を `retain_only([])` で空にする）。`e2e_driver.gd` が 1000 行（lint の上限）に近いため、ログインボーナスの状態の整形（静的関数）を `debug/e2e_bonus_format.gd` へ分けた（`E2eBonusFormat`。中身は同じ）
 
