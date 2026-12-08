@@ -669,13 +669,14 @@ class Pending(Case):
         self.pending(("F1", "app/app_context.gd", 450, "テスト"))
         self.assertEqual(["F1"], self.rules_of(self.check()))
 
-    def test_f1_decrease_only_warns(self):
-        """F1: 400 行を超えたまま減っただけなら、失敗にせず警告（1 行の変更で上下するため）。"""
+    def test_f1_decrease_fails(self):
+        """F1: 400 行を超えたまま減っても失敗（件数を実際の行数に直す）。"""
         self.big("app/app_context.gd", 449)
         self.pending(("F1", "app/app_context.gd", 450, "テスト"))
         report = self.check()
-        self.assertEqual([], report.violations)
-        self.assertEqual(1, len(report.warnings))
+        self.assertEqual([("F1", "app/app_context.gd")], [(v.rule, v.path) for v in report.violations])
+        self.assertIn("450 行から 449 行に減った", report.violations[0].message)
+        self.assertEqual({}, report.allowed)
 
     def test_f1_at_limit_fails_until_removed(self):
         """F1: 400 行以下になったのに行が残っていたら失敗（削除を促す）。"""
@@ -752,6 +753,22 @@ class Pending(Case):
         self.assertIn("ファイルが無い", msg)
         self.assertNotIn("行以下", msg)
 
+    def test_f1_shrunk_to_limit_message_says_below_limit(self):
+        """F1: 減って 400 行以下になったときは「行以下」の文言で、「減った」とは言わない。"""
+        self.big("app/app_context.gd", 400)
+        self.pending(("F1", "app/app_context.gd", 450, "テスト"))
+        msg = self.check().violations[0].message
+        self.assertIn("行以下", msg)
+        self.assertNotIn("減った", msg)
+
+    def test_f1_shrunk_just_above_limit_says_decreased(self):
+        """F1: 許可リスト 450・実際 401 行（400 行超のまま）は「減った」で失敗する（境界）。"""
+        self.big("app/app_context.gd", 401)
+        self.pending(("F1", "app/app_context.gd", 450, "テスト"))
+        violations = self.check().violations
+        self.assertEqual(["F1"], [v.rule for v in violations])
+        self.assertIn("450 行から 401 行に減った", violations[0].message)
+
     def test_explicit_missing_pending_path_fails(self):
         """--pending で明示したパスが無ければ失敗（PL1）。既定のパスが無いときだけ空として扱う。"""
         self.write("core/presentation/x.gd", "var h: HTTPRequest\n")
@@ -759,10 +776,10 @@ class Pending(Case):
         self.assertIn("PL1", self.rules_of(report))
         self.assertEqual(1, cd.main(["--root", self.root, "--pending", os.path.join(self.root, "tools/typo.txt")]))
 
-    def test_main_prints_allowed_and_warning(self):
-        """main: 許容件数の行と警告の行を出し、違反が無ければ 0 を返す。"""
+    def test_main_prints_allowed(self):
+        """main: 許容件数の行を出し、違反が無ければ 0 を返す。"""
         self.write("core/presentation/x.gd", "var h: HTTPRequest\n")
-        self.big("app/app_context.gd", 449)
+        self.big("app/app_context.gd", 450)
         self.pending(("H1", "core/presentation/x.gd", 1, "テスト"), ("F1", "app/app_context.gd", 450, "テスト"))
         import io
         from contextlib import redirect_stdout
@@ -771,7 +788,6 @@ class Pending(Case):
             code = cd.main(["--root", self.root])
         out = buf.getvalue()
         self.assertEqual(0, code)
-        self.assertIn("警告:", out)
         self.assertIn("許可リストで許容 2 件（F1 1 ファイル・H1 1）", out)
 
 
