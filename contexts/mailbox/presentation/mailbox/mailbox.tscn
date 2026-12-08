@@ -1,4 +1,4 @@
-[gd_scene load_steps=10 format=3]
+[gd_scene load_steps=11 format=3]
 
 [ext_resource type="Script" path="res://contexts/mailbox/presentation/mailbox/mailbox_presenter.gd" id="1_mailbox"]
 [ext_resource type="Theme" path="res://assets/ui/casual_theme.tres" id="2_theme"]
@@ -7,6 +7,7 @@
 [ext_resource type="PackedScene" path="res://contexts/mailbox/presentation/mailbox/mail_detail.tscn" id="5_detail"]
 [ext_resource type="PackedScene" path="res://contexts/mailbox/presentation/mailbox/receive_result.tscn" id="6_result"]
 [ext_resource type="PackedScene" path="res://contexts/mailbox/presentation/mailbox/confirm_dialog.tscn" id="7_confirm"]
+[ext_resource type="Script" path="res://core/presentation/overlay_host.gd" id="8_overlay_host"]
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_header"]
 bg_color = Color(0.07, 0.11, 0.2, 0.92)
@@ -229,15 +230,7 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-
-[node name="Dim" type="ColorRect" parent="Overlay"]
-layout_mode = 1
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-grow_horizontal = 2
-grow_vertical = 2
-color = Color(0, 0, 0, 0.6)
+script = ExtResource("8_overlay_host")
 
 [node name="Center" type="CenterContainer" parent="Overlay"]
 layout_mode = 1

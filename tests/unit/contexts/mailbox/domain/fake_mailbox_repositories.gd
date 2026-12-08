@@ -46,6 +46,47 @@ class FakeMailbox:
 		return lock_result
 
 
+## 応答を止められる偽の Repository（hold が真の間、応答を返さずに待つ。release で再開する）。
+class GatedMailbox:
+	extends FakeMailbox
+	signal released
+	var hold: bool = false
+
+	func release() -> void:
+		hold = false
+		released.emit()
+
+	func fetch_list(filter: MailFilter) -> FetchMailListResult:
+		var result := super.fetch_list(filter)
+		if hold:
+			await released
+		return result
+
+	func open(id: int, key: String) -> Result:
+		var result := super.open(id, key)
+		if hold:
+			await released
+		return result
+
+	func receive(id: int, key: String) -> ReceiveMailResult:
+		var result := super.receive(id, key)
+		if hold:
+			await released
+		return result
+
+	func receive_all(category: String, key: String) -> ReceiveAllMailResult:
+		var result := super.receive_all(category, key)
+		if hold:
+			await released
+		return result
+
+	func lock(id: int, is_locked: bool, key: String) -> Result:
+		var result := super.lock(id, is_locked, key)
+		if hold:
+			await released
+		return result
+
+
 ## 偽の MstItemRepository。names の ID だけ名前つき（types があれば type も）で返し、無ければ null。
 class FakeItems:
 	extends MstItemRepository
