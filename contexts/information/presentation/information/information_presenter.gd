@@ -13,6 +13,7 @@
 ##      行・タブの「●」を即時に更新する。取得中・失敗・閉じた後の応答では既読にしない（N5）
 ## 同時実行: 取り直しは 1 本だけ（_is_fetching）。本文の取得は InformationBody が独立に 1 本持つ。
 ## 戻る: 連打しても goto_home は 1 回（_is_leaving）。Android の戻る操作は本文が開いていれば閉じる（仮置き）。
+## 本文の重ね表示: OverlayHost（BodyOverlay。FULLSCREEN＝暗幕なし。閉じるのは「戻る」と戻る操作だけ。通信中も可）。
 ## セッション切れ: 取り直しが SESSION_EXPIRED のとき、本文のパネルが開いていれば先に閉じてから文を出し、
 ##   2 秒後にタイトルへ（待つ間は操作を受けない）。
 ## 画面の破棄: await から戻ったとき、ツリーの外なら何も触らない。
@@ -42,7 +43,11 @@ var _fetch_body: FetchInformationBodyUseCase
 var _shell_open: Callable = Callable()
 var _router: Object
 var _is_configured: bool = false
-var _is_leaving: bool = false
+var _is_leaving: bool = false:
+	set(value):
+		_is_leaving = value
+		if _body_host != null:
+			_body_host.is_leaving = value
 ## 取り直し中か（同時に 1 本）
 var _is_fetching: bool = false
 ## 取り直しが一度でも終わったか（成功・失敗を問わない。録画ドライバーが落ち着きを待つ判定に使う）
@@ -52,7 +57,6 @@ var _list_error: AppError = null
 var _entries: Array[InformationEntry] = []
 var _category: String = InformationText.DEFAULT_TAB
 var _view: View = View.EMPTY
-var _body_open: bool = false
 ## 行（information_id → InformationRow）とタブ（コード → Button）
 var _rows: Dictionary = {}
 var _tab_buttons: Dictionary = {}
@@ -72,7 +76,7 @@ var _tab_buttons: Dictionary = {}
 @onready var _retry_button: Button = $Margin/Root/ListArea/StatusBox/RetryButton
 @onready var _empty_box: VBoxContainer = $Margin/Root/ListArea/EmptyBox
 @onready var _empty_label: Label = $Margin/Root/ListArea/EmptyBox/EmptyLabel
-@onready var _body_overlay: Control = $BodyOverlay
+@onready var _body_host: OverlayHost = $BodyOverlay
 @onready var _body: InformationBody = $BodyOverlay/InformationBody
 
 
@@ -112,7 +116,10 @@ func _ready() -> void:
 	_retry_button.pressed.connect(_on_retry_pressed)
 	_body.setup(_fetch_body, _shell_open)
 	_body.displayed.connect(_on_body_displayed)
-	_body.close_pressed.connect(_close_body)
+	_body.close_pressed.connect(_body_host.close)
+	_body_host.register(&"body", _body, OverlayHost.DimType.FULLSCREEN, true)
+	_body_host.closing.connect(_on_body_closing)
+	_body_host.closed.connect(_on_body_closed)
 	_apply_safe_area()
 	# 開いた直後は login の一覧（メモリ）をすぐ出し、取り直しは裏で 1 本
 	_entries = _get_list.handle()
@@ -124,9 +131,7 @@ func _ready() -> void:
 func _notification(what: int) -> void:
 	if what != NOTIFICATION_WM_GO_BACK_REQUEST:
 		return
-	if _body_open:
-		_close_body()
-	else:
+	if _body_host == null or not _body_host.handle_back_request():
 		_on_back_pressed()
 
 
@@ -282,29 +287,24 @@ func _on_tab_pressed(code: String) -> void:
 
 
 func _on_row_pressed(information_id: int) -> void:
-	if _is_leaving or _body_open:
+	if _is_leaving or _body_host.is_open():
 		return
 	var entry := _find_entry(information_id)
 	if entry == null:
 		return
-	_body_open = true
 	# 背面の一覧は隠す（暗幕は使わず全面のパネルで覆う。一覧の状態・スクロール位置は保たれる）
 	_margin.visible = false
-	_body_overlay.visible = true
+	if not _body_host.open(&"body"):
+		_margin.visible = true
+		return
 	await _body.open(entry.item)
 
 
-func _close_body() -> void:
-	if not _body_open or _is_leaving:
-		return
-	_hide_body()
-
-
-## 本文を閉じる（取得中の応答は InformationBody が捨てる）。
-func _hide_body() -> void:
+func _on_body_closing(_kind: StringName) -> void:
 	_body.close()
-	_body_open = false
-	_body_overlay.visible = false
+
+
+func _on_body_closed(_kind: StringName) -> void:
 	_margin.visible = true
 
 
@@ -339,11 +339,11 @@ func _on_back_pressed() -> void:
 
 
 ## SESSION_EXPIRED: 本文のパネルが開いていれば先に閉じてから文を出し（文が出る一覧の領域はパネルの背面で
-## 見えないため）、session_notice_sec 秒後にタイトルへ。待つ前に _is_leaving を立てるので、その間は操作を受けない。
+## 見えないため）、session_notice_sec 秒後にタイトルへ。待つ間は _is_leaving で操作を受けない。
 func _expire_session(error: AppError) -> void:
+	# 本文は先に閉じる（遷移中は OverlayHost が閉じないので、_is_leaving を立てる前に）
+	_body_host.close()
 	_is_leaving = true
-	if _body_open:
-		_hide_body()
 	_list_error = error
 	_render(true)
 	await get_tree().create_timer(session_notice_sec).timeout
@@ -372,7 +372,7 @@ func has_fetched() -> bool:
 
 ## 本文のパネルが開いているか。
 func is_body_open() -> bool:
-	return _body_open
+	return _body_host.is_open()
 
 
 ## 本文の状態。
