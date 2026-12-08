@@ -508,7 +508,7 @@ S5-2 で足したもの（設計の表にあった「`MailboxText` は純粋関�
 3. 成功なら `updated_resources` を **`ApplyUpdatedResourcesUseCase.handle(...)` で所持データへ反映**する（5-5）
 4. 応答の `received_content_list` を `MailContentViewBuilder` で表示用の値（名前・絵・数量）にして返す（5-4）
 
-presenter は成功したら（a）所持データは反映済み、（b）項目の `is_received` を真にして `_dirty`、（c）詳細を閉じて結果を出す。
+presenter は成功したら（a）所持データは反映済み、（b）項目の `is_received` を真にして `_dirty`、（c）重ねる部品を詳細から結果に切り替える（詳細は見えなくなる）。開いているメールの片づけ（`_detail_mail` を空にする）と、`_dirty` なら一覧の取り直しは、結果を閉じるときに行う（5-1）。再試行の種類は、次に詳細を開くときに戻る。一括受け取りも同じ形で、重ねる部品を確認から結果に切り替え、結果を閉じるときに取り直す。
 
 ### 5-4. 受け取り結果の表示・名前の引き（Q7）
 
