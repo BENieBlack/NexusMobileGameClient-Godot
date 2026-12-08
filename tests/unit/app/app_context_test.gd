@@ -228,8 +228,8 @@ func test_session_expired_stops_realtime() -> void:
 
 	assert_str(_context._notification_module.reverb_client()._user_id).is_empty()
 	assert_str(_context._notification_module.reverb_client()._access_token).is_empty()
-	assert_int(_context._notification_module.reverb_client()._reconnect_attempts).is_equal(
-		ReverbClient.MAX_RECONNECT_ATTEMPTS
+	assert_int(_context._notification_module.reverb_client()._halt_reason).is_equal(
+		ReverbClient.HaltReason.STOPPED
 	)
 
 
@@ -295,3 +295,49 @@ func _remove_dir(path: String) -> void:
 	for dir_name in DirAccess.get_directories_at(absolute):
 		_remove_dir(path + dir_name + "/")
 	DirAccess.remove_absolute(absolute)
+
+
+## 再開用メソッドの呼び出しを数える偽の UseCase（実 ApiClient で通信を始めないための差し替え）
+class SpyEnsureUseCase:
+	extends EnsureNotificationBadgeUseCase
+	var refresh_calls: int = 0
+
+	func _init() -> void:
+		pass
+
+	func refresh_after_resume() -> void:
+		refresh_calls += 1
+
+
+## 再開用メソッドを偽に差し替える（AppContext の取得メソッドが返すモジュールの UseCase を置き換える）
+func _spy_ensure() -> SpyEnsureUseCase:
+	var spy := SpyEnsureUseCase.new()
+	_context._notification_module._ensure_notification_badge_use_case = spy
+	return spy
+
+
+## 前提: 保存先にアクセストークンがある。操作: ReverbClient が resumed を出す。
+## 期待: AppContext が最新のトークンを ReverbClient へ渡し、再開用メソッド（偽。通信しない）を 1 回呼ぶ。
+func test_resumed_passes_latest_token_and_starts_badge_refresh() -> void:
+	_context.debug_auth_token_repository().save_tokens("fresh-token", "ref")
+	var spy := _spy_ensure()
+	var reverb: ReverbClient = _context._notification_module.reverb_client()
+
+	reverb.resumed.emit()
+
+	assert_str(reverb._access_token).is_equal("fresh-token")
+	assert_int(spy.refresh_calls).is_equal(1)
+
+
+## 前提: 保存先にトークンが無い（session_expired 後）。操作: resumed。
+## 期待: ReverbClient のトークンを変えない。再開用メソッドは呼ぶが、偽なので通信は走らない。
+func test_resumed_without_token_does_not_update_reverb_token() -> void:
+	var spy := _spy_ensure()
+	var reverb: ReverbClient = _context._notification_module.reverb_client()
+	reverb._access_token = "kept"
+	assert_str(_context.get_access_token_use_case().handle()).is_empty()
+
+	reverb.resumed.emit()
+
+	assert_str(reverb._access_token).is_equal("kept")
+	assert_int(spy.refresh_calls).is_equal(1)

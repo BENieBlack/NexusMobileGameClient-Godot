@@ -34,6 +34,8 @@
 ##   - ReverbClient.notification_arrived       → EventBus.toast_requested → notification_received の順
 ##                                                （個人宛。トーストを出してから未読を立てる）
 ##   - ReverbClient.guild_notification_arrived → EventBus.toast_requested だけ（ギルド宛は未読にしない）
+##   - ReverbClient.resumed                    → 最新のアクセストークンを渡し、未読の点の確認（再開用）を await せず呼ぶ
+##                                                （画面復帰での再開。設計 5-5。トークンが保存先に無ければ渡さない）
 ##   ReverbClient は ApiClient と同じく子 Node。接続は StartRealtimeUseCase（タイトルの完了時）が始め、
 ##   切断は session_expired の受け手（_on_session_expired）が行う。_ready では接続も切断もしない
 ## テスト: storage_root を add_child の前に差し替えると、保存先（トークン・device_id・マスター）を
@@ -352,6 +354,7 @@ func _register_event_bus() -> void:
 	EventBus.notification_received.connect(_on_notification_received)
 	reverb_client.notification_arrived.connect(_on_notification_arrived)
 	reverb_client.guild_notification_arrived.connect(EventBus.toast_requested.emit)
+	reverb_client.resumed.connect(_on_reverb_resumed)
 
 
 ## セッションが無効になった。トークン・所持データ・ログインボーナス・お知らせの一覧・通知の未読（メモリ）を空にし、
@@ -370,6 +373,15 @@ func _on_session_expired() -> void:
 func _on_notification_arrived(title: String, body: String, type: String) -> void:
 	EventBus.toast_requested.emit(title, body, type)
 	EventBus.notification_received.emit(type)
+
+
+## Reverb が画面復帰で再開を始めた。最新のアクセストークンを渡してから（接続後の認証より前に同期で届く）、
+## 未読の点を確認する（await しない。失敗は UseCase が黙って捨てる）。トークンが無い（session_expired 後）ときは渡さない
+func _on_reverb_resumed() -> void:
+	var access_token := get_access_token_use_case().handle()
+	if access_token != "":
+		_notification_module.update_realtime_access_token(access_token)
+	ensure_notification_badge_use_case().refresh_after_resume()
 
 
 ## トーストで個人宛の通知を受けた。メモリの未読を「あり」にする（ホームの点は HomePresenter が付け直す）。

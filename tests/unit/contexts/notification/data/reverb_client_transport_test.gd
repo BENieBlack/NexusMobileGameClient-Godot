@@ -32,7 +32,7 @@ func test_release_ws_does_not_connect() -> void:
 	_client._do_connect()
 	assert_object(_client._ws).is_null()
 	assert_bool(_client._is_reconnecting).is_false()
-	assert_int(_client._reconnect_attempts).is_equal(ReverbClient.MAX_RECONNECT_ATTEMPTS)
+	assert_int(_client._halt_reason).is_equal(ReverbClient.HaltReason.TRANSPORT_REFUSED)
 
 
 ## 前提: reverb_scheme が不正値（解決後は ws）。期待: 製品は接続しない。

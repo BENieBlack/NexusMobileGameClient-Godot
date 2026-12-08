@@ -21,3 +21,7 @@ func start(user_id: String, access_token: String) -> void:
 
 func stop() -> void:
 	_client.stop()
+
+
+func update_access_token(access_token: String) -> void:
+	_client.set_access_token(access_token)

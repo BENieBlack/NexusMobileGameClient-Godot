@@ -10,7 +10,8 @@
 ##                                                  保存されず一覧に出ないので未読にしない（挙動は旧のまま）
 ## 公開メソッド:
 ##   start(user_id, access_token, endpoint)  login 成功後に呼ぶ。接続先が null なら何もしない
-##   stop()                                  切断する。再接続もしない（セッション切れで呼ぶ）
+##   stop()                                  切断する。再接続もしない（セッション切れで呼ぶ。画面復帰でも再開しない）
+##   set_access_token(token)                 チャンネル認証に使うアクセストークンを差し替える（再開の前に AppContext が渡す）
 ##   subscribe_guild / unsubscribe_guild     ギルド加入・脱退用。今は呼ぶ箇所が無いが、挙動を変えずに残してある
 ## 注意:
 ##   - チャンネル認証（POST /broadcasting/auth）は API の /api の外にあり ApiClient に通せないため、
@@ -24,6 +25,10 @@
 ##     （既定は HTTPRequest.request）。
 ##     WebSocketPeer・HTTPRequest のメソッドは仮想でなく継承では差し替えられないため、Callable で生成・送信を渡す。
 ##     時間は _process(delta) をテストから呼んで進める（実時間を待たない）
+##   - 画面復帰での再開（client_design.md 5-5。要件 F10・F13）: 再試行が尽きて止まった（RETRY_EXHAUSTED）・
+##     チャンネル認証に失敗して購読できていない（SUBSCRIBE_FAILED）ときだけ、NOTIFICATION_APPLICATION_RESUMED で
+##     試行回数 0 から繋ぎ直す（FOCUS_IN は受けない）。接続中・待機中・stop() 後・ログイン前・wss 以外の拒否では何もしない。
+##     再開の合図は resumed シグナル（未読の点の確認は AppContext が行う。ここは UseCase も EventBus も呼ばない）
 ##   - _process で受信するので、AppContext の子 Node として置く。_ready では接続しない
 class_name ReverbClient
 extends Node
@@ -32,6 +37,21 @@ extends Node
 signal notification_arrived(title: String, body: String, type: String)
 ## ギルド全員宛の通知が届いた（トーストだけ。未読にはしない）
 signal guild_notification_arrived(title: String, body: String, type: String)
+
+## 再開の開始を知らせる（画面復帰で繋ぎ直すとき 1 回。無視する状態では出ない）。
+## 受け手（AppContext）は、このシグナルの中で set_access_token を呼んでよい（接続の前に同期で出る）
+signal resumed
+
+## 「再接続しない」理由。_reconnect_attempts は回数だけを数え、止まった理由はこちらで持つ
+## （stop() と再試行切れを区別し、再開してよい状態を見分けるため）
+enum HaltReason {
+	NOT_STARTED,  ## start() 前（再開しない）
+	NONE,  ## 動いている（接続中・待機中・購読済み・購読の応答待ち）
+	STOPPED,  ## stop() 後（再開しない。次の start() まで）
+	TRANSPORT_REFUSED,  ## 製品で wss 以外を拒否した（再開しない。同じ検査で拒否されるだけ）
+	RETRY_EXHAUSTED,  ## 再試行が尽きて止まった（再開する）
+	SUBSCRIBE_FAILED,  ## 接続したがチャンネル認証に失敗し購読できていない（再開する）
+}
 
 const PING_TIMEOUT_SEC := 35.0  # ping未到達でタイムアウトとみなす秒数
 const RECONNECT_DELAY_SEC := 3.0  # 再接続待機秒数
@@ -62,7 +82,8 @@ var auth_post_sender: Callable = func(
 var _ws: ReverbSocket = null
 var _socket_id: String = ""
 var _is_subscribed: bool = false
-var _reconnect_attempts: int = 0
+var _reconnect_attempts: int = 0  # 再接続の試行回数だけ（止まった理由は _halt_reason）
+var _halt_reason: HaltReason = HaltReason.NOT_STARTED
 var _reconnect_timer: float = 0.0
 var _is_reconnecting: bool = false
 var _ping_timer: float = 0.0
@@ -77,6 +98,12 @@ var _auth_http: HTTPRequest = null
 var _endpoint: ReverbEndpoint = null
 var _user_id: String = ""
 var _access_token: String = ""
+
+
+## 画面復帰（アプリが前面へ戻った）で再開する。FOCUS_IN（ウィンドウのフォーカス）は受けない。
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_RESUMED:
+		_resume_if_halted()
 
 
 func _process(delta: float) -> void:
@@ -128,12 +155,25 @@ func start(user_id: String, access_token: String, endpoint: ReverbEndpoint) -> v
 	_access_token = access_token
 	_endpoint = endpoint
 	_reconnect_attempts = 0
+	_halt_reason = HaltReason.NONE
 	_do_connect()
+
+
+## チャンネル認証に使うアクセストークンを差し替える。再開の前に、最新のものを受け取るために使う。
+## 空文字は無視する（session_expired 後は stop() 済みで、再開もしない）
+func set_access_token(access_token: String) -> void:
+	if access_token == "":
+		return
+	_access_token = access_token
 
 
 ## Reverb から切断する
 func stop() -> void:
-	_reconnect_attempts = MAX_RECONNECT_ATTEMPTS  # 再接続しないようにする
+	_halt_reason = HaltReason.STOPPED  # 再接続も、画面復帰の再開もしない
+	# 旧セッションの認証の応答が、のちの start() の新しい接続の状態を変えないよう、通信中の HTTPRequest を捨てる
+	if _auth_http != null:
+		_auth_http.queue_free()
+		_auth_http = null
 	if _ws != null:
 		_ws.close()
 		_ws = null
@@ -196,7 +236,7 @@ func _do_connect() -> void:
 	# 画面には出さない（通知は付加機能）
 	if not _passes_transport_policy(_endpoint.ws_url):
 		_ws = null
-		_reconnect_attempts = MAX_RECONNECT_ATTEMPTS
+		_halt_reason = HaltReason.TRANSPORT_REFUSED
 		return
 
 	_ws = socket_factory.call()
@@ -226,8 +266,10 @@ func _handle_disconnect() -> void:
 
 	if _reconnect_attempts >= MAX_RECONNECT_ATTEMPTS:
 		push_warning("[Reverb] 最大再接続回数に達しました。接続を停止します")
+		_halt_reason = HaltReason.RETRY_EXHAUSTED  # 次の画面復帰で再開できる
 		return
 
+	_halt_reason = HaltReason.NONE  # 再接続の流れに入る（SUBSCRIBE_FAILED からの切断も含む）
 	_reconnect_attempts += 1
 	_reconnect_timer = RECONNECT_DELAY_SEC
 	_is_reconnecting = true
@@ -237,6 +279,26 @@ func _handle_disconnect() -> void:
 			% [RECONNECT_DELAY_SEC, _reconnect_attempts, MAX_RECONNECT_ATTEMPTS]
 		)
 	)
+
+
+## 画面復帰の再開。再開してよいのは RETRY_EXHAUSTED と SUBSCRIBE_FAILED だけ（設計 5-5 (i) の表）。
+## 接続中・待機中（NONE）・STOPPED・NOT_STARTED・TRANSPORT_REFUSED は何もしない（復帰の連打もこれで抑える）。
+func _resume_if_halted() -> void:
+	if _endpoint == null:
+		return
+	if _halt_reason != HaltReason.RETRY_EXHAUSTED and _halt_reason != HaltReason.SUBSCRIBE_FAILED:
+		return
+	# 購読できていない接続は OPEN のまま残っているので、閉じて同じ手順で繋ぎ直す（最新のトークンで認証し直すため）
+	if _ws != null:
+		_ws.close()
+		_ws = null
+	_reconnect_attempts = 0
+	_halt_reason = HaltReason.NONE
+	_is_reconnecting = false
+	print("[Reverb] 画面復帰のため再開します")
+	# 先に知らせる。受け手が set_access_token で最新のトークンを渡せるのは、接続後の認証より前（同期）
+	resumed.emit()
+	_do_connect()
 
 
 # ============================================================
@@ -347,20 +409,31 @@ func _on_auth_completed(
 
 	if result != HTTPRequest.RESULT_SUCCESS or code != 200:
 		push_warning("[Reverb] チャンネル認証失敗: result=%d code=%d" % [result, code])
+		_mark_subscribe_failed()
 		return
 
 	var res: Variant = JSON.parse_string(body.get_string_from_utf8())
 	if res == null:
 		push_warning("[Reverb] 認証レスポンスのパースに失敗しました")
+		_mark_subscribe_failed()
 		return
 
 	var auth_str: Variant = res.get("auth", "")
 	if auth_str == "":
 		push_warning("[Reverb] 認証レスポンスの auth が空です")
+		_mark_subscribe_failed()
 		return
 
 	print("[Reverb] チャンネル認証成功。subscribe 送信")
 	_subscribe_channel(channel_name, auth_str)
+
+
+## 個人チャンネルの認証が失敗した。WebSocket は OPEN のまま購読されないので、無視される「接続中」に
+## 入れず SUBSCRIBE_FAILED にする（次の画面復帰で繋ぎ直す）。動いている接続（NONE かつ _ws あり）のときだけ。
+## stop() 後・切断後に遅れて届いた応答では、状態を変えない
+func _mark_subscribe_failed() -> void:
+	if _halt_reason == HaltReason.NONE and _ws != null:
+		_halt_reason = HaltReason.SUBSCRIBE_FAILED
 
 
 func _subscribe_channel(channel_name: String, auth_str: String) -> void:
@@ -372,6 +445,8 @@ func _subscribe_channel(channel_name: String, auth_str: String) -> void:
 
 func _on_subscription_succeeded(_msg: Dictionary) -> void:
 	_is_subscribed = true
+	if _halt_reason == HaltReason.SUBSCRIBE_FAILED:
+		_halt_reason = HaltReason.NONE
 	print("[Reverb] チャンネル購読成功")
 
 

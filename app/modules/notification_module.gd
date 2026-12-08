@@ -60,6 +60,11 @@ func clear_session() -> void:
 	_notification_realtime_repository.stop()
 
 
+## 画面復帰の再開の前に、Reverb のチャンネル認証へ最新のアクセストークンを渡す。
+func update_realtime_access_token(access_token: String) -> void:
+	_notification_realtime_repository.update_access_token(access_token)
+
+
 ## 個人宛の通知を受けた。メモリの未読を「あり」にする。
 func mark_received() -> void:
 	_mark_notification_received_use_case.handle()
