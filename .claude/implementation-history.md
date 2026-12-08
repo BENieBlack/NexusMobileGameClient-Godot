@@ -362,3 +362,12 @@
 - `ReverbClient` に残したもの: 認証の組み立てと通信の安全の検査（`_build_auth_request`。接続前の検査と同じログ 1 回のフラグを使う）、応答の解釈（`_on_auth_completed`・`_on_guild_auth_completed`。個人宛は失敗で `_mark_subscribe_failed`、ギルド宛は呼ばない。警告文言も別）、`_subscribe_channel`・`HaltReason` の遷移・再接続・`_ws`。`_auth_http`・`_connection_epoch`・`_guild_https` は `_auth` へ委譲するプロパティで、同名・同意味のまま
 - 形を `RefCounted` にしたのは、HTTPRequest を `ReverbClient` の直接の子のまま保ち（ツリーの形が変わらない）、`queue_free` は従来どおり次のフレームまで Node を残すので、同じフレームに届く応答は世代と一致判定で捨てるため
 - テスト: 新規 `reverb_channel_auth_test.gd`（11 件）。既存の `reverb_client_*_test.gd`・`app_context_test.gd` は無改変
+
+## メール・ホームの Presenter テストを責務ごとのファイルに分ける（クライアント再評価 A4。2026-12）
+
+`mailbox_presenter_test.gd`（834 行）と `home_presenter_test.gd`（808 行）を、テストの内容は変えずに責務ごとのファイルへ再配置した（テスト件数は前後とも 1279 件）。
+
+- メール: 共通の準備（定数・偽の Repository・画面の組み立て・操作の補助）を `mailbox_presenter_suite.gd`（`MailboxPresenterSuite`）に置き、`mailbox_presenter_{list,detail,receive,receive_all,leave}_test.gd` が継承する（一覧・絞り込み／詳細・既読・ロック／受け取り単体／一括受け取り／画面を離れたあと）
+- ホーム: 共通の準備を `home_presenter_suite.gd`（`HomePresenterSuite`）に置き、`home_presenter_test.gd`（スタミナ・通貨の表示）と `home_presenter_{layout,nav,notification}_test.gd` が継承する。`home_stamina_popup_test.gd`・`home_nav_layout_test.gd` は従来のまま
+- 共通部品を継承の親にする形は `ReverbResumeSuite` と同じ。各ファイルは 190〜270 行で、公開メソッド数の上限（20）に収まるため gdlint の例外指定は外した
+- 許可リスト: 変更なし（F1 は tests/ を対象にしない）
