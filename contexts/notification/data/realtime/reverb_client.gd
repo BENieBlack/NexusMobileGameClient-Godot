@@ -164,7 +164,7 @@ func _process(delta: float) -> void:
 ## endpoint は WebSocket の接続先と認証 URL。
 func start(user_id: String, access_token: String, endpoint: ReverbEndpoint) -> void:
 	if endpoint == null:
-		push_warning("[Reverb] Reverb の接続先が渡されていないため接続しません")
+		push_error("[Reverb] Reverb の接続先が渡されていないため接続しません")
 		return
 	_user_id = user_id
 	_access_token = access_token
@@ -356,8 +356,11 @@ func _on_connection_established(msg: Dictionary) -> void:
 
 
 func _authenticate_channel() -> void:
-	if _socket_id == "" or _user_id == "":
-		push_warning("[Reverb] 接続の識別子またはプレイヤー ID が未設定のため認証できません")
+	if _user_id == "":
+		push_error("[Reverb] プレイヤー ID が未設定のため認証できません")  # 呼び出し側のバグ
+		return
+	if _socket_id == "":
+		push_warning("[Reverb] 接続の識別子が未設定のため認証できません")  # 接続確立前などタイミング次第
 		return
 
 	var channel_name := ReverbProtocol.personal_channel(_user_id)

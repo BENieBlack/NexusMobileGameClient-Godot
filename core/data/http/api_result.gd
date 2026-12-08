@@ -56,10 +56,10 @@ static func make_error(
 	return result
 
 
-## 失敗を AppError に直す。成功の結果に対して呼ぶのは誤り（その場合は SERVER_ERROR を返して警告する）。
+## 失敗を AppError に直す。成功の結果に対して呼ぶのは誤り（その場合は SERVER_ERROR を返して push_error を出す）。
 func to_app_error() -> AppError:
 	if ok:
-		push_warning("ApiResult.to_app_error: 成功の結果に対して呼ばれました")
+		push_error("ApiResult.to_app_error: 成功の結果に対して呼ばれました")
 		return AppError.new(AppError.Kind.SERVER_ERROR, "成功の結果です")
 	var error := AppError.new(kind, message)
 	error.error_code = error_code
