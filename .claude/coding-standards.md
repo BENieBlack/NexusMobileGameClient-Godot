@@ -90,18 +90,41 @@ func try_login() -> bool:
 
 ## ログ（push_error と push_warning）
 
-使い分けは「呼び出した側・実装側の誤りか、起こりうる失敗か」で決める。画面に出す失敗は `AppError`・`Result` で返し、ログは開発者が気づくための補助にする（ログだけで失敗を伝えない）。
+使い分けは「起きてはならないことか、起きうるが続けられることか」で決める。画面に出す失敗は `AppError`・`Result` で返し、ログは開発者が気づくための補助にする（ログだけで失敗を伝えない）。
+
+### 基準
 
 | 使うもの | いつ | 例 |
 | --- | --- | --- |
-| `push_error` | 直せるのは開発者だけの誤り。契約の未実装、守るべき制約の違反、設定・接続先が製品の前提を満たさない | 契約の基底クラスの `push_error("未実装: X.y")`（`core/domain/clock.gd`。書き方は architecture.md 7 節）、https でない接続先（`core/data/http/api_client.gd`） |
-| `push_warning` | 起こりうる失敗や不正な入力を、既定値・空・読み飛ばしで続行するとき | 保存ファイルを読めず空扱い（`contexts/information/data/repositories/local_information_read_repository.gd`）、応答の型違い（`core/domain/json_reader.gd`）、設定値が不正で OS の既定へ戻す（`core/data/config/api_config.gd`） |
+| `push_error` | **起きてはならないこと**。直せるのは開発者だけで、同じ操作を繰り返しても直らない。次のどれか: (1) 契約の未実装（基底クラスのメソッド）、(2) 呼び出し側のバグ（null・未設定・順序違いなど、型や引数の前提違反）、(3) 製品の前提を満たさない必須の設定・接続先（https / wss でない、X-Platform をサーバーが 99003 で拒否した（`core/data/http/api_client.gd:298`））、(4) 到達しないはずの分岐（存在しないシーンへの遷移） | `push_error("未実装: X.y")`（`core/domain/clock.gd`。書き方は architecture.md 7 節）、https でない接続先（`core/data/http/api_client.gd`）、`SceneRouter` の遷移失敗（`app/scene_router.gd`） |
+| `push_warning` | **起きうるが、既定値・空・読み飛ばし・停止のいずれかで続けられること**。外部入力・通信・保存データ・端末の状態の異常、想定内の縮退、使える既定のある設定値の不正 | 保存ファイルを読めず空扱い（`contexts/information/data/repositories/local_information_read_repository.gd`）、応答の型違い・読めない行を捨てる（`core/domain/json_reader.gd`）、設定値が不正で OS の既定へ戻す（`core/data/config/api_config.gd`）、WebSocket の接続失敗・再接続の上限（`contexts/notification/data/realtime/reverb_client.gd`） |
 | `print` | 経過の記録。新規のコードでは、失敗の通知に `print` を使わない（`push_error` / `push_warning` か `AppError`）。既存の `print` は個別に見直す | 接続状況の記録 |
 
+迷ったときの問い（**問 3 が優先**。問 3 に当たっても、組み立ての誤りで常に起きるなら問 1 の `push_error`）:
+
+1. 呼び出し側のコードを直せば起きなくなるか。はい → `push_error`
+2. 製品の設定・ビルドが正しければ起きないか（環境・設定の誤り）。はい → `push_error`
+3. 正しいコードと設定でも、相手・端末・保存データ・タイミング次第で起きるか。はい → `push_warning`
+
+境界の指針:
+
+- **引数が null・空の不正（呼び出し側が必ず渡せるもの）**: `push_error`。現状の例は `ReverbClient.start()` の `endpoint` が null のみ（`ApiConfig.reverb_endpoint()` が必ず渡すので、null は組み立てのバグ）。UseCase・Repository が受ける依存の null は実コードに例が無く、新規で出たときの指針
+- **成功の結果に失敗用のメソッドを呼ぶ**（`ApiResult.to_app_error` など）: 呼び出し側の誤りなので `push_error`。戻り値は安全な値を返して続ける
+- **状態しだいで起きる前提の未成立**（未接続での購読解除、接続の識別子（`_socket_id`）が届く前の認証）: 通信の順序・切断との競合で正しいコードでも起きうるので `push_warning`。組み立ての順序の誤りで常に起きるものは `push_error`。1 つの条件に両方が混ざるときは分ける。例: `reverb_client.gd` の認証の前提は `_socket_id == "" or _user_id == ""` で、`_socket_id` の空はタイミング（warning）、`_user_id` の空は呼び出し側のバグ（error）
+- **必須の設定の欠落**（署名の鍵なし）: `push_warning`。鍵が空なら送信せず `AppError`（`LOCAL`）を返して続ける想定内の縮退であり、開発では環境変数の未設定が普通にある。製品の複製は、鍵・接続先の環境変数が足りなければ `make release-product` / `make verify-product` が失敗して作れないので、実行時の `push_error` に頼らない
+- **設定値の不正とサーバーの拒否は別**: 使える既定がある設定値の不正（X-Platform の上書き。`api_config.gd:144`）は既定へ戻すので `push_warning`。その値をサーバーが拒否した（99003）のはクライアント設定の誤りなので `push_error`。既定が無く続けられない設定も `push_error`
+- **起動を続けられる初期化の失敗**（マスター DB を開けない）: `push_warning`
+- **ローカル保存の読み書きの失敗**: `push_warning`（メモリには保持して続ける）
+- **サーバーの応答の異常**（本文の形違い・読めない行）: `push_warning`
+
+### 運用
+
+- 注: 既存の不揃いは、この基準に合わせて別の PR で揃える（この基準を入れる PR ではコードを変えない）
 - 同じ原因で毎回出る `push_error` は、1 起動に 1 回へ絞ることが多い（例: `api_client.gd` の `_transport_error_logged`）
 - 禁止（新規のコードに適用する）: 秘密（署名の鍵・トークン・パスワード）、URL・接続先（app_key を含む）、端末 ID（device_id）、応答の本文は、値をログに出さない。秘密でない設定値（X-Platform の値など）は出してよい。秘密・本文の代わりには「何が・どの件数で」を書く。`TransportPolicy`・`ReverbClient` は、製品も debug も URL・接続先をログに出さない
-- テスト: GdUnit4 にはログを捕まえる手段が無いものとして扱い（既存テストの注記による。公式の確認はまだ）、ログが出ることを検証しない（`push_error` でテストが失敗になるかも未確認。仮置き）。ログが出ること自体はテストせず、戻り値（空・`AppError`・`false`）と、ログを出す分岐に入ったことを検証する。本文に値が載らないことはコードレビューで見る（例: `tests/unit/master_data/data/version_response_test.gd` の注記）
-- 仮置き: 「設定の欠落（署名の鍵なし）」「起動を続けられる初期化の失敗（マスター DB を開けない）」は、現状 `push_warning`。誤りか想定内の失敗かの線引きは、実コードの慣習に合わせた暫定。判断が割れたら直さず相談する。呼び出し側の誤りを警告で出している例（成功の結果に `ApiResult.to_app_error` を呼ぶ場合）は、基準の 1 行目と食い違う。基準の例外・仮置きとして残し、直すかは別途判断する
+- 文言の先頭に出所を付けてよい（`[Reverb]`、`JsonReader:` など）。契約の未実装は `未実装: クラス名.メソッド名`
+- テスト: GdUnit4（6.2.3）は `push_error` を失敗として数える設定（`GdUnitSettings.REPORT_PUSH_ERRORS`）を持つが、既定は無効で、このリポジトリは変えていない。つまり `make test` では `push_error` / `push_warning` が出てもテストは失敗しない。意図して出すログは `assert_error(...).is_push_error(...)` で検証できるが、既存テストは使っておらず、ログが出ること自体はテストしない。戻り値（空・`AppError`・`false`）と、ログを出す分岐に入ったことを検証する。本文に値が載らないことはコードレビューで見る（例: `tests/unit/master_data/data/version_response_test.gd` の注記）
+- 製品ビルドでも `push_error` / `push_warning` は Godot の標準の出力（標準エラー・ログファイル）に出る。実機での扱いは未確認（クライアント再評価・実機確認 `docs/DEVICE_CHECKS.md` の C 群の機会に確かめる）
 
 ## 画面に重ねる部品（ウィンドウ・ポップアップ・ダイアログ・結果表示など）
 

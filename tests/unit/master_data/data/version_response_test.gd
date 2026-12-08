@@ -113,7 +113,8 @@ func test_invalid_base_url_is_empty() -> void:
 
 ## 前提: 応答に asset.base_url が付いている。操作: to_domain で MasterVersion にする。
 ## 期待: asset.base_url は読まない（MasterVersion に影響しない）。
-## push_warning が出ること・本文に値が載らないことは、GdUnit4 にログを捕まえる手段が無いのでテストしていない
+## push_warning が出ること・本文に値が載らないことは、ここではテストしていない
+## （意図して出すログは assert_error(...).is_push_error(...) で検証できるが、本文は戻り値で見る方針）
 ## （validate が理由コードを返すことは master_base_url_test.gd で見ている。本文はコードレビューで確かめる）。
 func test_asset_base_url_is_ignored() -> void:
 	var response := (
