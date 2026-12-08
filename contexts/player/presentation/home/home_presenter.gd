@@ -10,8 +10,9 @@
 ##      （NOTIFICATION_APPLICATION_RESUMED / FOCUS_IN）で GetStaminaDisplayUseCase を呼び、スタミナのラベルだけ更新する。
 ##      表示値は毎回「その時点の now」から求めるので、タイマーが遅れても積み上がらない
 ##   2b. スタミナのポップアップ（回復タイマー。10-2a）: 回復タイマーはデフォルト非表示。スタミナ（StaminaTapButton）を
-##       押すと、スタミナの箱の下に自前のパネル（StaminaPopup）を出す。閉じるのは、全面の StaminaPopupLayer が受けた
-##       タップ（背面には通さない）と、5 秒の自動（StaminaPopupTimer）。開いている間の毎秒の更新は StaminaTimer の
+##       押すと、スタミナの箱の下に自前のパネル（StaminaPopup）を出す。重ね表示は共通部品 OverlayHost（StaminaPopupLayer。
+##       DimType.HINT）に載せる。閉じるのは、全面のレイヤーが受けたタップ（マウス左とタッチ。背面には通さない）と、
+##       5 秒の自動（OverlayHost の auto_close_sec）。戻る操作は処理しない。開いている間の毎秒の更新は StaminaTimer の
 ##       refresh_stamina() が、見えているときだけ文を差し替える（新しいタイマーは足さない）
 ##   3. 残り時間が無い（最大値・計算不能・行なし）ときはタイマーを止める。状態が変われば（復帰・マスター更新）再開する
 ##   4. ホームを離れるとき（_exit_tree）はタイマーを止め、シグナルを切る
@@ -40,6 +41,8 @@ const BASE_MARGIN_VERTICAL := 96
 
 ## ポップアップの位置: スタミナの箱の下端からの間隔
 const POPUP_GAP := 8
+## スタミナのポップアップの自動で閉じる秒数
+const POPUP_AUTO_CLOSE_SEC := 5.0
 
 ## 値の横のアイコンの一辺（ビューポート単位。要件 I10 のホームの大きさ）
 const ICON_SIZE := 48
@@ -64,7 +67,12 @@ var _has_unread_information: HasUnreadInformationUseCase
 var _has_unread_notification: HasUnreadNotificationUseCase
 var _ensure_notification_badge: EnsureNotificationBadgeUseCase
 ## ログインボーナス・メール・お知らせの画面へ遷移済みか（連打しても 1 回だけ遷移する。3 つのボタンで共有）
-var _is_leaving: bool = false
+var _is_leaving: bool = false:
+	set(value):
+		_is_leaving = value
+		# 遷移中は重ね表示の部品を開かない・閉じない（OverlayHost の規則 8）
+		if _popup_host != null:
+			_popup_host.is_leaving = value
 var _is_configured: bool = false
 var _summary: HomeSummary = HomeSummary.new()
 
@@ -73,10 +81,9 @@ var _summary: HomeSummary = HomeSummary.new()
 @onready var _stamina_value_label: Label = %StaminaValueLabel
 @onready var _stamina_box: Control = %StaminaBox
 @onready var _stamina_tap_button: Button = %StaminaTapButton
-@onready var _popup_layer: Control = %StaminaPopupLayer
+@onready var _popup_host: OverlayHost = %StaminaPopupLayer
 @onready var _popup: Control = %StaminaPopup
 @onready var _stamina_remain_label: Label = %StaminaRemainLabel
-@onready var _popup_timer: Timer = %StaminaPopupTimer
 @onready var _coin_label: Label = %CoinValueLabel
 @onready var _diamond_label: Label = %DiamondValueLabel
 @onready var _stamina_icon: ItemIcon = %StaminaIcon
@@ -128,8 +135,7 @@ func _ready() -> void:
 	_notification_button.pressed.connect(_on_notification_pressed)
 	_login_bonus_button.pressed.connect(_on_login_bonus_pressed)
 	_stamina_tap_button.pressed.connect(_on_stamina_pressed)
-	_popup_layer.gui_input.connect(_on_popup_layer_input)
-	_popup_timer.timeout.connect(_close_popup)
+	_popup_host.register(&"stamina", _popup, OverlayHost.DimType.HINT, true, POPUP_AUTO_CLOSE_SEC)
 	_timer.wait_time = 1.0
 	_timer.one_shot = false
 	_timer.timeout.connect(_on_timer_timeout)
@@ -153,8 +159,6 @@ func _exit_tree() -> void:
 	# ホームを離れたら、タイマーを止めてマスター更新の購読を外す（離れた後に画面を触らないため）
 	if _timer != null:
 		_timer.stop()
-	if _popup_timer != null:
-		_popup_timer.stop()
 	if (
 		not _master_data_loaded.is_null()
 		and _master_data_loaded.is_connected(_on_master_data_loaded)
@@ -261,12 +265,13 @@ func refresh_stamina() -> void:
 	var display := _get_stamina_display.handle(_summary.stamina_source)
 	_stamina_value_label.text = HomeText.stamina_text(_summary, display)
 	# ポップアップは見えているときだけ文を更新する（見えていないときはラベルを触らない）
-	if _popup_layer.visible:
+	if _popup_host.is_open():
 		if display.is_present:
 			_show_popup_text(display)
 		else:
-			# 開いている間にスタミナの行が無くなった（空の文のまま残さない）
-			_close_popup()
+			# 開いている間にスタミナの行が無くなった（空の文のまま残さない）。
+			# 遷移中は OverlayHost が閉じない。シーンごと破棄されるので問題なし
+			_popup_host.close()
 	if display.seconds_to_next < 0:
 		_timer.stop()
 	elif _timer.is_stopped():
@@ -274,29 +279,17 @@ func refresh_stamina() -> void:
 
 
 ## スタミナのポップアップを開く専用（押下は StaminaTapButton.pressed。開いている間は全面のレイヤーが先にタップを受けるので
-## ここへは来ないが、念のため見えているなら何もしない）。スタミナの行が無いとき・遷移中（_is_leaving）は開かない。開くたびに 5 秒から数え直す。
+## ここへは来ないが、念のため開いているなら何もしない）。スタミナの行が無いとき・遷移中（_is_leaving）は開かない。
+## 開くたびに 5 秒から数え直す（OverlayHost が開くたびにタイマーを始める）。閉じるのは OverlayHost（タップ・5 秒の自動）。
 func _on_stamina_pressed() -> void:
-	if _popup_layer.visible or _is_leaving:
+	if _popup_host.is_open() or _is_leaving:
 		return
 	var display := _get_stamina_display.handle(_summary.stamina_source)
 	if not display.is_present:
 		return
-	_popup_layer.visible = true
-	_show_popup_text(display)
-	_popup_timer.start()
-
-
-## ポップアップを閉じる（レイヤーのタップと 5 秒の自動の 2 か所から呼ぶ）。
-func _close_popup() -> void:
-	_popup_layer.visible = false
-	_popup_timer.stop()
-
-
-## 全面のレイヤーが受けたタップ（押下）で閉じる。スタミナ上のタップも同じ。accept_event で背面（導線のボタンなど）に通さない。
-func _on_popup_layer_input(event: InputEvent) -> void:
-	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
-		_close_popup()
-		_popup_layer.accept_event()
+	# 置き直しは見えている状態の大きさで行うので、先に開く
+	if _popup_host.open(&"stamina"):
+		_show_popup_text(display)
 
 
 ## ポップアップの文を差し替えて、スタミナの箱の下に置き直す（文の長さで幅が変わるため毎回置き直す）。

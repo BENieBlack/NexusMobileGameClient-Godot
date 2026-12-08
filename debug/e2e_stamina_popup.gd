@@ -4,7 +4,7 @@
 ##       クリックの送り方は E2EDriver のものを Callable で受ける（実際のマウス操作に近い送り方）。
 ## 引数: `--e2e-stamina-popup[=auto|outside|toggle|repeat]`（値なしは auto。--e2e-home-hold と併用できる）
 ##   auto     ホームが落ち着いた後（ACTION_DELAY + dwell 後）に StaminaTapButton の中心をクリックして開き、
-##            何もせず 5 秒の自動（StaminaPopupTimer）で閉じるのを待つ
+##            何もせず 5 秒の自動（OverlayHost のタイマー）で閉じるのを待つ
 ##   outside  開いている間に、背景（画面の中央。ボタンのない位置）をクリックして閉じる
 ##   toggle   開いている間に、スタミナの位置をもう一度クリックして閉じる（この 2 回目のクリックは StaminaTapButton
 ##            ではなく前面の StaminaPopupLayer が受ける。ポップアップが開き直らないことの確認）

@@ -1,10 +1,11 @@
-[gd_scene load_steps=16 format=3 uid="uid://c3x7y9k2n5h8p"]
+[gd_scene load_steps=17 format=3 uid="uid://c3x7y9k2n5h8p"]
 
 [ext_resource type="Script" path="res://contexts/player/presentation/home/home_presenter.gd" id="1_home"]
 [ext_resource type="Theme" path="res://assets/ui/casual_theme.tres" id="2_theme"]
 [ext_resource type="VideoStream" path="res://assets/video/bg_loop.ogv" id="4_video"]
 [ext_resource type="PackedScene" path="res://core/presentation/item_icon/item_icon.tscn" id="5_icon"]
 [ext_resource type="PackedScene" path="res://core/presentation/background_moon/background_moon.tscn" id="moon_scene"]
+[ext_resource type="Script" path="res://core/presentation/overlay_host.gd" id="overlay_host"]
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_topbar"]
 bg_color = Color(0.07, 0.11, 0.2, 0.92)
@@ -400,6 +401,7 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
+script = ExtResource("overlay_host")
 
 [node name="StaminaPopup" type="PanelContainer" parent="StaminaPopupLayer"]
 unique_name_in_owner = true
@@ -411,8 +413,3 @@ theme_override_styles/panel = SubResource("StyleBoxFlat_popup")
 unique_name_in_owner = true
 layout_mode = 2
 theme_override_font_sizes/font_size = 32
-
-[node name="StaminaPopupTimer" type="Timer" parent="."]
-unique_name_in_owner = true
-wait_time = 5.0
-one_shot = true
