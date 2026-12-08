@@ -57,13 +57,7 @@ const PING_TIMEOUT_SEC := 35.0  # ping未到達でタイムアウトとみなす
 const RECONNECT_DELAY_SEC := 3.0  # 再接続待機秒数
 const MAX_RECONNECT_ATTEMPTS := 5  # 最大再接続試行回数
 ## ログに名前を出してよいイベント（_handle_message が扱うもの）
-const KNOWN_EVENTS: Array[String] = [
-	"pusher:connection_established",
-	"pusher_internal:subscription_succeeded",
-	"pusher:ping",
-	"notification.created",
-	"guild.notification",
-]
+const KNOWN_EVENTS: Array[String] = ReverbProtocol.KNOWN_EVENTS
 
 ## http / ws を許すか。既定は TransportPolicy.allow_insecure_default()（debug ビルドで真）。
 ## テストが製品相当（偽）を作るために差し替える。製品のコードは設定しない
@@ -200,7 +194,7 @@ func subscribe_guild(guild_id: int) -> void:
 		push_warning("[Reverb] 接続の識別子またはトークンが未設定のため guild チャンネル購読できません")
 		return
 
-	var channel_name := "presence-guild." + str(guild_id)
+	var channel_name := ReverbProtocol.guild_channel(guild_id)
 	var request := _build_auth_request(channel_name)
 	if request.is_empty():
 		return  # 製品で認証 URL が https でない（送らない）
@@ -232,7 +226,7 @@ func subscribe_guild(guild_id: int) -> void:
 ## ギルドから脱退したときに呼び出す（presence-guild.{guild_id} の購読を解除する）
 func unsubscribe_guild(guild_id: int) -> void:
 	# 応答待ちの購読があれば、脱退後に届いて購読し直さないよう捨てる
-	var pending_channel := "presence-guild." + str(guild_id)
+	var pending_channel := ReverbProtocol.guild_channel(guild_id)
 	if _guild_https.has(pending_channel):
 		_guild_https[pending_channel].queue_free()
 		_guild_https.erase(pending_channel)
@@ -240,9 +234,8 @@ func unsubscribe_guild(guild_id: int) -> void:
 		push_warning("[Reverb] WebSocket 未接続のためギルドチャンネル購読解除できません")
 		return
 
-	var channel_name := "presence-guild." + str(guild_id)
-	var msg := JSON.stringify({"event": "pusher:unsubscribe", "data": {"channel": channel_name}})
-	_ws.send_text(msg)
+	var channel_name := ReverbProtocol.guild_channel(guild_id)
+	_ws.send_text(ReverbProtocol.unsubscribe_message(channel_name))
 	print("[Reverb] ギルドチャンネル購読解除")
 
 
@@ -341,41 +334,34 @@ func _resume_if_halted() -> void:
 # メッセージ処理（Pusherプロトコル）
 # ============================================================
 func _handle_message(raw: String) -> void:
-	var msg: Variant = JSON.parse_string(raw)
+	var msg: Variant = ReverbProtocol.parse_message(raw)
 	if msg == null:
 		push_warning("[Reverb] 受信メッセージの JSON パースに失敗しました")
 		return
 
-	var event: Variant = msg.get("event", "")
+	var event: Variant = ReverbProtocol.event_of(msg)
 	# イベント名は、コードが扱う固定の名前だけ出す（受信本文由来の文字列は出さない）
-	if event in KNOWN_EVENTS:
+	if ReverbProtocol.is_known_event(event):
 		print("[Reverb] イベント受信: ", event)
 
 	match event:
-		"pusher:connection_established":
+		ReverbProtocol.EVENT_CONNECTION_ESTABLISHED:
 			_on_connection_established(msg)
-		"pusher_internal:subscription_succeeded":
+		ReverbProtocol.EVENT_SUBSCRIPTION_SUCCEEDED:
 			_on_subscription_succeeded(msg)
-		"pusher:ping":
+		ReverbProtocol.EVENT_PING:
 			_send_pong()
-		"notification.created":
+		ReverbProtocol.EVENT_NOTIFICATION_CREATED:
 			_on_notification_created(msg)
-		"guild.notification":
+		ReverbProtocol.EVENT_GUILD_NOTIFICATION:
 			_handle_guild_notification(msg)
 		_:
 			print("[Reverb] 未処理のイベントを受信しました")
 
 
 func _on_connection_established(msg: Dictionary) -> void:
-	# data フィールドは JSON 文字列なので二重デコード
-	var data_raw: Variant = msg.get("data", "")
-	var data: Dictionary = {}
-	if typeof(data_raw) == TYPE_STRING:
-		var parsed: Variant = JSON.parse_string(data_raw)
-		if parsed != null:
-			data = parsed
-	elif typeof(data_raw) == TYPE_DICTIONARY:
-		data = data_raw
+	# data フィールドは JSON 文字列の場合があるので二重デコード
+	var data := ReverbProtocol.decode_data(msg)
 
 	_socket_id = data.get("socket_id", "")
 	_reconnect_attempts = 0  # 接続成功で試行回数リセット
@@ -391,7 +377,7 @@ func _authenticate_channel() -> void:
 		push_warning("[Reverb] 接続の識別子またはプレイヤー ID が未設定のため認証できません")
 		return
 
-	var channel_name := "private-notification." + _user_id
+	var channel_name := ReverbProtocol.personal_channel(_user_id)
 
 	var request := _build_auth_request(channel_name)
 	if request.is_empty():
@@ -430,15 +416,8 @@ func _build_auth_request(channel_name: String) -> Dictionary:
 		return {}
 	return {
 		"url": _endpoint.auth_url,
-		"headers":
-		PackedStringArray(
-			[
-				"Content-Type: application/json",
-				"Accept: application/json",
-				"Authorization: Bearer " + _access_token
-			]
-		),
-		"body": JSON.stringify({"socket_id": _socket_id, "channel_name": channel_name}),
+		"headers": ReverbProtocol.auth_headers(_access_token),
+		"body": ReverbProtocol.auth_body(_socket_id, channel_name),
 	}
 
 
@@ -454,20 +433,18 @@ func _on_auth_completed(
 		_mark_subscribe_failed()
 		return
 
-	var res: Variant = JSON.parse_string(body.get_string_from_utf8())
-	if res == null:
+	var parsed := ReverbProtocol.parse_auth_response(body)
+	if parsed["error"] == ReverbProtocol.AUTH_ERROR_PARSE:
 		push_warning("[Reverb] 認証レスポンスのパースに失敗しました")
 		_mark_subscribe_failed()
 		return
-
-	var auth_str: Variant = res.get("auth", "")
-	if auth_str == "":
+	if parsed["error"] == ReverbProtocol.AUTH_ERROR_EMPTY:
 		push_warning("[Reverb] 認証レスポンスの auth が空です")
 		_mark_subscribe_failed()
 		return
 
 	print("[Reverb] チャンネル認証成功。subscribe 送信")
-	_subscribe_channel(channel_name, auth_str)
+	_subscribe_channel(channel_name, parsed["auth"])
 
 
 ## 個人チャンネルの認証が失敗した。WebSocket は OPEN のまま購読されないので、無視される「接続中」に
@@ -483,10 +460,7 @@ func _subscribe_channel(channel_name: String, auth_str: String) -> void:
 		# 切断・stop() との競合（世代で捨てきれなかった分）。送る相手がいない
 		push_warning("[Reverb] WebSocket が無いため購読を送れません")
 		return
-	var msg := JSON.stringify(
-		{"event": "pusher:subscribe", "data": {"channel": channel_name, "auth": auth_str}}
-	)
-	_ws.send_text(msg)
+	_ws.send_text(ReverbProtocol.subscribe_message(channel_name, auth_str))
 
 
 func _on_subscription_succeeded(_msg: Dictionary) -> void:
@@ -498,28 +472,18 @@ func _on_subscription_succeeded(_msg: Dictionary) -> void:
 
 func _send_pong() -> void:
 	_ping_timer = 0.0  # タイムアウトタイマーをリセット
-	var msg := JSON.stringify({"event": "pusher:pong", "data": {}})
-	_ws.send_text(msg)
+	_ws.send_text(ReverbProtocol.pong_message())
 	print("[Reverb] Pong 送信")
 
 
 func _on_notification_created(msg: Dictionary) -> void:
 	# data フィールドは JSON 文字列の場合があるので二重デコード
-	var data_raw: Variant = msg.get("data", "")
-	var data: Dictionary = {}
-	if typeof(data_raw) == TYPE_STRING:
-		var parsed: Variant = JSON.parse_string(data_raw)
-		if parsed != null:
-			data = parsed
-	elif typeof(data_raw) == TYPE_DICTIONARY:
-		data = data_raw
+	var data := ReverbProtocol.decode_data(msg)
 
-	var title: Variant = data.get("title", "通知")
-	var body: Variant = data.get("body", "")
-	var type: Variant = data.get("type", "")
+	var fields := ReverbProtocol.notification_fields(data, "通知")
 
 	print("[Reverb] 通知受信")
-	notification_arrived.emit(title, body, str(type))
+	notification_arrived.emit(fields["title"], fields["body"], fields["type"])
 
 
 # ギルドチャンネル認証完了時の処理
@@ -532,35 +496,24 @@ func _on_guild_auth_completed(
 		push_warning("[Reverb] ギルドチャンネル認証失敗: result=%d code=%d" % [result, code])
 		return
 
-	var res: Variant = JSON.parse_string(body.get_string_from_utf8())
-	if res == null:
+	var parsed := ReverbProtocol.parse_auth_response(body)
+	if parsed["error"] == ReverbProtocol.AUTH_ERROR_PARSE:
 		push_warning("[Reverb] ギルドチャンネル認証レスポンスのパースに失敗しました")
 		return
-
-	var auth_str: Variant = res.get("auth", "")
-	if auth_str == "":
+	if parsed["error"] == ReverbProtocol.AUTH_ERROR_EMPTY:
 		push_warning("[Reverb] ギルドチャンネル認証レスポンスの auth が空です")
 		return
 
 	print("[Reverb] ギルドチャンネル認証成功。subscribe 送信")
-	_subscribe_channel(channel_name, auth_str)
+	_subscribe_channel(channel_name, parsed["auth"])
 
 
 # guild.notification イベントを受信したときの処理
 func _handle_guild_notification(msg: Dictionary) -> void:
 	# data フィールドは JSON 文字列の場合があるので二重デコード
-	var data_raw: Variant = msg.get("data", "")
-	var data: Dictionary = {}
-	if typeof(data_raw) == TYPE_STRING:
-		var parsed: Variant = JSON.parse_string(data_raw)
-		if parsed != null:
-			data = parsed
-	elif typeof(data_raw) == TYPE_DICTIONARY:
-		data = data_raw
+	var data := ReverbProtocol.decode_data(msg)
 
-	var title: Variant = data.get("title", "ギルド通知")
-	var body: Variant = data.get("body", "")
-	var type: Variant = data.get("type", "")
+	var fields := ReverbProtocol.notification_fields(data, "ギルド通知")
 
 	print("[Reverb] ギルド通知受信")
-	guild_notification_arrived.emit(title, body, str(type))
+	guild_notification_arrived.emit(fields["title"], fields["body"], fields["type"])
