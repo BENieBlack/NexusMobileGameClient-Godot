@@ -35,13 +35,23 @@
 | 事 | 内容 |
 | --- | --- |
 | 端末 | iOS と Android を 1 台ずつ以上。ノッチ付き（安全領域が 0 でない）端末を含める。小さい端末（高さが足りないもの）があれば加える |
-| クライアントを入れる | 開発用の書き出し（debug）を端末に入れる。**書き出しテンプレートと `export_presets.cfg` が手元に無いため、この手順は未整備**（PR #20・#21・#34 の「未確認」）。手順が決まったらここに足す。製品用の複製は [CLAUDE.md](../CLAUDE.md) の `make release-product` → `make verify-product` |
+| クライアントを入れる | 書き出しは [CLAUDE.md](../CLAUDE.md) の「製品ビルド（書き出し）の手順」（`make release-product` → `make verify-product` → `make export-android` / `make export-ios`。**release テンプレート**。書き出しテンプレート・SDK・署名の材料は人が用意する）。**書き出し自体はまだ一度も実行していない**（preset の読み込みまでをヘッドレスで確認）。最初の 1 回は下の「2-1」 |
 | サーバーへの接続 | 実機から `localhost` は見えない。端末と開発機を同じ LAN に置き、`NEXUS_API_BASE_URL`・`NEXUS_MASTER_BASE_URL`・Reverb（`NEXUS_REVERB_HOST` など）を開発機の LAN の IP にする（[CLAUDE.md](../CLAUDE.md) の `ApiConfig`）。**http / ws を使えるのは debug ビルドだけ**（release は API・Reverb・マスター配信のすべてが https / wss のみ。実行時と複製の検査で強制。[release-transport-security 設計](design/release-transport-security/client_design.md)）。実機では環境変数が使えないことがあり、その場合は `project.godot` の `[nexus]` を書き換えて書き出す（実機での効き方は項目 S2 で確かめる。**仮置き**） |
 | 署名の鍵 | サーバーの `CLIENT_SECRET` と同じ値をクライアントに渡す（[CLAUDE.md](../CLAUDE.md) の「署名の鍵」）。鍵の値をコマンドライン・画面・スクリーンショット・この表に出さない |
 | サーバー | `make up` と `make seed`。録画用データは Nexus の `docs/workflow/recording.md` の 1 節と、サーバーの `api/database/seeders/Recording/README.md` に従う（`make seed-recording`、`make seed-recording-one SEEDER=<クラス名>`）。録画用の版（`7777777777`）が要る画面は、その README の「録画用の版と配信ファイル」 |
 | プレイヤーの指定 | メール・通知・ログインボーナスの状態は `RECORDING_PLAYER_MY_ID=<my_id>` で**既存の 1 人**に入れる。`my_id` は画面には出ない。サーバーの `sys_player` から選ぶ。端末とプレイヤーの対応は取れないので、**実機で（アプリを新規に起動して）作った直後の、最新の行**を使う（**仮置き**。サーバー README の「クライアントを `--e2e-reset` で起動して控える」はデスクトップ向けなので写さない） |
 | 撮り直し | 録画用のデータを消すのは種別ごとのリセット（`SEEDER=RecordingNotificationResetSeeder`・`RecordingMailboxResetSeeder`・`RecordingInformationResetSeeder`）。**`make seed-recording-reset` は他の録画用データも消す**ので使わない（人の決定。Nexus の通知の progress R8）。レート制限の回数は `make seed-recording-clear-cache`（開発専用）で戻す |
 | メールの前提 | メールの mst（`rec_mail_`）は**基底 DB にだけ**入る。API から見えるのは、いまの版が基底 DB のときだけ。録画用の版（`7777777777`）を build 済みで `make seed-recording` がそれを最新にしていると、メールは見えない。順序の例: `make seed` → `make seed-recording-one SEEDER=RecordingMailboxSeeder RECORDING_PLAYER_MY_ID=<my_id>`（メールの確認では `make seed-recording` を流さない）。すでに録画用の版が最新なら、先に版を基底 DB に戻す（サーバーの Recording/README.md の「録画用の版と配信ファイル」のリセット。他の録画用データも消える）。詳細は同 README の「メールボックス」 |
+
+### 2-1. 実機での最初の 1 回
+
+実施した結果は各項目の表に書く（ここは導線だけ）。**未実施。手順は仮置き（実機で直す）**
+
+1. 環境変数（鍵・接続先の 6 つ。https / wss の**ステージング以上**が要る。release は http / ws に繋がらない）を設定し、`make release-product` → `make verify-product`
+2. `make export-android`（Android）/ `make export-ios`（iOS）。Android は `adb install build/export/nexus.apk`。iOS は Xcode の「Devices and Simulators」などで `build/export/nexus.ipa` を入れる（署名の材料は人が用意）
+3. 起動は、`NEXUS_CLIENT_SECRET` と `NEXUS_RELEASE_CLIENT_SECRET` を外した環境でインストールした端末で行う（端末側に環境変数は無いが、手順の取り違えを防ぐ）。sign_up まで進める → **S1・S4**
+4. **S5**（release で書き出せている確認）: 検査用に `[nexus]` の `api_base_url` を http にした複製を書き出す（`make verify-product` が落ちるので、`build/release-product/project.godot` を書き換えたあと、`python3 tools/export_product.py export android` を直接呼ぶ。製品として配らない）。起動して「接続先の設定が正しくありません」が出れば release。通ってしまえば debug テンプレートで書き出している
+5. 続けて **C3**（安全領域）・**C6**（背面からの復帰）・**C8**（通信。通知の発生は **N2**）を、4 節以降の手順どおりに通す
 
 ## 3. 共通の項目
 
