@@ -28,10 +28,6 @@ const BASE_MARGIN_SIDE := 48
 const BASE_MARGIN_VERTICAL := 48
 ## SESSION_EXPIRED の文を見せてからタイトルへ戻るまでの秒数の既定（mailbox・agreement と同じ）
 const SESSION_NOTICE_SEC := 2.0
-const TAB_MIN_WIDTH := 190
-const ROW_SCENE := preload(
-	"res://contexts/information/presentation/information/information_row.tscn"
-)
 
 ## SESSION_EXPIRED の文を見せてからタイトルへ戻るまでの秒数（テストで短くできるよう変数にしてある）
 var session_notice_sec: float = SESSION_NOTICE_SEC
@@ -54,12 +50,9 @@ var _is_fetching: bool = false
 var _has_fetched: bool = false
 ## 直近の取り直しの失敗（成功で null に戻す）
 var _list_error: AppError = null
-var _entries: Array[InformationEntry] = []
-var _category: String = InformationText.DEFAULT_TAB
 var _view: View = View.EMPTY
-## 行（information_id → InformationRow）とタブ（コード → Button）
-var _rows: Dictionary = {}
-var _tab_buttons: Dictionary = {}
+## 一覧の行とタブ（絞り込み・既読の見た目・件数の問い合わせ。_ready で作る）
+var _list_view: InformationListView
 
 @onready var _margin: MarginContainer = $Margin
 @onready var _header: PanelContainer = $Margin/Root/Header
@@ -110,7 +103,10 @@ func _ready() -> void:
 		)
 	_header.add_theme_stylebox_override("panel", InformationText.panel_style())
 	_banner.add_theme_stylebox_override("panel", InformationText.panel_style())
-	_build_tabs()
+	_list_view = InformationListView.new(_row_list, _tabs_box)
+	_list_view.row_pressed.connect(_on_row_pressed)
+	_list_view.tab_pressed.connect(_on_tab_pressed)
+	_list_view.build_tabs()
 	_back_button.pressed.connect(_on_back_pressed)
 	_banner_retry_button.pressed.connect(_on_retry_pressed)
 	_retry_button.pressed.connect(_on_retry_pressed)
@@ -122,7 +118,7 @@ func _ready() -> void:
 	_body_host.closed.connect(_on_body_closed)
 	_apply_safe_area()
 	# 開いた直後は login の一覧（メモリ）をすぐ出し、取り直しは裏で 1 本
-	_entries = _get_list.handle()
+	_list_view.set_entries(_get_list.handle())
 	_render(false)
 	await _refresh()
 
@@ -159,7 +155,7 @@ func _refresh() -> void:
 		return
 	_list_error = null
 	# 既読の状態も含めてメモリから作り直す（取り直しの間に既読にしたものを未読に戻さない）
-	_entries = _get_list.handle()
+	_list_view.set_entries(_get_list.handle())
 	_render(true)
 
 
@@ -179,19 +175,8 @@ func _update_refresh_label() -> void:
 ## 今のタブの一覧・タブの「●」・帯・状態を描く。keep_scroll が真なら一覧のスクロール位置を保つ。
 func _render(keep_scroll: bool) -> void:
 	var scroll_before := _list_scroll.scroll_vertical
-	_rows.clear()
-	for child in _row_list.get_children():
-		_row_list.remove_child(child)
-		child.queue_free()
-	var shown := _filtered_entries()
-	for entry in shown:
-		var row: InformationRow = ROW_SCENE.instantiate()
-		_row_list.add_child(row)
-		row.setup(entry)
-		row.pressed_information.connect(_on_row_pressed)
-		_rows[entry.item.id] = row
-	_update_tabs()
-	_render_state(shown.is_empty())
+	var shown_count := _list_view.render_rows()
+	_render_state(shown_count == 0)
 	if keep_scroll:
 		_list_scroll.set_deferred("scroll_vertical", scroll_before)
 
@@ -199,7 +184,7 @@ func _render(keep_scroll: bool) -> void:
 ## 一覧の領域の状態と取り直しの帯を決める（1-4）。取り直しの失敗は空の文より優先する（IN-P6）。
 func _render_state(is_shown_empty: bool) -> void:
 	var has_error := _list_error != null
-	var no_entries := _entries.is_empty()
+	var no_entries := _list_view.has_no_entries()
 	var banner_on := has_error and not no_entries
 	_banner.visible = banner_on
 	if banner_on:
@@ -230,56 +215,13 @@ func _show_error_text(label: Label, retry_button: Button, error: AppError) -> vo
 	ErrorView.show_error(label, retry_button, error)
 
 
-## タブの文字を更新する（未読のあるタブに「●」）。
-func _update_tabs() -> void:
-	for code in _tab_buttons:
-		var button: Button = _tab_buttons[code]
-		button.text = InformationText.tab_text(
-			InformationText.tab_label(code), _has_unread_in(code)
-		)
-
-
-## code のタブ（そのカテゴリ）に未読があるか。未知のカテゴリのお知らせはどのタブにも効かない。
-func _has_unread_in(code: String) -> bool:
-	for entry in _entries:
-		if entry.is_unread and entry.item.category == code:
-			return true
-	return false
-
-
-## 今のタブ（選んだカテゴリ）で見せる一覧（サーバーの順のまま絞るだけ。未知のカテゴリは出ない）。
-func _filtered_entries() -> Array[InformationEntry]:
-	var shown: Array[InformationEntry] = []
-	for entry in _entries:
-		if entry.item.category == _category:
-			shown.append(entry)
-	return shown
-
-
-# --- 組み立て・タブ ---
-
-
-func _build_tabs() -> void:
-	var group := ButtonGroup.new()
-	for code in InformationText.TAB_CODES:
-		var button := Button.new()
-		button.toggle_mode = true
-		button.button_group = group
-		button.button_pressed = code == _category
-		button.custom_minimum_size = Vector2(TAB_MIN_WIDTH, 68)
-		button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		button.add_theme_font_size_override("font_size", 28)
-		button.text = InformationText.tab_label(code)
-		InformationText.style_toggle(button)
-		button.pressed.connect(_on_tab_pressed.bind(code))
-		_tabs_box.add_child(button)
-		_tab_buttons[code] = button
+# --- タブ ---
 
 
 func _on_tab_pressed(code: String) -> void:
-	if _is_leaving or code == _category:
+	if _is_leaving or code == _list_view.category():
 		return
-	_category = code
+	_list_view.set_category(code)
 	_render(false)
 
 
@@ -289,7 +231,7 @@ func _on_tab_pressed(code: String) -> void:
 func _on_row_pressed(information_id: int) -> void:
 	if _is_leaving or _body_host.is_open():
 		return
-	var entry := _find_entry(information_id)
+	var entry := _list_view.find_entry(information_id)
 	if entry == null:
 		return
 	# 背面の一覧は隠す（暗幕は使わず全面のパネルで覆う。一覧の状態・スクロール位置は保たれる）
@@ -311,21 +253,7 @@ func _on_body_closed(_kind: StringName) -> void:
 ## 本文が表示できた（N5）。既読にして、行・タブの「●」を即時に更新する。
 func _on_body_displayed(information_id: int) -> void:
 	_mark_read.handle(information_id)
-	var entry := _find_entry(information_id)
-	if entry == null:
-		return
-	entry.is_unread = false
-	var row: InformationRow = _rows.get(information_id, null)
-	if row != null and is_instance_valid(row):
-		row.setup(entry)
-	_update_tabs()
-
-
-func _find_entry(information_id: int) -> InformationEntry:
-	for entry in _entries:
-		if entry.item.id == information_id:
-			return entry
-	return null
+	_list_view.mark_read(information_id)
 
 
 # --- 戻る・セッション切れ ---
@@ -382,38 +310,22 @@ func body_state() -> InformationBody.State:
 
 ## 選んでいるタブのコード。
 func current_category() -> String:
-	return _category
+	return _list_view.category()
 
 
 ## 表示順のタイトル（タブで絞った後の行）。
 func displayed_titles() -> Array[String]:
-	var titles: Array[String] = []
-	for entry in _filtered_entries():
-		titles.append(entry.item.title)
-	return titles
+	return _list_view.displayed_titles()
 
 
 ## 表示している行のうち未読の件数。
 func displayed_unread_count() -> int:
-	var count := 0
-	for entry in _filtered_entries():
-		if entry.is_unread:
-			count += 1
-	return count
+	return _list_view.displayed_unread_count()
 
 
 ## 録画ドライバー用: 行の指定（"#<n>"＝表示順の 1 始まりか、タイトル全文）の行。無ければ null。
 func row_of(spec: String) -> InformationRow:
-	var shown := _filtered_entries()
-	if spec.begins_with("#") and spec.substr(1).is_valid_int():
-		var index := spec.substr(1).to_int() - 1
-		if index >= 0 and index < shown.size():
-			return _rows.get(shown[index].item.id, null)
-		return null
-	for entry in shown:
-		if entry.item.title == spec:
-			return _rows.get(entry.item.id, null)
-	return null
+	return _list_view.row_of(spec)
 
 
 ## 録画ドライバー用: `information rows=… order=… unread=… tab=… banner=on|off`（E2E: の行の本体）。
@@ -424,7 +336,7 @@ func summary_line() -> String:
 			displayed_titles().size(),
 			",".join(displayed_titles()),
 			displayed_unread_count(),
-			_category,
+			_list_view.category(),
 			"on" if _banner.visible else "off",
 		]
 	)

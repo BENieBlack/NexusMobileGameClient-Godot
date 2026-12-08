@@ -34,7 +34,7 @@ func set_auth_data(token, data):
 
 - 型なしの `var`（`var x = 1`・初期値なしの `var x`）は書かない。`var x: int = 1` か `var x := 1` にする。依存検査の規則 V2 が `app/ core/ master_data/ contexts/` を調べる（違反は 0 件で、許可リストには無い。新しく足さない）
 - 可変の `static var` は使わない（規則 V1。違反は 0 件。状態を static に持たせると、テストの間で値が残る）。`RegEx` のキャッシュ（`static var _名前: RegEx`）だけ許す
-- ファイルの大きさの目安: presenter・`app/`・`core/presentation/` は 400 行以下（規則 F1）。400 行を超える既存のファイル（presenter 3 件。分割は見送り。mailbox は `MailboxListView` などへ分割済み。`tools/dependency_pending.txt`）は行数を増やさない
+- ファイルの大きさの目安: presenter・`app/`・`core/presentation/` は 400 行以下（規則 F1）。400 行を超える既存のファイル（presenter は `login_bonus_presenter.gd` 1 件。分割は見送り。mailbox・notification・information は分割済み。`tools/dependency_pending.txt`）は行数を増やさない
 
 ### シグナル定義
 

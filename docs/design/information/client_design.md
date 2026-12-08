@@ -312,6 +312,7 @@ contexts/information/
 │     └─ local_information_read_repository.gd    LocalInformationReadRepository（ファイル。5 節）
 └─ presentation/information/
    ├─ information.tscn / information_presenter.gd
+   ├─ information_list_view.gd                一覧とタブ（行の生成・絞り込み・既読の見た目・タブの「●」・表示中の件数）
    ├─ information_row.tscn / information_row.gd
    ├─ information_body.tscn / information_body.gd
    └─ information_text.gd
@@ -562,6 +563,7 @@ domain に辞書を渡す理由（IN-P10）: 他コンテキストの `informati
 - `InformationText`: カテゴリのラベル・色（未知は「お知らせ」・灰）、日付の整形（正常・空・形式違い・時刻つき）、タブの文字（「●」の有無）
 - `InformationRow`: 未読・既読・タイトル空・カテゴリ未知・日付なし・**ラベルが幅 0 に潰れていない**（`size.x > 0`。review-checklists）
 - `InformationBody`（偽の UseCase。シーンを作る）: 読み込み中 → 表示（`displayed` が 1 回だけ出る）/ 取得失敗で `ErrorView`（`displayed` を出さない）/ **変換結果が空は失敗扱い・`displayed` を出さない** / 再試行で取得をやり直す・連打で 2 本目を送らない / **取得中に閉じて、後から来た応答を捨てる**（`displayed` を出さない）/ リンク: http / https だけ `shell_open`（`javascript:` などは呼ばない）
+- `InformationListView`（単体）: カテゴリで絞る（順序を保つ・未知のカテゴリは出ない・既定は「重要」）・`#n` とタイトルでの行の指定・`mark_read` で未読が減る・行とタブの押下の伝播
 - `InformationPresenter`（偽の UseCase。シーンを作る）: 開いた直後に login の一覧を出す（読み込み画面を挟まない）・取り直しを 1 回呼ぶ / 取り直しの成功で行が差し替わる / **失敗しても行を残して帯を出す・再試行で成功すると帯が消える** / 0 件のとき失敗は空の文ではなく中央の失敗 / 空（カテゴリあり・なし）の文 / タブで絞り込み（サーバーを呼ばない・順序を保つ・未知のカテゴリはどのタブにも出ない・既定は「重要」・タブは 4 つ。廃止した `gacha` の行・未知のカテゴリの行は応答に来てもどのタブにも出ない）/ 行のタップで本文 → `displayed` で既読 → 行・タブの「●」が消える / 本文の失敗では「●」が残る / 取り直し中も本文を開ける / セッション切れでタイトルへ（偽のルーター）/ 画面を離れたあとの応答で落ちない（`is_inside_tree()`）
 - シーンの検査: 行・装飾の `mouse_filter`（ラベル・帯は `IGNORE`・本文のパネルは `STOP`）、1080x1920 と 720x1280 で全体が画面に収まる（ホームのレイアウトテストの方式）
 - `SceneRouter`: `INFORMATION_SCENE` が実在する
