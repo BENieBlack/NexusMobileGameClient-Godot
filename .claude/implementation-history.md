@@ -280,6 +280,15 @@
 - テスト: 新規 `tests/unit/app/modules/app_modules_test.gd`（モジュールごとの組み立てと取得メソッドが非 null、notification の `mark_received`・`clear_session`、`AppContext` の公開メソッド 51 件が残ること）。`app_context_test.gd` は、AppContext の private な持ち物を直接読んでいた所だけを、取得メソッド（`debug_*`）かモジュールの持ち物への経路に書き換えた（検証の中身は同じ）
 - AppContext の private なフィールド名は `_xxx_module`（`_notification` は `Node` の組み込みメソッドと衝突するため、全モジュールで `_module` を付けた）
 
+## AppContext から EventBus の中継を分ける（クライアント再評価 A1。2026-12）
+
+`app/app_context.gd`（395 行。F1 の上限 400 の手前）を 333 行にした。挙動は変えない純粋な移動。
+
+- 新規 `app/event_bus_bridge.gd`（`EventBusBridge`・`RefCounted`、112 行）: ApiClient・ReverbClient のシグナルの EventBus への中継と、EventBus の受け手（`session_expired`・`master_update_required`・`notification_received`、通知の到着、Reverb の再開）。`connect_all()` / `disconnect_all()`。モジュールは AppContext が作ったものを受け取り、受け手は呼ぶ時点で各モジュールの UseCase を読む
+- `AppContext` は `_ready` でモジュールを作ったあと `EventBusBridge` を作って `connect_all()` し、`_exit_tree` で `disconnect_all()` する。取得メソッド（51 件）は名前・型・委譲のまま（presenter・debug・テストの呼び出しは変えない）
+- テスト: 新規 `tests/unit/app/event_bus_bridge_test.gd`（登録・解除・未読）。既存の `app_context_test.gd` の中継・再開のテストは変更なし
+- 許可リスト: 変更なし
+
 ## 可変の static の解消（client-architecture S4。2026-12）
 
 設計: [docs/design/client-architecture/client_design.md](../docs/design/client-architecture/client_design.md) 2-5。`ErrorView` の可変の `static var` 2 件をなくした。
