@@ -75,8 +75,8 @@
   1. 違反があっても、許可リストの件数と一致していれば許す（既存の違反の棚上げ）
   2. 許可リストに無い違反、または件数より多い違反は失敗（新しい違反を足さない）
   3. 許可リストの件数より違反が少なければ失敗（解消した分だけ件数を減らす・0 なら行を消す。リストが縮む）
-  F1 だけは件数が「ファイルの行数」で、行数が減っても警告にとどめる（1 行の変更で上下するため）。
-  400 行以下になったら失敗（行の削除を促す）。増えたら失敗（段の都合で増やすときは理由つきで更新してレビューする）。
+  F1 だけは件数が「ファイルの行数」。増えても減っても失敗（減ったら件数を実際の行数に直す）。
+  400 行以下になったら失敗（行の削除を促す）。段の都合で増やすときは理由つきで更新してレビューする。
   許可リストを使えるのは上の P3〜F1 だけ。既存の規則（D1〜T1）には使えない（PL1）。
   理由が「恒久:」で始まる行は、移行が終わっても残してよい行（縮みの判定は同じ）。
 
@@ -169,9 +169,8 @@ Ref = namedtuple("Ref", "line how label tgt tgt_path autoload")
 Violation = namedtuple("Violation", "path line rule message")
 # run_check の戻り値。violations は Violation のリスト（path・行・ルール順）、
 # checked は検査したファイル数、skipped は検査対象外のディレクトリにあるファイル数、
-# warnings は失敗にしない注意（F1 の行数の減少）の文字列リスト、
 # allowed は許可リストで許した件数 {規則ID: 件数}（F1 はファイル数）
-Report = namedtuple("Report", "violations checked skipped warnings allowed", defaults=((), {}))
+Report = namedtuple("Report", "violations checked skipped allowed", defaults=((), {}))
 
 
 def classify(rel):
@@ -715,7 +714,7 @@ def load_pending(path):
 
 
 def apply_pending(raw, f1_lines, pending, pending_rel, known=None):
-    """違反の生の一覧に許可リストを当て、(違反のリスト, 警告のリスト, 許容した件数) を返す。
+    """違反の生の一覧に許可リストを当て、(違反のリスト, 許容した件数) を返す。
 
     引数:
       raw      : {(規則ID, パス): [Violation, ...]}（F1 以外）
@@ -725,10 +724,9 @@ def apply_pending(raw, f1_lines, pending, pending_rel, known=None):
       known    : 検査したファイルの相対パスの集合（F1 の行の対象が消えたときの文言を分ける。省略すると分けない）
 
     約束（3-1）: 件数が一致すれば許す／多ければ失敗／少なければ失敗（件数を減らす）。
-    F1 は「行数」が件数で、減ったときだけ警告にとどめ、400 行以下になったら失敗（行の削除を促す）。
+    F1 は「行数」が件数で、増えても減っても失敗。400 行以下になったら失敗（行の削除を促す）。
     """
     out = []
-    warnings = []
     allowed = {}
     keys = set(raw) | set(pending)
     keys |= {("F1", p) for p, n in f1_lines.items() if n > F1_LIMIT}
@@ -750,9 +748,8 @@ def apply_pending(raw, f1_lines, pending, pending_rel, known=None):
                 out.append(Violation(path, 1, "F1", "行数が許可リストの %d 行から %d 行に増えた。増やさない"
                                      "（段の都合なら %s の件数と理由を更新してレビューする）" % (a, n, pending_rel)))
             elif n < a:
-                warnings.append("%s: [F1] 行数が許可リストの %d 行から %d 行に減った。%s の件数を %d に直す"
-                                % (path, a, n, pending_rel, n))
-                allowed["F1"] = allowed.get("F1", 0) + 1
+                out.append(Violation(path, 1, "F1", "行数が許可リストの %d 行から %d 行に減った。%s の件数を %d に直す"
+                                     % (a, n, pending_rel, n)))
             else:
                 allowed["F1"] = allowed.get("F1", 0) + 1
             continue
@@ -767,7 +764,7 @@ def apply_pending(raw, f1_lines, pending, pending_rel, known=None):
                                  % (path, a, n, n, "（0 なら行を削除する）" if n == 0 else "")))
         else:
             allowed[rule] = allowed.get(rule, 0) + n
-    return out, warnings, allowed
+    return out, allowed
 
 
 def find_cycles(graph):
@@ -925,13 +922,13 @@ def run_check(root, pending_path=None):
             raw.setdefault((rule, rel), []).append(Violation(rel, line, rule, msg))
         if f1_applies(info):
             f1_lines[rel] = info.line_count
-    pending_vs, warnings, allowed = apply_pending(raw, f1_lines, pending, pending_rel, set(checked))
+    pending_vs, allowed = apply_pending(raw, f1_lines, pending, pending_rel, set(checked))
     extra = list(pending_vs)
     extra.extend(Violation(pending_rel, no, "PL1", msg) for no, msg in pending_errors)
 
     # --- 6. 出力順を決める（パス → 行 → ルール。実行ごとに同じ並びにするため） ---
     violations = sorted(list(found.values()) + extra, key=lambda v: (v.path, v.line, v.rule))
-    return Report(violations, len(checked), skipped, sorted(warnings), allowed)
+    return Report(violations, len(checked), skipped, allowed)
 
 
 def main(argv=None):
@@ -947,8 +944,6 @@ def main(argv=None):
     # 形式は「パス:行: [ルールID] メッセージ」。エディタや CI のログからジャンプしやすい
     for v in report.violations:
         print("%s:%d: [%s] %s" % (v.path, v.line, v.rule, v.message))
-    for w in report.warnings:
-        print("警告: " + w)
     if report.allowed:
         # 許可リストで棚上げした分。F1 だけは件数でなくファイル数
         parts = ["%s %d%s" % (r, n, " ファイル" if r == "F1" else "") for r, n in sorted(report.allowed.items())]
