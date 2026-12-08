@@ -331,3 +331,14 @@
 - debug ビルド（エディタ・ヘッドレス・e2e・録画・前後比較）では `http://localhost` が従来どおり通る
 - テスト: `transport_policy_test.gd`（純粋関数・環境変数と `[nexus]` の解決後の URL）、`api_client_transport_test.gd`（`request`・`_refresh`・`download`・`DocumentUrl` の http 絶対 URL）、`reverb_client_transport_test.gd`（ws・通常認証・ギルド認証）
 - 許可リスト `tools/dependency_pending.txt` は変更なし
+
+## ApiClient から応答の分類とヘッダーを切り出す（クライアント再評価 A2 観点③。2026-12）
+
+`core/data/http/api_client.gd`（510 行）を 376 行にした。挙動は変えない純粋な移動。
+
+- 新規 `api_response_classifier.gd`（`ApiResponseClassifier`・`RefCounted`、114 行）: 旧 `_classify`・`_classify_service_unavailable`・`_transport_rejected_result` を static 関数 `classify`・`transport_rejected_result` にした。定数 `HTTP_BUSINESS_ERROR`・`ERROR_CODE_SERVER_BUSY`・`KEY_TRANSPORT_REJECTED` の定義もここ
+- 新規 `api_headers.gd`（`ApiHeaders`・`RefCounted`、65 行）: 旧 `_build_headers`（token・master_hash・platform は呼び出し側が渡す `build`）と、`has_master_update_required`・`find_header`、`LANGUAGE_HEADER`
+- `ApiClient` の公開 API（`configure`・`set_platform`・`request`・`download`・シグナル 3 つ・定数・static の `has_master_update_required`・`find_header`）は名前・シグネチャのまま（定数・static は新しい部品への別名・委譲）。呼び出し元は変えていない
+- refresh（`_refresh`・`_do_refresh`・`_expire_session`・並行時の待機）とエラー記憶（`last_error`）は `ApiClient` に残した。シグナル `refresh_finished`・状態フラグと一体で、切ると挙動の同一性の確認が重くなるため触っていない
+- テスト: 新規 `api_response_classifier_test.gd`（分類の全分岐）、`api_headers_test.gd`。既存テストは変更なし
+- 許可リスト: 変更なし

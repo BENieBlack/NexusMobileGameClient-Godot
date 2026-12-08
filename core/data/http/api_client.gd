@@ -3,9 +3,9 @@
 ## 目的: サーバー API への通信を 1 か所に集め、次を閉じ込める。上位（API Repository）は
 ##       `await api_client.request(...)` で ApiResult を受け取るだけで、HTTP の細部を知らない。
 ##   - 1 呼び出しごとに HTTPRequest を作って破棄する（同時実行できる。timeout を必ず付ける）
-##   - HTTP ステータスと error_code による失敗の分類（AppError.Kind）
+##   - HTTP ステータスと error_code による失敗の分類（AppError.Kind。実体は ApiResponseClassifier）
 ##   - 401 のとき refresh を 1 本にまとめ、同じリクエストを 1 回だけ再送する
-##   - X-Master-Hash の付与、X-Master-Update-Required の検出、冪等キーの付与
+##   - ヘッダーの組み立て（実体は ApiHeaders）、X-Master-Hash の付与、X-Master-Update-Required の検出、冪等キーの付与
 ##
 ## 使い方:
 ##   1. AppContext が 1 つ生成して add_child し、configure() で 2 つの契約の実装を渡す
@@ -44,7 +44,7 @@ signal master_update_required
 signal refresh_finished
 
 ## サーバー独自の業務エラーの HTTP ステータス（api.md。2xx 扱いなので専用に見分ける）
-const HTTP_BUSINESS_ERROR := 299
+const HTTP_BUSINESS_ERROR := ApiResponseClassifier.HTTP_BUSINESS_ERROR
 
 ## 通信の timeout（秒）。既定は無制限で、通信が詰まると「認証中...」のまま戻らなくなる
 ## （client_design.md 0 節 n）ため必ず付ける。15 秒は設計の既定値（8 節 10）
@@ -54,21 +54,21 @@ const DEFAULT_TIMEOUT := 15.0
 const DOWNLOAD_TIMEOUT := 60.0
 
 ## 503 のうち、メンテナンスではなくロック基盤の不達を表す error_code（サーバー api.md）
-const ERROR_CODE_SERVER_BUSY := 50300
+const ERROR_CODE_SERVER_BUSY := ApiResponseClassifier.ERROR_CODE_SERVER_BUSY
 
 ## version API のパスの先頭。この応答に付いた X-Master-Update-Required は無視する（本文の needs_update で足りる）
 const VERSION_PATH_PREFIX := "/auth/version"
 
 const REFRESH_PATH := "/auth/refresh_token"
 
-## _send_http が URL を検査で止めたときの戻り値に付けるキー（値は true）。_classify・download が見る
-const KEY_TRANSPORT_REJECTED := "transport_rejected"
+## _send_http が URL を検査で止めたときの戻り値に付けるキー（値は true）。ApiResponseClassifier.classify・download が見る
+const KEY_TRANSPORT_REJECTED := ApiResponseClassifier.KEY_TRANSPORT_REJECTED
 
 ## X-Platform の欠落・不正を表す error_code（サーバー api.md 10 節。HTTP 299。仮置きのコード）。
 ## 分類（BUSINESS）はこの値に依存させず、開発者向けの push_error を出す判定にだけ使う
 const ERROR_CODE_PLATFORM_REJECTED := 99003
 ## 言語ヘッダーの名前（サーバーの ResolveLanguage が解釈する標準ヘッダー。名前を変えるときはここだけ）
-const LANGUAGE_HEADER := "Accept-Language"
+const LANGUAGE_HEADER := ApiHeaders.LANGUAGE_HEADER
 
 ## refresh の失敗のうち「refresh を試せなかっただけ」の種別。セッションは破棄せず、この失敗を
 ## そのまま呼び出し元へ返す（電波が切れただけでログアウトさせない。client_design.md 3-5）
@@ -189,7 +189,7 @@ func download(url: String, timeout: float = DOWNLOAD_TIMEOUT) -> ApiResult:
 	var headers := PackedStringArray(["Accept: application/octet-stream"])
 	var response := await _send_http("GET", url, headers, "", timeout)
 	if response.get(KEY_TRANSPORT_REJECTED, false):
-		return _transport_rejected_result()
+		return ApiResponseClassifier.transport_rejected_result()
 	var result_code: int = response.get("result", HTTPRequest.RESULT_CANT_CONNECT)
 	if result_code != HTTPRequest.RESULT_SUCCESS:
 		return ApiResult.make_error(AppError.Kind.NETWORK)
@@ -201,31 +201,14 @@ func download(url: String, timeout: float = DOWNLOAD_TIMEOUT) -> ApiResult:
 	return result
 
 
-## レスポンスヘッダーから X-Master-Update-Required を判定する。
-## ヘッダー名は大文字小文字を区別せず、値は "true" か "1" を真とする（旧 master_hash_test の期待）。
+## レスポンスヘッダーから X-Master-Update-Required を判定する（実体は ApiHeaders。外部の呼び出し元のため残す）。
 static func has_master_update_required(headers: PackedStringArray) -> bool:
-	for header in headers:
-		var separator_index := header.find(":")
-		if separator_index < 0:
-			continue
-		var header_name := header.substr(0, separator_index).strip_edges().to_lower()
-		var value := header.substr(separator_index + 1).strip_edges().to_lower()
-		if header_name == "x-master-update-required":
-			return value == "true" or value == "1"
-	return false
+	return ApiHeaders.has_master_update_required(headers)
 
 
-## ヘッダー配列から名前に一致する値を返す（無ければ空文字）。名前は大文字小文字を区別しない
-## （has_master_update_required と同じ走査）。サーバー時刻の Date の取り出しに使う。
+## ヘッダー配列から名前に一致する値を返す（無ければ空文字。実体は ApiHeaders。外部の呼び出し元のため残す）。
 static func find_header(headers: PackedStringArray, header_name: String) -> String:
-	var wanted := header_name.to_lower()
-	for header in headers:
-		var separator_index := header.find(":")
-		if separator_index < 0:
-			continue
-		if header.substr(0, separator_index).strip_edges().to_lower() == wanted:
-			return header.substr(separator_index + 1).strip_edges()
-	return ""
+	return ApiHeaders.find_header(headers, header_name)
 
 
 ## HTTP を送る入口。**送信の前に URL を検査する唯一の場所**（_send・_refresh・download がここを通る）。
@@ -290,8 +273,12 @@ func _send(method: String, endpoint: String, body: Dictionary, options: Dictiona
 			_remember_error(method, endpoint, faked)
 			return faked
 	var use_auth: bool = options.get("auth", true)
-	var headers := _build_headers(
-		use_auth, str(options.get("idempotency_key", "")), options.get("extra_headers", [])
+	var headers := ApiHeaders.build(
+		_current_access_token() if use_auth else "",
+		_master_hash_provider.master_hash() if _master_hash_provider != null else "",
+		_platform,
+		str(options.get("idempotency_key", "")),
+		options.get("extra_headers", [])
 	)
 	# GET は本文を送らない（JSON.stringify({}) = "{}" を GET に載せないため）
 	var body_string := JSON.stringify(body) if method == "POST" else ""
@@ -300,7 +287,9 @@ func _send(method: String, endpoint: String, body: Dictionary, options: Dictiona
 	var response := await _send_http(
 		method, ApiConfig.api_base_url() + endpoint, headers, body_string, timeout
 	)
-	var result := _classify(response, use_auth, bool(options.get("allow_empty_body", false)))
+	var result := ApiResponseClassifier.classify(
+		response, use_auth, bool(options.get("allow_empty_body", false))
+	)
 	_remember_error(method, endpoint, result)
 
 	# X-Platform の欠落・不正（299 の 99003）は利用者には直せない実装の誤り。画面は汎用の
@@ -329,129 +318,6 @@ func _remember_error(method: String, endpoint: String, result: ApiResult) -> voi
 		"http_status": result.http_status,
 		"kind": result.kind,
 	}
-
-
-## リクエストヘッダーを組み立てる。
-## Authorization は認証付きでトークンが在るときだけ。X-Master-Hash は全リクエストに（空なら付けない）。
-## Accept-Language（ApiConfig.language()）も X-Platform と同じ 1 か所で全リクエストに付ける（download() には付かない）。
-## X-Platform は request() を通る全リクエスト（refresh・GET /auth/version を含む）にここ 1 か所で付ける
-## （空なら付けない）。署名の対象ではない。download()（配信ホスト・規約本文）は _send を通らないので付かない。
-## ログにトークンや本文を出さない（client_design.md 8 節 11）。
-func _build_headers(
-	use_auth: bool, idempotency_key: String, extra_headers: Variant
-) -> PackedStringArray:
-	var headers := PackedStringArray(["Content-Type: application/json", "Accept: application/json"])
-	if use_auth:
-		var token := _current_access_token()
-		if token != "":
-			headers.append("Authorization: Bearer " + token)
-	if _master_hash_provider != null:
-		var master_hash := _master_hash_provider.master_hash()
-		if master_hash != "":
-			headers.append("X-Master-Hash: " + master_hash)
-	if _platform != "":
-		headers.append("X-Platform: " + _platform)
-	# 言語は固定（ja）。X-Platform と同じ位置で全 request() に付ける。付けない状態は作らない
-	headers.append(LANGUAGE_HEADER + ": " + ApiConfig.language())
-	if idempotency_key != "":
-		headers.append("X-Unique-Request-Identifier: " + idempotency_key)
-	for header in extra_headers:
-		headers.append(str(header))
-	return headers
-
-
-## HTTP の結果を ApiResult に分類する（client_design.md 3-5 の判定の順）。
-## 1. 通信自体の失敗 → NETWORK  2. 401  3. 429  4. 503  5. 409  6. 299  7. 422・その他の非 2xx
-## 8. 2xx で本文が JSON(Dictionary) でない → PARSE。401・429・503（メンテ）は error_code を持たない。
-func _classify(response: Dictionary, use_auth: bool, allow_empty_body: bool = false) -> ApiResult:
-	# 送信前の検査で止めた（通信していない）。端末内の設定の誤りなので LOCAL
-	if response.get(KEY_TRANSPORT_REJECTED, false):
-		return _transport_rejected_result()
-	var result_code: int = response.get("result", HTTPRequest.RESULT_CANT_CONNECT)
-	if result_code != HTTPRequest.RESULT_SUCCESS:
-		return ApiResult.make_error(AppError.Kind.NETWORK)
-
-	var status: int = response.get("status", 0)
-	var headers: PackedStringArray = response.get("headers", PackedStringArray())
-	var body: PackedByteArray = response.get("body", PackedByteArray())
-
-	# 本文は 1 度だけ読む。読めない・Dictionary でないときは parsed = false（失敗系では空の辞書で続ける）
-	var json := JSON.new()
-	var text := body.get_string_from_utf8()
-	var parsed := json.parse(text) == OK and json.data is Dictionary
-	# サーバーは「返す項目が無い」成功（consent など）を `[]` で返す（PHP の空配列は JSON の配列になるため）。
-	# 空の配列・空の本文は、呼び出し側が options の allow_empty_body で許したとき、HTTP 2xx（299 を除く）に
-	# 限り「空の辞書」として成功扱いにする。既定では許さない: プロキシなどが返した空の 200 を login が
-	# 成功と誤認し、player とログインボーナスを空で置き換えてしまうのを防ぐため（consent だけが指定する）。
-	# 要素のある配列は許可の有無にかかわらず PARSE。299（業務エラー）は error_code を読むので辞書が必須
-	if (
-		allow_empty_body
-		and not parsed
-		and status >= 200
-		and status < 300
-		and status != HTTP_BUSINESS_ERROR
-	):
-		if text.strip_edges() == "" or (json.parse(text) == OK and json.data == []):
-			parsed = true
-	# 空の配列・空本文で成功扱いにした場合も、data は空の辞書になる
-	var data: Dictionary = json.data if json.data is Dictionary and parsed else {}
-	var server_message := str(data.get("message", ""))
-
-	var result: ApiResult
-	if status == 401:
-		# 認証付き: トークン期限切れ（refresh の対象）。認証なし: sign_up の署名不正（本文の error で文言を分ける）
-		if use_auth:
-			result = ApiResult.make_error(AppError.Kind.SESSION_EXPIRED, status, server_message)
-		else:
-			result = ApiResult.make_error(AppError.Kind.SIGNATURE, status, server_message)
-			result.error_name = str(data.get("error", ""))
-	elif status == 429:
-		result = ApiResult.make_error(AppError.Kind.RATE_LIMITED, status, server_message)
-		result.retry_after = int(data.get("retry_after", 0))
-	elif status == 503:
-		result = _classify_service_unavailable(data, server_message)
-	elif status == 409:
-		result = ApiResult.make_error(AppError.Kind.CONFLICT, status, server_message)
-	elif status == HTTP_BUSINESS_ERROR:
-		if not parsed:
-			return ApiResult.make_error(AppError.Kind.PARSE, status)
-		result = ApiResult.make_error(AppError.Kind.BUSINESS, status, server_message)
-		result.error_code = int(data.get("error_code", -1))
-	elif status == 422:
-		result = ApiResult.make_error(AppError.Kind.VALIDATION, status, server_message)
-	elif status < 200 or status >= 300:
-		result = ApiResult.make_error(AppError.Kind.SERVER_ERROR, status, server_message)
-		if data.has("error_code"):
-			result.error_code = int(data["error_code"])
-	elif not parsed:
-		return ApiResult.make_error(AppError.Kind.PARSE, status)
-	else:
-		return ApiResult.make_ok(status, data, headers)
-
-	result.data = data
-	result.headers = headers
-	return result
-
-
-## 送信前の検査で止めたときの失敗（Kind.LOCAL。文言は TransportPolicy。URL の値は入れない）。
-func _transport_rejected_result() -> ApiResult:
-	return ApiResult.make_error(AppError.Kind.LOCAL, 0, TransportPolicy.MESSAGE_HTTPS_REQUIRED)
-
-
-## 503 を、ロック基盤の不達（error_code = 50300 → SERVER_BUSY）とメンテナンス（error_code 無し）に分ける。
-func _classify_service_unavailable(data: Dictionary, server_message: String) -> ApiResult:
-	if data.has("error_code") and int(data["error_code"]) == ERROR_CODE_SERVER_BUSY:
-		var busy := ApiResult.make_error(AppError.Kind.SERVER_BUSY, 503, server_message)
-		busy.error_code = ERROR_CODE_SERVER_BUSY
-		return busy
-	var maintenance := ApiResult.make_error(AppError.Kind.MAINTENANCE, 503, server_message)
-	maintenance.maintenance = {
-		"title": data.get("title", ""),
-		"message": data.get("message", ""),
-		"start_at": data.get("start_at", null),
-		"end_at": data.get("end_at", null),
-	}
-	return maintenance
 
 
 ## refresh を 1 本として実行する。成功なら null、失敗なら呼び出し元へ返す ApiResult。
