@@ -57,6 +57,7 @@
 | 構成・レイヤー（クリーンアーキテクチャ 3 層・コンテキストと共有モジュール master_data・依存ルール・命名・移行方針） | [.claude/architecture.md](.claude/architecture.md) |
 | GDScript の規約 | [.claude/coding-standards.md](.claude/coding-standards.md) |
 | コメントの規約（ファイル冒頭・関数・処理の見出し・why・テスト・設定ファイル） | [.claude/coding-standards.md](.claude/coding-standards.md) の「コメント」の節 |
+| 画面に重ねる部品（ウィンドウ・ポップアップ・ダイアログ・結果表示など）の規約 | [.claude/coding-standards.md](.claude/coding-standards.md) の「画面に重ねる部品」の節 |
 | サーバー API との通信仕様 | [.claude/api.md](.claude/api.md) |
 | 画面ごとの設計（クライアント側） | `docs/design/<機能>/client_design.md`（例: [title-to-home](docs/design/title-to-home/client_design.md)） |
 | 実装履歴 | [.claude/implementation-history.md](.claude/implementation-history.md) |
