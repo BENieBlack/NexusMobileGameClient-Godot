@@ -286,6 +286,7 @@ contexts/notification/
 - **`AppContext._on_session_expired` に、メモリの未読の状態を空にする処理を足す**（`_notification_unread_repository.clear()`。トークン・所持データ・お知らせの一覧と同じ。「login のあと 1 回取った」の印も消える）
 - `SceneRouter` に `NOTIFICATION_SCENE`・`goto_notification()`（冒頭コメントの「流れ」にも足す）
 - **デバッグ用の取得メソッド `debug_notification_unread_repository()` を足す**（e2e ドライバーが `is_fetching` を読む。7-2。製品の画面は使わない）
+- **`ReverbClient` が再開を始めたときのシグナル `resumed`（5-5）を `AppContext` が購読**し、`EnsureNotificationBadgeUseCase` の再開用メソッドを `await` せずに呼ぶ（`notification_arrived` の中継と同じ場所。`ReverbClient` が UseCase を呼ばないのは、data 層が domain・オートロードに依存しないため）
 - **login の応答・login の UseCase は変えない**（決定: サーバーは login に未読数を載せない。api.md 10 節 (a)）
 
 ## 4. API 呼び出し
@@ -308,7 +309,7 @@ contexts/notification/
 | 項目 | 決めたこと |
 | --- | --- |
 | 画面を開いたとき | `_ready` で `FetchNotificationListUseCase`（`{}`）を 1 回呼ぶ。応答が来たとき**画面が無ければ何もしない**（`is_inside_tree()`）。成功で行を作り、サブヘッダーを更新し、**メモリの未読数を応答の `unread_count` にし**、「login のあと取った」印を立てる。取得の失敗は中央の失敗表示（1-4）。自動では繰り返さない |
-| 一覧の再取得 | **しない**（NC-P6）。トーストの受信・バックグラウンドからの復帰では更新しない。取り直したいときは、ホームへ戻って開き直す。画面に更新ボタンは置かない（NC-U4。必要なら足す） |
+| 一覧の再取得 | **しない**（NC-P6）。トーストの受信・バックグラウンドからの復帰では**一覧を**更新しない（復帰で Reverb が再開したときの**未読の点の確認だけは例外**。点のメモリだけ更新し、一覧は触らない。5-5）。取り直したいときは、ホームへ戻って開き直す。画面に更新ボタンは置かない（NC-U4。必要なら足す） |
 | 1 件既読 | 行の押下で、**未読の行だけ**（既読の行は通信しない）。`ReadNotificationUseCase.handle(id, key)`。成功で、その行を既読にし、応答の `unread_count` をサブヘッダーとメモリに反映する。**応答の対象が自分の通知かは判断しない**（Q8 の既定案: 他人・存在しない ID でも成功が返り、未読数だけ描き直す。画面の行は自分の通知しか出ないので実害は無い） |
 | すべて既読 | `ReadAllNotificationsUseCase.handle(key)`。成功で表示中の全行を既読にし、応答の `unread_count`（通常 0）をサブヘッダーとメモリに反映する |
 | 冪等キーの持ち主と寿命 | **presenter が操作ごとに持つ**（title-to-home 3-4 の規約）。**1 件既読**: 操作（行の押下）の開始で `IdempotencyKey.generate()`、成功したら捨てる。**すべて既読**: 1 回の操作ごとに 1 つ。持ち方は**操作を 1 つだけ持つ `_pending = {kind, id, key}`**（種別・対象の ID・キー）。新しい操作を始めると前の失敗の操作は捨てる仕様なので、行ごと・操作ごとに辞書で持つ必要が無く、挙動は同じ（実装での訂正。Client #38）。キャッシュのキーは API のパスごとに別（api.md 5 節）なので、`read` と `read_all` でキーを共用してもよいが、**共用しない** |
@@ -370,6 +371,7 @@ contexts/notification/
 | 通知画面を開いたとき・既読の操作のとき | 画面の応答の `unread_count` がメモリに入る（4-2）。`has_fetched` も立つ。ホームへ戻ったとき `reload()` が点を決め直す（**ホームは通信しない**） |
 | ホームを 2 回目以降に開いたとき | `has_fetched` が真なので**通信しない**（メモリの値で決める） |
 | トーストの受信 | 5-3 |
+| Reverb が止まったあと画面に戻って再開したとき | `EnsureNotificationBadgeUseCase` の**別メソッド**が `only_unread: true` の `list` を 1 回呼び、`unread_count` をメモリに入れる（`has_fetched` の印は見ない。5-5。NC-P16。仮置き） |
 | セッション切れ | メモリを空にする（`has_fetched` も偽に戻る。次の login のあとで 1 回取り直す） |
 
 **Ensure の同時実行・古い値の上書き対策（NC-P15。仮置き）**:
@@ -410,11 +412,134 @@ contexts/notification/
 
 - `HomePresenter` もこのシグナルを購読し、ホームが開いている間は**点を付け直す**（`HasUnreadNotificationUseCase` を呼び直すだけ）。**購読の順**: `AppContext` が先（オートロードの `_ready` で接続）、`HomePresenter` が後なので、点を付け直すときにはメモリが更新済み（**単体テストで順序に依存しないことを確かめる。実機の順序は未確認**）。`_exit_tree` で切る
 - 通知画面が開いている間にトーストを受けても、**一覧・サブヘッダーは更新しない**（NC-P6）。メモリだけ「未読あり」になり、ホームへ戻ると点が付く
-- `Toast` が受信するのは、ログイン後に Reverb へ接続できているとき（実装済み。接続に失敗し続けると受信できない〔Q5〕。その場合は、次の login 後の確認か、通知画面を開いたときに整う）
+- `Toast` が受信するのは、ログイン後に Reverb へ接続できているとき（実装済み。再接続の再試行 5 回がすべて失敗して止まると、そのあいだは受信できない〔Q5〕。止まったあとは、アプリが画面に戻ったときに再接続を再開し、未読の点を確認する〔5-5。F13。仮置き C7・C8〕。再開までに届いた通知は、その確認か、通知画面を開いたときに整う）
 
 ### 5-4. 点の見た目・位置・読み上げ
 
 home-player-info 10 節（位置は**決定**: アイコンの右上。ボタンは左の列の下〔お知らせの下〕。大きさ・色は仮置き）。ここでは条件だけ: 通知の点は 5-1 の条件で出し入れし、数字・文字は入れない。
+
+### 5-5. Reverb の再開（画面復帰。要件 F10・F13・Q5。実装 PR は別）
+
+**仕様の正本は要件 F10・F13・Q5・Q11 と全体設計 4.2・台帳 C7・C8・R9**（ここには複製せず、クライアントでどう作るかだけ書く）。決定（人。2026-12-07）: 止まったあと画面復帰で再開する・再開時は未読の点だけ確認し一覧は取り直さない・復帰は `ReverbClient` が自分で受ける。**台帳 C7（(a)(b)(c)）・C8（API）は人の承認待ちの仮置き**。これ以外にこの設計が足した仮置き（台帳に無い）は NC-P16 に列挙する。承認前に実装しない。
+
+「止まる」の数え方: F10 の「5 回」は**再試行 5 回がすべて失敗して止まる**こと（最初の失敗から数えて 6 回目の切断で停止。`_handle_disconnect` は `attempts >= 5` で停止）。
+
+#### (i) 「再接続しない」の印を分ける（NC-P16。仮置き）
+
+現状の `_reconnect_attempts = MAX_RECONNECT_ATTEMPTS` は、`stop()`・wss 以外の接続の拒否・再試行 5 回の失敗の 3 か所で「再接続しない」を兼ねており、「再試行が尽きて止まった（再開してよい）」と「`stop()` した（再開してはいけない）」を区別できない。**止まった理由を持つ別の状態を足し、`_reconnect_attempts` は回数だけに戻す**。型・名前は実装が決める（以下は案）。
+
+- 案: `enum HaltReason { NOT_STARTED, NONE, STOPPED, TRANSPORT_REFUSED, RETRY_EXHAUSTED, SUBSCRIBE_FAILED }` と `var _halt_reason`。初期値は `NOT_STARTED`。`start()` が `NONE`（**endpoint が null で `start()` が何もせず返るときは状態を変えない**）、`stop()` が `STOPPED`、接続前の wss 検査の拒否が `TRANSPORT_REFUSED`、再試行 5 回が尽きたとき `RETRY_EXHAUSTED`、チャンネル認証の失敗（下の (v)）が `SUBSCRIBE_FAILED`。切断が起きて再接続の流れに入るときは `NONE` に戻す
+- **再開してよいのは `RETRY_EXHAUSTED` と `SUBSCRIBE_FAILED` だけ**。`NOT_STARTED`・`STOPPED`（C7 の (c)）と `TRANSPORT_REFUSED` は無視する。`TRANSPORT_REFUSED` を再開しない理由は**クライアント設計の仮置き**（台帳に無い。再開しても同じ検査で拒否され、意味が無い。ログも増やさない）
+- 実装の自由度: enum 1 つでも、接続の段階（接続中・接続済み・待機・停止）まで含めた状態に作り替えてもよい。**守るのは下の表の振る舞い**。既存の `_is_reconnecting`・`_ws` で接続中・待機中を判定してもよい
+- 範囲外の注記: `ACTIVE` のまま `start()` をもう一度呼ぶと、現状は既存の `_ws` を閉じずに新しく作る。再開の追加では変えない（呼ぶのは login のあとの `StartRealtimeUseCase` だけで、`stop()` を挟む。実装 PR で気づいたら別に直す）
+
+| 復帰（`NOTIFICATION_APPLICATION_RESUMED`）を受けたときの状態 | 振る舞い |
+| --- | --- |
+| 再試行が尽きて止まっている（`RETRY_EXHAUSTED`） | **再開する**: 試行回数を 0 に戻し（C7 の (a)）、`NONE` に戻して `_do_connect()`。`resumed` を 1 回出す |
+| 接続したが購読できていない（`SUBSCRIBE_FAILED`。WebSocket は OPEN のまま） | **再開する**: 既存の WebSocket を閉じて同じ手順で繋ぎ直す（試行回数 0・`NONE`・`resumed` 1 回）。認証を最新のトークンでやり直すのが目的（(v)） |
+| 接続中（`_ws` が `CONNECTING`・`OPEN`。購読の応答待ちを含む）・再接続の待機中（`_is_reconnecting`） | **何もしない**（C7 の (b)。二重に接続しない。復帰の連打もこれで抑える） |
+| `stop()` 後（`STOPPED`）・ログイン前（`NOT_STARTED`） | 何もしない（C7 の (c)。`session_expired` のあとに繋がない） |
+| wss 以外の接続を拒否して止まっている（`TRANSPORT_REFUSED`） | 何もしない（クライアント設計の仮置き） |
+
+再開の 1 回目が失敗しても、通常の再接続（3 秒間隔・最大 5 回）に入り、また尽きれば `RETRY_EXHAUSTED` に戻る（次の復帰でまた再開できる）。**復帰の検知は `ReverbClient._notification(what)`**（`HomePresenter` に前例。ただし `NOTIFICATION_APPLICATION_RESUMED` だけで、`FOCUS_IN` は受けない。F13 は画面復帰）。`ReverbClient` は `Node` で `AppContext` の子なので受け取れる。data 層はオートロード名を参照しない（依存チェック A1）。ここは自分の `_notification` だけで、UseCase も `EventBus` も呼ばない（呼ぶのは `AppContext`）。
+
+#### (ii) 未読の点の確認は `EnsureNotificationBadgeUseCase` の別メソッド（NC-P16。仮置き）
+
+`handle()`（「login のあと 1 回だけ」。`has_fetched` が真なら通信しない）は**変えない**。同じクラスに**再開用の公開メソッド**（案: `refresh_after_resume()`）を足す。別の UseCase にしない理由: 世代番号（R1）・`is_fetching`・受信の印（R2）・`badge_updated` の仕組みを**そのまま共有する**ため（別クラスにすると同じ状態を二重に扱う）。`handle()` の印を例外にする（`has_fetched` を無視させる）案も、1 つの関数に 2 つの意味が入るので採らない。
+
+| 項目 | 振る舞い |
+| --- | --- |
+| 通信 | `list(true)`（`only_unread: true`。一覧は捨て、`unread_count` だけ使う。4-1。冪等キーなし）。**1 回だけ**。軽量な未読数 API は無く、既存で足りる想定（C8。足りなければサーバー設計の `design-change` を別に起こす） |
+| 起動しない条件 | `is_fetching` が真なら何もせず返る（Ensure・前の再開の通信中。復帰が連続しても通信は 1 本） |
+| 世代 | 通信の開始時に控え、応答時に違えば何も書かず返る（R1。再開中に `stop()`・`session_expired` で `clear()` 済みなら捨てる） |
+| 失敗 | 黙って捨てる（`list` の失敗・409 とも。画面に出さず、点も変えず、`badge_updated` も出さない）。`SESSION_EXPIRED` は既存どおり `ApiClient` が `EventBus.session_expired` を出す。**自動で繰り返さない**（次の再開か、次にホームを開いたときの `has_fetched` が偽の Ensure に任せる） |
+| 書き込み | 成功して `unread_count` が読めたとき、**`has_fetched` に関わらず**メモリを応答の値にし、受信の印があれば `max(応答, 1)` にして印を下ろし、`has_fetched` を立てる。`badge_updated` を出す。画面の `list`・`read`・`read_all` と同じ「正しい全体の数」。画面で既読にした直後に再開の古い応答が着くと、点が戻りうる（再開の `list` は既読より前にサーバーで処理されたため）。**許容する**（次の画面の操作・開き直しで正しくなる。サーバーは `player.lock` で直列なので、逆転は短い窓だけ。未確認） |
+| 一覧 | **取り直さない・触らない**（NC-P6 は変えない）。点のメモリだけ |
+
+**確認を走らせる時点（NC-P16。仮置き。人の判断を求める）**: 既定案は**再開の開始時に 1 回**（接続・購読の成功を待たない）。理由: 接続がまた失敗するときこそ点だけは分かるようにしたい（購読成功を待つと、繋がらない間は確認も走らない）。取りこぼし: `list` の応答から購読が成立するまでの間（数百ミリ秒〜数秒）に届いた通知は、トーストも点も出ず、**次の復帰かホームの開き直し（`has_fetched` が真なので点は再取得されない）か通知画面を開くまで整わない**（許容。この窓は短い）。代替案: 購読の成功時に確認する（窓は無くなるが、購読できない・認証が失敗する間は確認が走らず、状態が増える）、または両方（開始時と購読成功時。通信が増える）。
+
+#### (iii) 反映先: 既存のホームの点の仕組みを再利用する
+
+新しい反映の仕組みは作らない。**`badge_updated`**（5-2 の M2）を再利用する: 再開用メソッドも書き込んだ・捨てたあとに出し、そのとき開いているホームの `HomePresenter` が受けて点を決め直す（`is_inside_tree()` を確かめる。**ホームの変更は無し**）。
+
+| 復帰したときの画面 | 反映 |
+| --- | --- |
+| ホーム | `badge_updated` で点を付け直す |
+| ホーム以外（メール・お知らせ・ログインボーナス・タイトルなど） | メモリだけ更新する。ホームを開いたとき `reload()` が決める（通信しない） |
+| 通知画面 | **一覧・サブヘッダーは更新しない**（NC-P6）。メモリだけ更新し、ホームへ戻ると点が付く。トーストの受信（5-3）と同じ扱い |
+
+#### (v) 再開後のアクセストークンと購読の失敗（NC-P16。仮置き。人の判断を求める）
+
+問題: `ReverbClient` はアクセストークンを `start()` で 1 回受け取るだけ（`StartRealtimeUseCase` → `NotificationRealtimeApiRepository.start` → `ReverbClient.start`。タイトルの完了時）。長く背面にいたあとの復帰が再開の主な場面で、その間にトークンが切れていると、再開後のチャンネル認証（`POST /broadcasting/auth`）が非 200 になる。現状は警告ログだけで終わり、WebSocket は OPEN のまま購読されず、以後の復帰も「接続中」として無視される（再開が成功したように見えて通知が来ない）。トークンは `ApiClient` が 401 のとき refresh して更新する（`ReverbClient` の認証は `ApiClient` を通らないので refresh されない）。
+
+既定案（仮置き。**両方を採る**）:
+
+1. **再開時に最新のトークンを渡す**。`ReverbClient` は `resumed` を出してから `_do_connect()` する。`AppContext` は `resumed` の受け手で、**現在のセッションの最新のアクセストークン**（`AppContext.get_access_token_use_case().handle()`。`StartRealtimeUseCase` が使っているのと同じ公開 UseCase）を契約 `NotificationRealtimeRepository` の新しいメソッド（案: `update_access_token(token)`。`ReverbClient.set_access_token` を呼ぶ）で渡す。`resumed` は同期で出るので、接続後のチャンネル認証より前に渡せる。依存規則: `ReverbClient` は値を受け取るだけで、オートロード・UseCase を参照しない（取り出すのは app 層の `AppContext`）。トークンが保存先に無い（`session_expired` 後）ときは渡さず、`ReverbClient` も（`STOPPED` なので）再開しない。限界: トークン自体が期限切れでも、`ApiClient` の refresh は未読の確認（`list`）が 401 になったとき**非同期に**走るので、`resumed` の時点では古いままのことがある。その場合は 2 で拾う
+2. **チャンネル認証が失敗したら「購読できていない」状態にする**（`SUBSCRIBE_FAILED`）。`_on_auth_completed` の失敗（通信失敗・非 200・パース失敗・`auth` が空）で立て、購読の成功（`_on_subscription_succeeded`）・切断・`stop()` で下ろす。この状態の復帰は再開する（上の表）。次の復帰のときには、先の確認（`list`）の 401 の refresh で保存先のトークンが新しくなっており、1 で最新が渡る。**WebSocket が OPEN のまま購読できない状態を、無視される「接続中」に入れない**のが目的（購読成功を待つ状態を持つ）
+
+採らなかった案: トークンの refresh を `ReverbClient` が自分で行う（`ApiClient` の仕組みを複製する。architecture.md 11 節の例外を広げる）。認証の失敗で即座に再試行する（401 の失敗は、トークンが直らない限り同じ。自動の繰り返しは増やさない）。1 だけにする（refresh が間に合わない場合が残る）。
+
+#### 状態遷移
+
+```mermaid
+stateDiagram-v2
+    [*] --> NOT_STARTED
+    NOT_STARTED --> ACTIVE: start()
+    NOT_STARTED --> STOPPED: stop()
+    ACTIVE --> ACTIVE: 切断 → 3 秒待って再接続（再試行 5 回まで）
+    ACTIVE --> RETRY_EXHAUSTED: 再試行 5 回がすべて失敗
+    ACTIVE --> TRANSPORT_REFUSED: 製品で wss 以外
+    ACTIVE --> SUBSCRIBE_FAILED: チャンネル認証の失敗
+    ACTIVE --> STOPPED: stop()
+    SUBSCRIBE_FAILED --> ACTIVE: 画面復帰（繋ぎ直す・最新のトークン。未読の点を確認）
+    SUBSCRIBE_FAILED --> ACTIVE: 切断（通常の再接続）
+    SUBSCRIBE_FAILED --> STOPPED: stop()
+    RETRY_EXHAUSTED --> ACTIVE: 画面復帰（回数を 0 に戻す。未読の点を確認）
+    RETRY_EXHAUSTED --> ACTIVE: start()（再 login）
+    RETRY_EXHAUSTED --> STOPPED: stop()
+    STOPPED --> ACTIVE: start()（次の login）
+    TRANSPORT_REFUSED --> ACTIVE: start()
+    TRANSPORT_REFUSED --> STOPPED: stop()
+    note right of ACTIVE
+        接続中・待機中・購読済み・購読の応答待ち。
+        ここでの画面復帰は何もしない
+    end note
+```
+
+`ACTIVE` は図のための束ね（実装が分ける必要は無い）。`NOT_STARTED`・`STOPPED`・`TRANSPORT_REFUSED` での復帰は何もしない。`start()` は endpoint が null なら状態を変えない。
+
+#### シーケンス
+
+```mermaid
+sequenceDiagram
+    participant OS as アプリ（OS）
+    participant R as ReverbClient
+    participant A as AppContext
+    participant U as EnsureNotificationBadgeUseCase
+    participant S as サーバー（list）
+    participant H as HomePresenter
+    OS->>R: NOTIFICATION_APPLICATION_RESUMED
+    alt RETRY_EXHAUSTED または SUBSCRIBE_FAILED
+        R->>R: 試行回数 0（SUBSCRIBE_FAILED は WebSocket を閉じる）
+        R-->>A: resumed
+        A->>R: 最新のアクセストークンを渡す
+        A->>U: 再開用メソッド（await しない）
+        R->>R: 接続を始める（接続後にチャンネル認証。失敗なら SUBSCRIBE_FAILED）
+        U->>S: list(only_unread: true)
+        alt 成功
+            S-->>U: unread_count
+            U->>U: メモリを更新
+            U-->>H: badge_updated（ホームが開いていれば点を付け直す）
+        else 失敗・409
+            S-->>U: エラー
+            U->>U: 黙って捨てる
+        end
+    else それ以外の状態
+        R->>R: 何もしない
+    end
+```
+
+**復帰が連続したとき**: 1 回目で状態が再開可能な状態から接続中に変わるので、2 回目以降は「接続中は何もしない」で無視される（`resumed` も出ない）。再開の接続も尽きて止まれば、次の復帰でもう一度再開する（そのたびに `list` が 1 回。**復帰のたびに最大 100 件の一覧ごと返る**。C8）。未読の点の確認が通信中に再開が起きても、`is_fetching` で 1 本に抑える。
 
 ## 6. マスターデータ・アセット
 
@@ -507,11 +632,14 @@ home-player-info 10 節（位置は**決定**: アイコンの右上。ボタン
 | `NotificationPresenter` | 1-4 の全状態（取得中・一覧・未読 0・空・取得失敗・既読成功・すべて既読成功・既読失敗の帯・セッション切れ）、`_busy` の間の押下を捨てる、既読の行で通信しない、「すべて既読」の有効・無効の条件、連打で `goto_home()` が 1 回、再試行で同じキー、帯の間に別の操作をすると新しいキー、ルーターなしで落ちない |
 | `NotificationRow` | 未読・既読の見た目、`mark_read()`、タイトル・本文の空、長い本文の折り返し |
 | ホームの presenter | 4 つのボタンと `_is_leaving` の共有・通知の押下で `goto_notification()`・点の出し入れ・`Ensure` の呼び出しと応答後の更新（画面が消えていれば触らない）・`EventBus.notification_received` で点を付け直す・`_exit_tree` で切断・`setup` の既存の呼び方がそのまま動く。**その他の変更（アイコンのボタン・パス・大きさ）は home-player-info 10-6** |
+| `ReverbClient` の再開（5-5。**実装 PR で書く**） | WebSocket 層を差し替えて（8-2）: 再試行 5 回が尽きて止まったあとの復帰で再接続を始める・**試行回数が 0 に戻る**（再び 5 回まで試す）・**再開でまた尽きて止まり、次の復帰でまた再開する**・接続中と再接続の待機中の復帰は無視（接続を二重に始めない）・`stop()` 後・`start()` 前の復帰は無視・**`STOPPED` から `start()` で再び再開できる**・wss 以外の拒否のあとの復帰は無視・endpoint が null の `start()` は状態を変えない・復帰が連続しても 1 回だけ・再開で `resumed` が 1 回出る（無視する状態では出ない）・**チャンネル認証の失敗で `SUBSCRIBE_FAILED` になり、次の復帰で WebSocket を閉じて繋ぎ直す**（購読成功・切断・`stop()` で下りる）・再開で渡された最新のトークンが認証に使われる。`EnsureNotificationBadgeUseCase` の再開用メソッド: `has_fetched` が真でも `only_unread: true` で 1 回だけ通信・通信中は通信しない・応答でメモリと `badge_updated`・**失敗（409 を含む）は黙って捨てる**（`badge_updated` を出さない）・世代違いは捨てる（**再開中に `stop()`・`clear()` が呼ばれても `resumed` 後の `list` の応答が捨てられる**）・**画面で既読にした直後に再開の古い応答が着いたとき、メモリが応答の値になる（許容した挙動を固定）**・`handle()` の既存の振る舞い（has_fetched が真なら通信しない）が変わらない・`AppContext` が `resumed` で最新のトークンを渡し、再開用メソッドを呼ぶ |
 | `EventBus`・`Toast` | `Toast._on_notification_created` が `notification_received` を出す・ギルド全員宛では出さない・`AppContext` の購読が `MarkNotificationReceivedUseCase` を呼ぶ・`_on_session_expired` でメモリが空になる |
 | e2e の偽の失敗（`E2eNotificationPlan`・ドライバー） | **対象が `list_home`・`list`・`read`・`read_all` の 4 つに分かれ、対象ごとに別々に数える**（`list_home` を 1 回失敗させても `list` の回数が減らない）。`list` の endpoint を `is_fetching` で `list_home`／`list` に振り分ける（偽のメモリの状態で）。`--e2e-fail-skip` が通知の偽の失敗と併用でき、`fail-skip-without-mailbox-fail` にならない |
 | e2e の引数の解釈 | `E2eNotificationPlan` の引数の解釈（不正な値で `FAIL bad-notification-arg`）を単体テストする（information の plan と同じ） |
 
 ### 8-2. 実装の段取り（S5。NC-P8 の既定案: 2 つの PR）
+
+**Reverb の再開（5-5）は別の PR（台帳 R9）**。順序: ① **`ReverbClient` の WebSocket 層を差し替え可能にする PR（挙動を変えない。既存の単体テストがそのまま通ること）**。案: WebSocket の生成（`WebSocketPeer.new()`）を Callable（既定は本物）の注入に切り出し、`connect_to_url`・`poll`・`get_ready_state`・`get_available_packet_count`・`get_packet`・`send_text`・`close` を持つ偽を渡せるようにする。② 再開の実装とテスト（5-5。C7・C8 の人の承認後）。e2e への波及: `--e2e-notification-fake-received` は Reverb を通らない（7-2）ので**影響しない**。再開の e2e は足さず、実機の確認（`DEVICE_CHECKS.md` C8・N2）で見る。
 
 **PR 1（ホームの再配置とアイコン化）**
 1. アイコンの SVG を足す（home-player-info 10-3。`make icons`・`make check-icons`）
@@ -577,6 +705,7 @@ home-player-info 10 節（位置は**決定**: アイコンの右上。ボタン
 | NC-P12 | 日時は `created_at`（UTC）を切り出して「MM/DD HH:mm」（時差の変換なし） | mailbox・information と同じ。NC-U3 |
 | NC-P13 | ホームの未読の確認は `only_unread: true`（画面は `{}`） | 5-2。サーバーは両方を受ける（api.md 4.1 節）。未読が 100 件を超えても `unread_count` は全体の数 |
 | NC-P14 | 100 件を超える古い通知は、**切り捨てるだけ**（注記・件数・「もっと見る」を出さない） | **決定（人が既定案を採用。2026-12-06）**。最大 100 件は C1 の決定、見せ方は既定案の採用。サーバーが `has_more` を返さない（人の決定）ので最小の実装。ページング等が要るなら別途（台帳 N7） |
+| NC-P16 | **Reverb の再開（5-5）。承認待ちの仮置き（承認前に実装しない）**。**台帳 C7・C8 の仮置き**: (a) 再開で試行回数を 0 に戻し再び 5 回。(b) 接続中・待機中の復帰は無視。(c) ログイン前・`stop()` 後は再開しない。C8: 未読の点の確認は既存の `list`（`only_unread: true`）の `unread_count`（サーバー変更は不要と見るが決定ではない）。**クライアント設計での仮置き（台帳に無い）**: ① 止まった理由の別の状態を持つ（`RETRY_EXHAUSTED`・`SUBSCRIBE_FAILED` だけ再開する）。② `TRANSPORT_REFUSED` でも再開しない。③ 確認は再開の開始時に 1 回（接続・購読の成功を待たない。購読成立までの短い窓の通知の取りこぼしは許容）。④ 確認が失敗しても自動で繰り返さない。⑤ 再開用メソッドは `has_fetched` に関わらず書き込み、`has_fetched` を立てる。⑥ (ii) の既定案: `EnsureNotificationBadgeUseCase` の別メソッド（`handle()` は不変）。⑦ 再開時に最新のアクセストークンを渡し、チャンネル認証の失敗を「購読できていない」（`SUBSCRIBE_FAILED`）として次の復帰で再開できるようにする（5-5 (v)）。**決定（人。2026-12-07）**: 復帰の検知は `ReverbClient` 自身 | 状態を分けないと (a) と (c) が区別できない（`_reconnect_attempts` が印を兼ねているため）。UseCase を分けると世代・`is_fetching`・受信の印・`badge_updated` が二重になる。⑦ は、再開の主な場面（長い背面のあと）でトークンが切れており、認証の失敗で OPEN のまま購読されない状態が「接続中」として無視されるのを防ぐ |
 
 ### 9-3. 未解決点だったもの（人が既定案を採用して決定。2026-12-06）と、S5 の実測が要るもの
 
@@ -607,3 +736,4 @@ home-player-info 10 節（位置は**決定**: アイコンの右上。ボタン
 ## 変更履歴
 
 - 2026-12-06: 実装（Client #38）に合わせて訂正。契約を `notification_repository.gd`（`NotificationRepository`）に改名（依存チェックが `*_api_repository.gd` を data 層にしか置けないため。mailbox の命名に合わせた）、`NotificationRow` のルートを `PanelContainer` ＋ `PressButton` に、冪等キーの持ち方を `_pending` 1 つに、`unread_count` が -1 のときの扱いを 4-4 に補足。
+- 2026-12-07: **design-change（Reverb の再接続を画面復帰で再開する。要件 Q5・F13・Q11、台帳 C7・C8・R9。出どころ: クライアント評価 2026-12-07 の④推奨 1・上位項目 2 に対する人の回答。Nexus #111 でマージ済み）の下流**。5-5 を新設（「再接続しない」の印を分ける別の状態・復帰の検知・未読の点の確認〔`EnsureNotificationBadgeUseCase` の別メソッド〕・反映先・状態遷移・シーケンス）。4-2（一覧の再取得）・5-2（取得の契機）・5-3（接続に失敗し続けると受信できない）の言い回しを直し、3-4・8-1（テスト方針）・8-2（WebSocket 層の差し替えを先に出す別 PR）・9-2（NC-P16）を足した。細部と API は台帳 C7・C8 の人の承認待ちの仮置き。コード・テストは実装 PR。
