@@ -349,8 +349,9 @@ func test_open_refused_with_freed_part_reloads_and_clears_in_place() -> void:
 	assert_array(_api.calls).is_equal(["list", "receive", "list"])
 
 
-## 前提: 受け取りの応答が SESSION_EXPIRED（詳細は出したまま）。期待: 重ねた部品がそのままでも、文を見せたあとタイトルへ遷移する。
-func test_session_expired_with_overlay_still_goes_to_title() -> void:
+## 前提: 受け取りの応答が SESSION_EXPIRED（詳細を出している）。期待: 詳細が先に閉じ（部品の中に文は出さず）、タイトルへ遷移する。
+## 遷移中は、ホストの is_leaving へ流れているので、暗幕のタップ・戻る操作は何も起こさない（詳細は再び開かない）。
+func test_session_expired_closes_overlay_and_goes_to_title() -> void:
 	_set_list([_mail(1, "a", false, _gold())])
 	var screen := await _show()
 	_api.receive_result = ReceiveMailResult.new(AppError.new(AppError.Kind.SESSION_EXPIRED))
@@ -359,10 +360,11 @@ func test_session_expired_with_overlay_still_goes_to_title() -> void:
 	# session_notice_sec = 0.0 なので、数フレームで遷移する（実時間は待たない）
 	for i in 3:
 		await get_tree().process_frame
-	assert_int(screen.current_overlay()).is_equal(MailboxPresenter.Overlay.DETAIL)
+	assert_int(screen.current_overlay()).is_equal(MailboxPresenter.Overlay.NONE)
+	assert_bool((_node(screen, DETAIL) as Control).visible).is_false()
 	assert_array(_router.calls).is_equal(["title"])
-	# 遷移中は閉じられない（ホストの is_leaving へ流れている）
 	_tap_dim(screen, _mouse_tap())
 	screen.notification(NOTIFICATION_WM_GO_BACK_REQUEST)
 	await get_tree().process_frame
-	assert_int(screen.current_overlay()).is_equal(MailboxPresenter.Overlay.DETAIL)
+	assert_int(screen.current_overlay()).is_equal(MailboxPresenter.Overlay.NONE)
+	assert_array(_router.calls).is_equal(["title"])

@@ -49,6 +49,8 @@ var _confirm_category: String = ""
 var _host: OverlayHost
 ## 詳細・確認から結果への切り替え中の印（host.open(RESULT) の前後だけ立つ）。立っている間の closed は取り直し・片づけをしない
 var _switching: bool = false
+## SESSION_EXPIRED で部品を閉じている間の印（_expire_session の close() の前後だけ立つ）。立っている間の closed は取り直しをしない
+var _expiring: bool = false
 var _detail: MailDetail
 var _result: ReceiveResult
 var _confirm: ConfirmDialog
@@ -56,7 +58,8 @@ var _confirm: ConfirmDialog
 
 ## root は画面のルート（Mailbox。ツリーに居るかの確認にも使う）。
 ## views_of: メール 1 件の添付の表示用の値、mails: 今の一覧のメール、reload: list の取り直し（引数 keep_scroll）、
-## go_title: SESSION_EXPIRED の文を見せてからタイトルへ（is_leaving を立てる。await できる）。
+## go_title: SESSION_EXPIRED の文（引数 AppError）を一覧の領域に見せてからタイトルへ（is_leaving を立てる。await できる）。
+## 重ねた部品を先に閉じるのは flow（_expire_session）で、go_title はそのあとに呼ぶ。
 func setup(
 	root: Node,
 	actions: MailboxActions,
@@ -150,11 +153,17 @@ func _open_in_background(mail: MailItem) -> void:
 		await _reload_if_dirty()
 
 
-## SESSION_EXPIRED（既読の失敗）。詳細に文を出して 2 秒後にタイトルへ。
+## SESSION_EXPIRED の扱い（1-4。既読・受け取り・ロック・一括の失敗で共通）。
+## 1. 詳細・確認が開いていれば先に閉じる。通信中でもゲートを見ない close() で閉じ、is_leaving を立てる前に行う
+##    （立てたあとはホストが閉じない）。busy は呼び出し側が応答のあとに解いてある。
+## 2. 閉じた closed の受け手は、遷移するので取り直しを省く（_expiring）。無駄な通信で、401 の再発もありうるため。
+## 3. 一覧の領域に文を出して 2 秒後にタイトルへ（go_title。is_leaving もそこで立てる）。部品の中には文を出さない。
 func _expire_session(error: AppError) -> void:
-	if overlay_kind == Overlay.DETAIL:
-		_detail.show_error(error, MailboxText.Op.OPEN)
-	await _go_title.call()
+	if _host.is_open():
+		_expiring = true
+		_host.close()
+		_expiring = false
+	await _go_title.call(error)
 
 
 # --- 受け取り（単体）・ロック ---
@@ -216,12 +225,14 @@ func _on_detail_retry_pressed() -> void:
 
 ## 詳細の中の操作の失敗を出す（一覧はそのまま）。メール固有の 4 つは閉じたとき一覧を取り直す。
 func _show_detail_error(error: AppError, op: MailboxText.Op) -> void:
+	# セッション切れは部品の中に文を出さず、閉じて一覧の領域へ（閉じる詳細のボタンの更新も要らない）
+	if error.kind == AppError.Kind.SESSION_EXPIRED:
+		await _expire_session(error)
+		return
 	if MailboxError.is_final(error):
 		_dirty = true
 	_update_detail_buttons()
 	_detail.show_error(error, op)
-	if error.kind == AppError.Kind.SESSION_EXPIRED:
-		await _go_title.call()
 
 
 # --- 一括受け取り ---
@@ -259,11 +270,13 @@ func _on_confirm_pressed() -> void:
 			MailboxText.merge_views(result.views)
 		)
 		return
+	# セッション切れは確認の中に文を出さず、確認を閉じて一覧の領域へ
+	if result.error.kind == AppError.Kind.SESSION_EXPIRED:
+		await _expire_session(result.error)
+		return
 	if MailboxError.is_final(result.error):
 		_dirty = true
 	_confirm.show_error(result.error, MailboxText.Op.RECEIVE_ALL)
-	if result.error.kind == AppError.Kind.SESSION_EXPIRED:
-		await _go_title.call()
 
 
 # --- 重ねる部品 ---
@@ -316,11 +329,14 @@ func _on_host_opened(kind: StringName) -> void:
 
 ## 部品が閉じた。closed の受け手はここだけ。順序は「先に overlay_kind = NONE、次に印を見て片づけ・取り直し」。
 ## 切り替え（詳細・確認→結果）の closed は印が立っているので何もしない（結果を閉じたときに 1 回だけ行う。5-1・5-3）。
+## セッション切れで閉じたときは、片づけ（_detail_mail = null）だけ行い、取り直しは省く（1-4）。
 func _on_host_closed(_kind: StringName) -> void:
 	overlay_kind = Overlay.NONE
 	if _switching:
 		return
 	_detail_mail = null
+	if _expiring:
+		return
 	await _reload_if_dirty()
 
 
