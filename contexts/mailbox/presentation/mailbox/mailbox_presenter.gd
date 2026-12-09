@@ -16,7 +16,7 @@
 ## 冪等キー（4-2）: MailboxActions が操作ごとに持つ（通信断・409・503・429・500 は同じキーで再送、BUSINESS は作り直す。
 ##   list は付けない。キーの値は出力しない）。
 ## エラー: メール固有の 5 つは MailboxText が error_code で分類した文（20001・20002・20004・20005 は再試行なし）。
-##   それ以外は ErrorMessages。SESSION_EXPIRED は文を見せて 2 秒後にタイトルへ。
+##   それ以外は ErrorMessages。SESSION_EXPIRED は、重ねた部品を先に閉じてから一覧の領域に文を見せ、2 秒後にタイトルへ。
 ## 画面の破棄: await から戻ったとき、ツリーの外なら何も触らない（1-4）。
 ## 分割: 一覧の領域は MailboxListView、絞り込みは MailboxFilterBar、重ねる部品と書き込みの流れ（_busy・_dirty を含む）は
 ##   MailboxOverlayFlow、UseCase 呼び出しと冪等キーは MailboxActions、録画用の出力は MailboxRecording。
@@ -95,7 +95,7 @@ func _ready() -> void:
 	_list.row_pressed.connect(_on_row_pressed)
 	_list.retry_pressed.connect(_on_list_retry_pressed)
 	_list.clear_filter_pressed.connect(_on_clear_filter_pressed)
-	_flow.setup(self, _actions, _list, _views_of, _mails_now, _load_list, _go_title_after_notice)
+	_flow.setup(self, _actions, _list, _views_of, _mails_now, _load_list, _expire_to_title)
 	_flow.busy_changed.connect(_on_busy_changed)
 	_back_button.pressed.connect(_on_back_pressed)
 	_receive_all_button.pressed.connect(_on_receive_all_pressed)
@@ -142,10 +142,12 @@ func _load_list(keep_scroll: bool) -> void:
 
 
 ## 一覧の取得の失敗（文＋再試行。SESSION_EXPIRED は文を見せてタイトルへ）。
+## 部品が開いていないことを前提とし、flow の閉じる手順（_expire_session）は通らない。
 func _show_list_error(error: AppError) -> void:
-	_list.show_error(error, _mail_list)
 	if error.kind == AppError.Kind.SESSION_EXPIRED:
-		await _go_title_after_notice()
+		await _expire_to_title(error)
+		return
+	_list.show_error(error, _mail_list)
 
 
 # --- 絞り込み・一覧の操作 ---
@@ -220,10 +222,15 @@ func _views_of(mail: MailItem) -> Array[MailContentView]:
 	return _view_builder.build_views(mail.contents, MailContentViewBuilder.label_table_of(mails))
 
 
-## SESSION_EXPIRED の共通の終わり方（agreement・login_bonus と同じ）: 文を見せ、session_notice_sec 秒後にタイトルへ。
-## 待つ前に is_leaving を立てるので、その間は操作を受けない。
-func _go_title_after_notice() -> void:
+## SESSION_EXPIRED の共通の終わり方（1-4）: 一覧の領域に文（一覧の取得失敗と同じ ErrorView。再試行なし）を出し、
+## session_notice_sec 秒後にタイトルへ。重ねた部品を閉じるのは呼び出し側（MailboxOverlayFlow）で、ここへ来る前に済んでいる。
+## is_leaving は文を出す前に立てる（その間は操作を受けない。立てたあとはホストが部品を閉じないので、閉じるのは必ずその前）。
+## 再入は防ぐ（遷移中に別の応答も SESSION_EXPIRED になると、タイマーが二重になり goto_title が 2 回呼ばれるため）。
+func _expire_to_title(error: AppError) -> void:
+	if _flow.is_leaving:
+		return
 	_flow.is_leaving = true
+	_list.show_error(error, _mail_list)
 	await get_tree().create_timer(session_notice_sec).timeout
 	if not is_inside_tree():
 		return
