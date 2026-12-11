@@ -431,6 +431,61 @@ class Rules(Case):
         self.write("core/domain/x.gd", "extends RefCounted\nvar a: Helper\n")
         self.assert_rules(["T1"])
 
+    # --- qa/（error-report-to-slack 設計 3-4） ---
+    def test_t1_production_refs_qa_by_path_and_class_name(self):
+        """前提: 本番コード（core・contexts）が qa/ のスクリプトをパスと class_name で参照する。
+        期待: T1 が 2 件。classify が qa を未知として落とすと、製品に qa/ への依存が残っても検出されない穴を守る。"""
+        self.write("qa/error_report/report_limits.gd", "class_name ReportLimits\nextends RefCounted\n")
+        self.write("core/domain/x.gd",
+                   'extends RefCounted\nconst A = preload("res://qa/error_report/report_limits.gd")\n')
+        self.write("contexts/a/domain/y.gd", "extends RefCounted\nvar a: ReportLimits\n")
+        report = cd.run_check(self.root)
+        self.assertEqual([("T1", "contexts/a/domain/y.gd"), ("T1", "core/domain/x.gd")],
+                         sorted((v.rule, v.path) for v in report.violations))
+
+    def test_t1_presentation_refs_qa_autoload_by_name(self):
+        """前提: qa/ のスクリプトが autoload（QaErrorReporter）で、core/presentation がそれを名前で参照する。
+        期待: T1。presentation はオートロード名の参照が A1 で許されるので、参照先を見ないと素通りする（回帰）。"""
+        self.project('QaErrorReporter="*res://qa/error_report/qa_error_reporter.gd"\n')
+        self.write("qa/error_report/qa_error_reporter.gd", "extends Node\n")
+        self.write("core/presentation/e.gd", "extends Control\nfunc f():\n\tQaErrorReporter.go()\n")
+        self.assert_rules(["T1"])
+
+    def test_t1_autoload_name_from_non_presentation_is_t1_only(self):
+        """前提: domain が qa/ の autoload を名前で参照する。 期待: T1 だけ（参照先の種別を先に見て、A1 と二重に出さない）。"""
+        self.project('QaErrorReporter="*res://qa/error_report/qa_error_reporter.gd"\n')
+        self.write("qa/error_report/qa_error_reporter.gd", "extends Node\n")
+        self.write("contexts/a/domain/x.gd", "extends RefCounted\nvar a := QaErrorReporter\n")
+        self.assert_rules(["T1"])
+
+    def test_qa_may_use_autoload_names_and_not_checked_as_source(self):
+        """前提: qa/ が AppContext・EventBus を名前で参照し、contexts の class_name も参照する。
+        期待: 違反なし。qa/ は debug/・tests/ と同じく参照元としては検査しない（設計 3-4。M1 の例外を含む）。"""
+        self.write("contexts/a/domain/z.gd", "class_name Z\nextends RefCounted\n")
+        self.write("qa/error_report/a.gd", "class_name A\nextends RefCounted\nvar t := AppContext\nvar e := EventBus\nvar z: Z\n")
+        self.assert_rules([])
+
+    def test_qa_is_checked_and_counted(self):
+        """前提: qa/ に 1 ファイル。 期待: 検査対象に数える（検査対象外に数えない）。"""
+        self.project()
+        self.write("qa/error_report/a.gd", "class_name A\nextends RefCounted\n")
+        report = cd.run_check(self.root)
+        self.assertEqual(0, report.skipped)
+        self.assertGreaterEqual(report.checked, 1)
+
+    def test_n1_applies_to_qa(self):
+        """前提: qa/ の class_name がファイル名のパスカルケースでない。 期待: N1（qa/ にも命名規則が効く）。"""
+        self.write("qa/error_report/report_limits.gd", "class_name Limits\nextends RefCounted\n")
+        self.assert_rules(["N1"])
+
+    def test_v1_v2_f1_apply_to_qa(self):
+        """前提: qa/ に static var・型なし var・401 行のファイル。 期待: V1・V2・F1（設計 3-4 の仮置き: 効かせる）。
+        層の規則（P3 など）は qa/ に出ない。"""
+        self.write("qa/error_report/a.gd", "class_name A\nextends RefCounted\nstatic var n: int = 0\nvar x = 1\n")
+        self.write("qa/error_report/big.gd", "class_name Big\nextends RefCounted\n" + "var a: int = 0\n" * 399)
+        report = cd.run_check(self.root)
+        self.assertEqual(["F1", "V1", "V2"], sorted(v.rule for v in report.violations))
+
 
 PENDING_PATH = "tools/dependency_pending.txt"
 HEADER = "# コメント\n\n"

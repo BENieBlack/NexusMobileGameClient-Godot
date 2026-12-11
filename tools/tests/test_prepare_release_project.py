@@ -815,5 +815,235 @@ class Verify(Case):
                 self.assertEqual(2, raised.exception.code)
 
 
+# QA の webhook の環境変数の名前（実行時・ビルド時）。製品のツールはこれらを読まない（設計 7-3・7-4）。
+# 値は実在しない形のダミー（example.invalid は予約ドメイン）
+QA_WEBHOOK_ENVS = ("NEXUS_QA_EMBED_REPORT_WEBHOOK_URL", "NEXUS_QA_REPORT_WEBHOOK_URL")
+QA_DUMMY_WEBHOOK = "https://example.invalid/dummy-qa-webhook-0000"
+
+
+class NoQa(Case):
+    """qa/ の分類と、製品の複製に QA 専用の部品が無いことの検査（verify_no_qa。設計 7-3・7-4）。"""
+
+    def setUp(self):
+        super().setUp()
+        self.write(STUB, STUB_EMPTY)
+        self.out = os.path.join(self.root, "build", "release-product")
+        # QA の部品（元のリポジトリには有る。製品の複製には入らない）と、その autoload の行
+        self.write("qa/error_report/qa_error_reporter.gd", "extends Node\n")
+        self.write("qa/error_report/embedded_report_webhook.gd", 'class_name EmbeddedReportWebhook\nconst VALUE := ""\n')
+        self.write(
+            "project.godot",
+            PROJECT_GODOT.replace(
+                'E2EDriver="*res://debug/e2e_driver.gd"',
+                'QaErrorReporter="*res://qa/error_report/qa_error_reporter.gd"\nE2EDriver="*res://debug/e2e_driver.gd"',
+            ),
+        )
+        patcher = unittest.mock.patch.dict(os.environ, {ENV_NAME: DUMMY})
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def run_product(self):
+        buffer = io.StringIO()
+        with contextlib.redirect_stdout(buffer):
+            code = prp.prepare(self.root, self.out, False, ENV_NAME)
+        return code, buffer.getvalue()
+
+    def make_clean_copy(self):
+        """製品用の複製を作って返す（verify_no_qa の合格・不合格のテストの土台）。"""
+        self.assertEqual(0, self.run_product()[0])
+        return self.out
+
+    def verify(self, directory):
+        buffer = io.StringIO()
+        with contextlib.redirect_stdout(buffer):
+            code = prp.verify_no_qa(directory)
+        return code, buffer.getvalue()
+
+    # --- 分類 ---
+
+    def test_qa_is_classified_as_exclude(self):
+        """期待: qa が EXCLUDE にあり INCLUDE に無い。分類が無いと未分類で check-release が落ちる。"""
+        self.assertIn("qa", prp.EXCLUDE)
+        self.assertNotIn("qa", prp.INCLUDE)
+
+    def test_qa_dir_is_not_copied_and_autoload_is_removed(self):
+        """前提: 元に qa/ と QaErrorReporter の autoload がある。
+        期待: 複製に qa/ が無く、autoload の行が消え、他の autoload は残る。ガード・verify_no_qa も通る。"""
+        self.make_clean_copy()
+        self.assertFalse(os.path.exists(os.path.join(self.out, "qa")))
+        text = self.read_out("project.godot")
+        self.assertNotIn("QaErrorReporter", text)
+        self.assertIn('Toast="*res://core/toast.gd"', text)
+
+    def test_forbidden_refs_detects_qa_ref(self):
+        """前提: 製品のコードが res://qa/ を preload する。 期待: ガード（find_bad_refs）が検出して終了コード 1。"""
+        self.write("core/x.gd", 'extends Node\nconst A = preload("res://qa/error_report/qa_error_reporter.gd")\n')
+        code, output = self.run_prepare()
+        self.assertEqual(1, code)
+        self.assertIn("除外したものへの参照", output)
+
+    # --- verify_no_qa: 合格 ---
+
+    def test_clean_product_copy_passes(self):
+        """期待: 製品用の複製は verify_no_qa が 0（prepare の中でも呼ばれて通っている）。"""
+        directory = self.make_clean_copy()
+        code, output = self.verify(directory)
+        self.assertEqual(0, code)
+        self.assertIn("OK no-qa", output)
+
+    def test_verify_does_not_modify_copy(self):
+        """期待: verify_no_qa は複製を変えない。"""
+        directory = self.make_clean_copy()
+        before = self.snapshot_dir(directory)
+        self.verify(directory)
+        self.assertEqual(before, self.snapshot_dir(directory))
+
+    def snapshot_dir(self, directory):
+        result = {}
+        for d, _dirs, files in os.walk(directory):
+            for name in files:
+                path = os.path.join(d, name)
+                with open(path, encoding="utf-8") as f:
+                    result[os.path.relpath(path, directory)] = f.read()
+        return result
+
+    # --- verify_no_qa: 理由コードごとの不合格（R-1 の検証） ---
+
+    def test_each_reason_code_fails_with_10(self):
+        """前提: 合格する製品の複製に、理由コードごとに 1 つだけ汚れを足す。
+        期待: 終了コード 10 と、その理由コード。値（足した文字列）は出力に出ない。"""
+        cases = {
+            "qa.dir": lambda d: os.makedirs(os.path.join(d, "qa")),
+            "qa.marker": lambda d: open(os.path.join(d, ".qa-copy"), "w").close(),
+            "qa.autoload": lambda d: self.add_autoload(d, 'QaErrorReporter="*res://core/toast.gd"'),
+            "qa.ref": lambda d: self.append(d, "core/toast.gd", 'const A = preload("res://qa/x.gd")\n'),
+            "qa.symbol": lambda d: self.append(d, "core/toast.gd", "# hooks.slack.com\n"),
+        }
+        for code_name, dirty in cases.items():
+            with self.subTest(code_name):
+                directory = self.make_clean_copy()
+                dirty(directory)
+                code, output = self.verify(directory)
+                self.assertEqual(10, code)
+                self.assertIn(code_name, output)
+
+    def add_autoload(self, directory, line):
+        """複製の project.godot の [autoload] の直後に 1 行足す（節の外に足すと autoload として読まれない）。"""
+        path = os.path.join(directory, "project.godot")
+        with open(path, encoding="utf-8") as f:
+            text = f.read()
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(text.replace("[autoload]\n", "[autoload]\n" + line + "\n", 1))
+
+    def append(self, directory, rel, text):
+        with open(os.path.join(directory, rel), "a", encoding="utf-8") as f:
+            f.write(text)
+
+    def test_autoload_pointing_to_qa_path_fails(self):
+        """前提: クラス名でなく res://qa/ を指す autoload の行が残る。 期待: qa.autoload（名前を変えても見逃さない）。"""
+        directory = self.make_clean_copy()
+        self.add_autoload(directory, 'Other="*res://qa/other.gd"')
+        code, output = self.verify(directory)
+        self.assertEqual(10, code)
+        self.assertIn("qa.autoload", output)
+
+    def test_each_symbol_is_detected_in_any_text_file(self):
+        """前提: 拡張子の違う（.md・.cfg・.gd）テキストファイルに、各文字列を入れる。
+        期待: qa.symbol で 10。.godot の下とバイナリ（NUL を含む）は見ない。"""
+        for symbol in prp.QA_SYMBOLS:
+            for rel in ("note.md", "x.cfg", "core/y.gd"):
+                with self.subTest(symbol=symbol, rel=rel):
+                    directory = self.make_clean_copy()
+                    self.append(directory, rel, "x %s y\n" % symbol)
+                    code, output = self.verify(directory)
+                    self.assertEqual(10, code)
+                    self.assertIn("qa.symbol", output)
+                    self.assertNotIn(symbol, output)
+
+    def test_symbols_are_case_insensitive_and_catch_cfg_refs(self):
+        """前提: 大文字小文字を変えた文字列と、.cfg・.json にある res://qa/ の参照。
+        期待: どれも qa.symbol で 10（拡張子・綴りの違いですり抜けない）。"""
+        for rel, text in (("a.md", "Hooks.Slack.Com"), ("b.md", "QAERRORREPORTER"), ("c.cfg", 'p="res://qa/x.gd"'),
+                          ("d.json", '{"p": "res://QA/x.gd"}')):
+            with self.subTest(rel):
+                directory = self.make_clean_copy()
+                self.append(directory, rel, text + "\n")
+                code, output = self.verify(directory)
+                self.assertEqual(10, code)
+                self.assertIn("qa.symbol", output)
+
+    def test_unreadable_file_fails_with_10(self):
+        """前提: 読めないファイル（open が OSError）。 期待: 黙って飛ばさず 10（qa.unreadable）。"""
+        directory = self.make_clean_copy()
+        real_open = open
+
+        def fake_open(path, *args, **kwargs):
+            if str(path).endswith("core/toast.gd") and args[:1] == ("rb",):
+                raise OSError("denied")
+            return real_open(path, *args, **kwargs)
+
+        with unittest.mock.patch("builtins.open", fake_open):
+            code, output = self.verify(directory)
+        self.assertEqual(10, code)
+        self.assertIn("qa.unreadable", output)
+
+    def test_godot_dir_and_binary_are_not_scanned(self):
+        """前提: .godot の下のテキストと、NUL を含むバイナリに文字列がある。 期待: 合格（生成物・バイナリの偶然の一致で落とさない）。"""
+        directory = self.make_clean_copy()
+        os.makedirs(os.path.join(directory, ".godot"))
+        self.append(directory, ".godot/cache.txt", "QaErrorReporter\n")
+        with open(os.path.join(directory, "data.bin"), "wb") as f:
+            f.write(b"\0QaErrorReporter\0")
+        self.assertEqual(0, self.verify(directory)[0])
+
+    def test_missing_dir_fails_with_10(self):
+        """期待: 複製のパスが無い・ディレクトリでないときも 10（書き出さない側に倒す）。"""
+        self.assertEqual(10, self.verify(os.path.join(self.root, "no-such-dir"))[0])
+        self.assertEqual(10, self.verify(os.path.join(self.root, "Makefile"))[0])
+
+    # --- 製品の作成の中での検査 ---
+
+    def test_product_with_qa_residue_returns_10_and_removes_output(self):
+        """前提: 製品用の複製に QA の文字列が入ってしまう（core/ のコメント）。
+        期待: prepare が 10 を返し、製品用の出力先を消す（汚れた複製を製品として残さない）。"""
+        self.write("core/toast.gd", "extends Node\n# QaErrorReporter を呼ぶ\n")
+        code, output = self.run_product()
+        self.assertEqual(10, code)
+        self.assertFalse(os.path.exists(self.out))
+        self.assertNotIn(DUMMY, output)
+
+    def test_webhook_env_is_neither_read_nor_embedded(self):
+        """前提: QA の webhook の環境変数（実在しないダミー値）が両方ある。
+        期待: 製品の複製の全ファイルにダミー値が無く、verify_no_qa が通る。製品のツールは webhook を読まない（F19 の (3)）。"""
+        with unittest.mock.patch.dict(os.environ, {name: QA_DUMMY_WEBHOOK for name in QA_WEBHOOK_ENVS}):
+            code, output = self.run_product()
+        self.assertEqual(0, code)
+        self.assertNotIn(QA_DUMMY_WEBHOOK, output)
+        for rel, text in self.snapshot_dir(self.out).items():
+            self.assertNotIn(QA_DUMMY_WEBHOOK, text, rel)
+        self.assertEqual(0, self.verify(self.out)[0])
+
+    # --- main ---
+
+    def test_main_exit_codes(self):
+        """期待: main --verify-no-qa は合格 0 / 不合格 10。"""
+        directory = self.make_clean_copy()
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(0, prp.main(["--verify-no-qa", directory]))
+            os.makedirs(os.path.join(directory, "qa"))
+            self.assertEqual(10, prp.main(["--verify-no-qa", directory]))
+
+    def test_combined_with_other_args_is_usage_error(self):
+        """期待: 他の引数と併用すると引数エラー（終了コード 2）。"""
+        directory = self.make_clean_copy()
+        for extra in (["--out", "x"], ["--root", "."], ["--force"], ["--embed-secret-env", ENV_NAME],
+                      ["--verify-embedded", directory], ["--verify-transport", directory], ["--literals-only"]):
+            with self.subTest(extra):
+                with contextlib.redirect_stderr(io.StringIO()):
+                    with self.assertRaises(SystemExit) as raised:
+                        prp.main(["--verify-no-qa", directory] + extra)
+                self.assertEqual(2, raised.exception.code)
+
+
 if __name__ == "__main__":
     unittest.main()

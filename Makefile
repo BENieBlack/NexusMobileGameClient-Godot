@@ -27,7 +27,7 @@ PYTHON ?= python3
 # $(wildcard ...) は実在するものだけに展開されるので、まだ無いディレクトリ（debug/ など）があっても
 # 引数に紛れ込まない。新構成のディレクトリを足したら、ここと tools/check_dependencies.py の
 # CHECK_DIRS の両方に足す
-SRC_DIRS := $(wildcard app core master_data contexts tests debug)
+SRC_DIRS := $(wildcard app core master_data contexts tests debug qa)
 
 # *-quiet はエージェント向け。全文は QUIET_LOG_DIR に書き、画面には結果だけを出す
 QUIET_LOG_DIR := .make-logs
@@ -158,12 +158,15 @@ release-product: ## 製品の書き出し用の複製（build/release-product）
 		--reverb-scheme-env NEXUS_RELEASE_REVERB_SCHEME \
 		--reverb-app-key-env NEXUS_RELEASE_REVERB_APP_KEY
 
-# 書き出す前に必ず実行する。鍵 → 接続先の順に確かめる（どちらかが 0 以外なら止まる。環境変数は要らない）:
+# 書き出す前に必ず実行する。鍵 → 接続先 → QA の部品の順に確かめる（どれかが 0 以外なら止まる。環境変数は要らない）:
 #   --verify-embedded: 複製のスタブに鍵が入っているか（4 で不合格）
 #   --verify-transport: [nexus] の接続先が https / wss か・文字列リテラルに http:// ws:// が無いか（6 で不合格）
+#   --verify-no-qa: 複製に QA 専用の通知の部品（qa/・autoload・Slack のホスト名など）が無いか（10 で不合格。
+#                   error-report-to-slack の設計 7-4。QA の複製を取り違えて書き出さないため）
 verify-product: ## 書き出す前の確認: build/release-product に鍵と https / wss の接続先が入っているか
 	$(PYTHON) tools/prepare_release_project.py --verify-embedded $(RELEASE_PRODUCT_DIR)
 	$(PYTHON) tools/prepare_release_project.py --verify-transport $(RELEASE_PRODUCT_DIR)
+	$(PYTHON) tools/prepare_release_project.py --verify-no-qa $(RELEASE_PRODUCT_DIR)
 	$(PYTHON) tools/export_product.py verify-presets $(RELEASE_PRODUCT_DIR)
 
 # 製品の複製（build/release-product）を release テンプレートで書き出す（出力: build/export/）。先に verify-product を通す。
@@ -183,9 +186,12 @@ export-ios: verify-product ## 製品の複製を iOS（release）で書き出す
 #   (c) 出力に `E2E: ドライバー有効` が無い。複製にはドライバーが無いので、--e2e の引数があっても何も起きない
 #   (d) 起動の前に、文字列リテラルに許可リストの外の http:// ws:// が無い（--verify-transport --literals-only。
 #       鍵なしの複製には製品の接続先が無いので、[nexus] は見ない）
+#   (e) 起動の前に、複製に QA 専用の部品（qa/・QaErrorReporter の autoload・Slack のホスト名など）が無い（--verify-no-qa。
+#       検査用の複製は鍵なしだが、QA の部品が混ざる誤りは同じ。CI で常時走る）
 # --quit-after 60: 60 フレームで終了する。ログは $(RELEASE_LOG)
 check-release: release-project ## 製品用の複製をヘッドレスで起動して確かめる
 	$(PYTHON) tools/prepare_release_project.py --verify-transport $(RELEASE_DIR) --literals-only
+	$(PYTHON) tools/prepare_release_project.py --verify-no-qa $(RELEASE_DIR)
 	@mkdir -p $(QUIET_LOG_DIR)
 	$(GODOT_BIN) --headless --path $(RELEASE_DIR) --import
 	@$(GODOT_BIN) --headless --path $(RELEASE_DIR) --quit-after 60 -- --e2e-case=probe > $(RELEASE_LOG) 2>&1; status=$$?; \

@@ -40,6 +40,12 @@
   引数には環境変数の「名前」だけを渡す。URL・host・app_key の値を標準出力・標準エラーに出さない）。
   未設定・空・不正なら終了コード 5。複製を作った後に、接続先と文字列リテラルの検査（下の --verify-transport の
   1 と 2）をツール内で実行し、不合格（終了コード 6）なら製品用の出力先を消す。
+書き出す前の確認（--verify-no-qa <複製のパス>）: 複製に QA 専用の通知の部品（qa/・Slack への投稿）が
+  入っていないかを確かめる（合格 0 / 不合格 10。理由コードだけを出し、値は出さない。複製は変えない。
+  他の動作の引数と併用できない。error-report-to-slack の client_design 7-3・7-4）。
+    qa.dir / qa.marker / qa.autoload / qa.ref / qa.symbol（見るものは verify_no_qa の docstring）
+  製品用の複製（--embed-secret-env）は、複製の完成の直後にこの検査をツール内でも実行し、不合格なら製品用の出力先を消す。
+  このツールは webhook の環境変数を一切読まない（QA の複製は別ツールで作る。製品には webhook を渡さない・入れない）。
 書き出す前の確認（--verify-transport <複製のパス> [--literals-only]）: 複製が https / wss だけかを確かめる
   （合格 0 / 不合格 6。理由コードだけを出し、値は出さない。複製は変えない。他の動作の引数と併用できない）。
     1. [nexus] の接続先（製品用の複製のみ）  2. .gd / .tscn / .tres の http:// ws:// が許可リスト
@@ -53,6 +59,7 @@
   / 2 = 引数・出力先の誤り（何も消さない。製品用は make が先に出力先を消す）
   / 3 = 製品用の鍵の環境変数が空・使えない文字を含む / 4 = --verify-embedded で鍵が入っていない
   / 5 = 製品用の接続先の環境変数が未設定・空・不正 / 6 = 接続先の検査の不合格（--verify-transport、製品用の作成中を含む）
+  / 10 = 複製に QA 専用の部品が入っている（--verify-no-qa、製品用の作成中を含む。7 〜 9 は export_product.py が使う）
 Python 3.9 互換・標準ライブラリのみ。
 """
 import argparse
@@ -99,6 +106,7 @@ EXCLUDE = [
     "README.md",  # リポジトリの案内（開発者向け。製品には入れない）
     "docs",  # 設計・手順の文書
     "debug",  # 開発専用（E2EDriver・検証スクリプト）
+    "qa",  # QA 専用の通知の部品（Slack への投稿）。製品には入れない。QA の複製だけ別ツールが丸ごと足す。足さないと未分類で check-release が落ちる
     "tests",  # テスト
     "scripts",  # 開発用スクリプト（個人情報の検査）
     "tools",  # 開発用ツール（この複製の生成を含む）
@@ -113,10 +121,12 @@ ADDONS_INCLUDE = ["godot-sqlite"]  # SQLite（マスターデータの読み込�
 ADDONS_EXCLUDE = ["gdUnit4"]  # テスト基盤。実行には要らない（git に入れず make setup-tools で入る）
 
 # 複製の中に残ってはいけない参照（これらのパスはガードで検出する。製品コードが開発専用のものに依存している誤り）
-FORBIDDEN_REFS = ["res://debug/", "res://tests/", "res://addons/gdUnit4"]
+# res://qa/ は QA 専用の通知の部品（静的な参照は check-deps の T1 でも落ちる。ここは二重の防御）
+FORBIDDEN_REFS = ["res://debug/", "res://tests/", "res://addons/gdUnit4", "res://qa/"]
 
 # autoload のスクリプトがこの接頭辞で始まるエントリは、複製の project.godot から削除する（E2EDriver など）
-EXCLUDED_AUTOLOAD_PREFIXES = ["res://debug/", "res://tests/", "res://addons/gdUnit4/"]
+# res://qa/ は QaErrorReporter の autoload の行を外すため（E2EDriver と同じ仕組み）
+EXCLUDED_AUTOLOAD_PREFIXES = ["res://debug/", "res://tests/", "res://addons/gdUnit4/", "res://qa/"]
 
 # editor_plugins の enabled から外すプラグイン（plugin.cfg のパスの接頭辞。godot-sqlite は残す）
 EXCLUDED_PLUGIN_PREFIXES = ["res://addons/gdUnit4/"]
@@ -184,6 +194,29 @@ def is_valid_port(raw):
 # --verify-transport の不合格の終了コード
 EXIT_TRANSPORT_ENV = 5
 EXIT_TRANSPORT_NG = 6
+
+# --- 製品の複製に QA 専用の部品が無いことの検査（verify_no_qa。error-report-to-slack 設計 7-4） ---
+
+# 不合格の終了コード（既存の 0〜9 の次。7 〜 9 は export_product.py のプリセット・環境変数・書き出し）
+EXIT_QA_NG = 10
+
+# QA の複製だけに置くマーカーファイル（複製のルート。製品の書き出しツールが QA の複製を見分けるため）
+QA_MARKER = ".qa-copy"
+
+# qa.symbol で探す文字列。Slack の投稿用ホスト名・QA の部品のクラス名・QA 用の環境変数名の接頭辞。
+# このリストの文字列は tools/（複製に入らない）にだけ置く。製品のコードには出さない（F19）
+QA_SYMBOLS = (
+    "hooks.slack.com",
+    "QaErrorReporter",
+    "EmbeddedReportWebhook",
+    "ReportWebhookSource",
+    "NEXUS_QA_",
+    "res://qa/",  # .cfg・.json など qa.ref の対象外の拡張子にある参照も拾う
+)
+
+# qa.ref で探す参照（res:// の qa/）を持ちうるファイル
+QA_REF_NAMES = ("project.godot", "export_presets.cfg")
+QA_REF_EXTENSIONS = (".gd", ".tscn", ".tres")
 
 # 文字列リテラルの検査で許す http:// ・ ws:// の行（ファイル → [(コメントを除いた行の全文, 理由)]）。
 # 足すときは理由を書く。許可は行単位で、行の全文が一致するものだけ。複製に実在しない項目は失敗にする（古い許可を残さない）。
@@ -727,6 +760,95 @@ def set_nexus_values(text, values):
     return "".join(lines)
 
 
+def _is_qa_autoload_line(line):
+    """[autoload] の 1 行が QaErrorReporter か、res://qa/ を指すか。"""
+    if _autoload_script(line) is not None and _autoload_script(line).startswith("res://qa/"):
+        return True
+    return re.match(r"^\s*QaErrorReporter\s*=", line) is not None
+
+
+def _qa_symbol_problems(project_dir):
+    """複製のテキストファイルすべて（.godot を除く）を調べ、[(相対パス, 理由コード)] を返す。
+
+    理由コード: qa.symbol = QA_SYMBOLS のどれかを含む / qa.unreadable = 読めなかった
+    （読めないファイルは中身を確かめられないので、黙って飛ばさず不合格側に倒す）。
+    照合は大文字小文字を区別しない（`Hooks.Slack.com` のような綴りも拾う）。
+    テキストかどうかは「先頭 8 KB に NUL バイトが無い」で見る。SQLite・画像・フォントなどのバイナリは
+    偶然の一致で製品の複製を落とさないよう読み飛ばす（QA の文字列は文字として書かれるテキストに入る）。
+    どの文字列に当たったかは返さない（出力に QA の部品の名前を増やさないため）。
+    """
+    found = []
+    needles = [sym.lower().encode("utf-8") for sym in QA_SYMBOLS]
+    for directory, dirs, files in os.walk(project_dir):
+        dirs[:] = [d for d in dirs if not (os.path.relpath(os.path.join(directory, d), project_dir) == ".godot")]
+        for name in sorted(files):
+            path = os.path.join(directory, name)
+            rel = os.path.relpath(path, project_dir).replace(os.sep, "/")
+            try:
+                with open(path, "rb") as f:
+                    data = f.read()
+            except OSError:
+                found.append((rel, "qa.unreadable"))
+                continue
+            if b"\0" in data[:8192]:
+                continue
+            lowered = data.lower()
+            if any(needle in lowered for needle in needles):
+                found.append((rel, "qa.symbol"))
+    return found
+
+
+def verify_no_qa(project_dir):
+    """製品の複製に QA 専用の部品が無いかを確かめ、終了コード（0 = 合格 / 10 = 不合格）を返す。
+
+    見るもの（落ちたら 10。出力は理由コードとファイル・行番号だけで、値は出さない。複製は変えない）:
+      - qa.dir     : ルートに qa/ がある
+      - qa.marker  : ルートに .qa-copy がある（QA の複製の印）
+      - qa.autoload: project.godot の [autoload] に QaErrorReporter か res://qa/ を指す行がある
+      - qa.ref     : .gd・.tscn・.tres・project.godot・export_presets.cfg に res://qa/ がある（コメント行も数える。
+                     コメントに書いても製品に痕跡が残るため）
+      - qa.symbol  : テキストファイルすべて（.godot を除く）に QA_SYMBOLS がある
+    複製のパスが無い・ディレクトリでないときも 10（書き出さない側に倒す）。
+    """
+    if not os.path.isdir(project_dir):
+        print("NG no-qa: dir.missing")
+        return EXIT_QA_NG
+    codes = []
+    if os.path.exists(os.path.join(project_dir, "qa")):
+        codes.append("qa.dir")
+    if os.path.exists(os.path.join(project_dir, QA_MARKER)):
+        codes.append("qa.marker")
+    godot_path = os.path.join(project_dir, "project.godot")
+    if os.path.isfile(godot_path):
+        section = ""
+        with open(godot_path, encoding="utf-8", errors="replace") as f:
+            for number, line in enumerate(f, 1):
+                header = re.match(r"^\s*\[([^\]]+)\]", line)
+                if header:
+                    section = header.group(1)
+                elif section == "autoload" and _is_qa_autoload_line(line):
+                    codes.append("qa.autoload (project.godot:%d)" % number)
+    for directory, dirs, files in os.walk(project_dir):
+        dirs[:] = [d for d in dirs if os.path.relpath(os.path.join(directory, d), project_dir) != ".godot"]
+        for name in sorted(files):
+            if not (name.endswith(QA_REF_EXTENSIONS) or name in QA_REF_NAMES):
+                continue
+            path = os.path.join(directory, name)
+            rel = os.path.relpath(path, project_dir).replace(os.sep, "/")
+            with open(path, encoding="utf-8", errors="replace") as f:
+                for number, line in enumerate(f, 1):
+                    if "res://qa/" in line:
+                        codes.append("qa.ref (%s:%d)" % (rel, number))
+    for rel, code in _qa_symbol_problems(project_dir):
+        codes.append("%s (%s)" % (code, rel))
+    if codes:
+        for code in codes:
+            print("NG no-qa: " + code)
+        return EXIT_QA_NG
+    print("OK no-qa: 製品の複製に QA 専用の部品はありません")
+    return 0
+
+
 def _remove_out(out):
     """製品用の出力先を消す（無ければ何もしない）。"""
     if os.path.lexists(out):
@@ -816,6 +938,12 @@ def _prepare(root, out, embed_secret_env, transport_env=None):
             return EXIT_TRANSPORT_NG
         print("接続先を書き込みました（値は表示しません）")
 
+    if embed_secret_env is not None:
+        # 製品用の複製は、完成の直後に QA 専用の部品が無いことも確かめる（verify-transport と同じ位置。
+        # make verify-product を通らずに汚れた複製が残らないように）。不合格なら呼び出し元が出力先を消す
+        if verify_no_qa(out) != 0:
+            return EXIT_QA_NG
+
     if secret is not None:
         # ガードを通した後に鍵を書く（ガードが失敗時に行を出力するので、鍵がそこに出ないように）
         stub_path = os.path.join(out, SECRET_STUB)
@@ -867,6 +995,12 @@ def main(argv=None):
         help="書き出す前の確認: 複製が https / wss だけか（他の動作の引数と併用不可。--literals-only だけ併用できる）",
     )
     parser.add_argument(
+        "--verify-no-qa",
+        default=None,
+        metavar="DIR",
+        help="書き出す前の確認: 複製に QA 専用の部品（qa/・Slack への投稿）が無いか（他の引数と併用不可）",
+    )
+    parser.add_argument(
         "--literals-only",
         action="store_true",
         help="--verify-transport の修飾子: 文字列リテラルだけを見る（接続先の [nexus] は見ない）",
@@ -881,6 +1015,10 @@ def main(argv=None):
         or args.embed_secret_env is not None
         or bool(given)
     )
+    if args.verify_no_qa is not None:
+        if other_args or args.verify_embedded is not None or args.verify_transport is not None or args.literals_only:
+            parser.error("--verify-no-qa は他の引数と併用できません")
+        return verify_no_qa(args.verify_no_qa)
     if args.literals_only and args.verify_transport is None:
         parser.error("--literals-only は --verify-transport と一緒にだけ使えます")
     if args.verify_transport is not None:

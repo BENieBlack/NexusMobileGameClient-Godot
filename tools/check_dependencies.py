@@ -30,7 +30,7 @@
   7. 出力と終了コード: main が違反を整形して出し、違反があれば 1 を返す
 
 検査の範囲と読み方:
-  - 対象はディレクトリ（app/ core/ master_data/ contexts/ tests/ debug/）の *.gd だけ。
+  - 対象はディレクトリ（app/ core/ master_data/ contexts/ tests/ debug/ qa/）の *.gd だけ。
     それ以外のトップディレクトリの *.gd は検査せず、検査対象外の数として表示する。
     addons / tools / reports / build は走査自体をしない（SKIP_DIRS）。
     旧構成（scripts/ scenes/）は削除済み。万一戻っても、製品用の複製を作る tools/prepare_release_project.py が
@@ -57,7 +57,8 @@
   Y1  preload の循環                                       （Godot は preload の循環を解決できない）
   補助（architecture.md の記述から追加したルール）:
   S1  層ディレクトリ（presentation / domain / data）の外に置かれたファイル （1 節 階層）
-  T1  本番コード（app/core/master_data/contexts）が tests/ debug/ を参照している （9 節）
+  T1  本番コード（app/core/master_data/contexts）が tests/ debug/ qa/ を参照している （9 節。qa/ は error-report-to-slack 設計 3-4。
+      オートロード名による参照も、参照先のスクリプトが qa/ tests/ debug/ なら T1）
   R1・N2 は許可リストを使わない（違反ゼロで入れた規則。PL1 の「既存規則への使用」に当たる）。
   許可リスト方式の規則（既存の違反を tools/dependency_pending.txt に棚上げして縮める。下の「許可リスト」）:
   P3  presentation は domain/repositories/ の契約（Repository）を持たない
@@ -66,7 +67,7 @@
   H1  presentation は HTTPRequest・WebSocketPeer・FileAccess・DirAccess を使わない（D2 の presentation 版）
   V1  可変の static var を書かない（RegEx のキャッシュ `static var _名前: RegEx` は可）
   V2  型なし var を書かない
-  F1  presenter・app/・core/presentation/ と F1_EXTRA_FILES（reverb_client.gd）のファイルは 400 行を超えない（超える分は増やさない）
+  F1  presenter・app/・core/presentation/・qa/ と F1_EXTRA_FILES（reverb_client.gd）のファイルは 400 行を超えない（超える分は増やさない）
   PL1 許可リスト自体の不整合（形式の誤り・重複・未知の規則・既存規則への使用）
   （O1 は旧構成の参照を検出するルールだった。旧構成の削除に伴い廃止。ID は欠番のまま詰めない）
 
@@ -91,7 +92,10 @@ import sys
 from collections import namedtuple
 
 # 検査対象のトップディレクトリ。これ以外のトップディレクトリの *.gd は検査せず、検査対象外の数だけ数える
-CHECK_DIRS = ("app", "core", "master_data", "contexts", "tests", "debug")
+# qa/ は QA の複製だけに入る通知の部品（製品の複製には入らない。error-report-to-slack 設計 3-1）。
+# 参照元としては tests/・debug/ と同じく検査せず、参照先になったときだけ T1 にする。
+# V1・V2・F1 は qa/ にも効かせる（設計 3-4。line_violations・f1_applies）
+CHECK_DIRS = ("app", "core", "master_data", "contexts", "tests", "debug", "qa")
 # 3 層のディレクトリ名（architecture.md 1 節）。この下に置かれていれば「層が決まった」扱いになる
 LAYERS = ("presentation", "domain", "data")
 # project.godot に無くても「オートロード名」として扱う名前（architecture.md 2 節のオートロード）。
@@ -156,7 +160,7 @@ RE_STATIC_REGEX_CACHE = re.compile(_DECL_HEAD + r"static\s+var\s+_\w+\s*(?::\s*R
 RE_UNTYPED_VAR = re.compile(_DECL_HEAD + r"(?:static\s+)?var\s+\w+\s*(?:=(?!=)|$)")
 
 # ファイルの置き場所。classify の戻り値。
-#   kind     : "app" / "core" / "master"（master_data）/ "contexts" / "tests" / "debug"
+#   kind     : "app" / "core" / "master"（master_data）/ "contexts" / "tests" / "debug" / "qa"
 #   ctx      : contexts のときのコンテキスト名（contexts/<ctx>/...）。それ以外は None
 #   layer    : "presentation" / "domain" / "data"。層ディレクトリの外なら None
 #   use_cases: contexts の domain/use_cases/ 配下なら True（他コンテキストから参照してよい唯一の場所）
@@ -188,7 +192,7 @@ def classify(rel):
     top = parts[0]
     if top == "app":
         return Loc("app", None, None, False)
-    if top in ("tests", "debug"):
+    if top in ("tests", "debug", "qa"):
         return Loc(top, None, None, False)
     if top in ("core", "master_data"):
         # core/<層>/... と master_data/<層>/...。層名の後ろにファイルが続く形（3 要素以上）だけ層とみなす
@@ -453,9 +457,9 @@ def check_ref(src, ref):
     判定は上から順に行い、あるルールに当たったら基本的にそこで返す
     （同じ参照が複数のルールで二重に報告されるのを避けるため）。例外は他コンテキスト参照で、
     Da1・X1・P2 の組み合わせを意図して同時に出す。
-    app / tests / debug は組み立てやテスト用なので、参照元としては検査しない。
+    app / tests / debug / qa は組み立て・テスト・QA 専用なので、参照元としては検査しない。
     """
-    if src.kind in ("app", "tests", "debug"):
+    if src.kind in ("app", "tests", "debug", "qa"):
         return []
     tgt = ref.tgt
     res = []
@@ -463,6 +467,12 @@ def check_ref(src, ref):
 
     # --- 1. 参照先の種別で決まるルール（層に関係なく禁止されるもの） ---
     if ref.autoload:
+        # オートロード名での参照は、参照先のスクリプト（project.godot の [autoload] から解決）が
+        # qa/ tests/ debug/ なら T1。A1 の判定で先に return すると、presentation から
+        # QaErrorReporter を名前で呼んでも T1 に当たらない穴になるため、A1 より前に見る
+        if tgt.kind in ("tests", "debug", "qa"):
+            res.append(("T1", "本番コードが %s/ のオートロードを参照している: %s" % (tgt.kind, arrow)))
+            return res
         # オートロード名を使ってよいのは core / contexts の presentation だけ（2 節 contexts / オートロード）
         if not (src.layer == "presentation" and src.kind in ("core", "contexts")):
             res.append(("A1", "オートロード名は presentation だけが参照できる: " + ref.label))
@@ -471,7 +481,7 @@ def check_ref(src, ref):
         # オートロード名でなく、app のパス・class_name を直接参照するのは禁止
         res.append(("A1", "res://app/ を参照してはならない: " + arrow))
         return res
-    if tgt.kind in ("tests", "debug"):
+    if tgt.kind in ("tests", "debug", "qa"):
         res.append(("T1", "本番コードが %s/ を参照している: %s" % (tgt.kind, arrow)))
         return res
 
@@ -634,9 +644,11 @@ def line_violations(info):
     構文の解析はしない（引数リストが複数行に分かれていても、各行を調べるので漏れない）。
     1 行に同じ規則の違反が複数あっても 1 件（件数は「違反の行数」）。
     tests/・debug/ は対象にしない（本番コードの規則。V2 の範囲に合わせる）。
+    qa/ は V1・V2 だけ効かせる（型なし var と static var を qa/ でも書かない。設計 3-4）。
+    qa/ は層を持たないので、層ごとの規則（P3・U1・U2・H1）は条件に当たらず出ない。
     """
     loc = info.loc
-    if loc.kind not in ("app", "core", "master", "contexts"):
+    if loc.kind not in ("app", "core", "master", "contexts", "qa"):
         return []
     parts = info.rel.split("/")
     name = parts[-1]
@@ -671,10 +683,10 @@ def line_violations(info):
 
 
 def f1_applies(info):
-    """F1（ファイルの大きさ）の対象か: presenter・app/・core/presentation/ のファイルと F1_EXTRA_FILES（tests/・debug/ は除く）。"""
-    if info.loc.kind not in ("app", "core", "master", "contexts"):
+    """F1（ファイルの大きさ）の対象か: presenter・app/・core/presentation/・qa/ のファイルと F1_EXTRA_FILES（tests/・debug/ は除く）。"""
+    if info.loc.kind not in ("app", "core", "master", "contexts", "qa"):
         return False
-    if info.rel in F1_EXTRA_FILES:
+    if info.rel in F1_EXTRA_FILES or info.loc.kind == "qa":
         return True
     return (info.rel.endswith("_presenter.gd") or info.loc.kind == "app"
             or info.rel.startswith("core/presentation/"))

@@ -39,7 +39,8 @@ res://
 │   ├── notification/             # 通知（個人宛の通知の一覧・既読・すべて既読・通知画面。未読の状態はメモリだけ〔ファイルなし〕。player のホームが `HasUnreadNotificationUseCase`・`EnsureNotificationBadgeUseCase` を呼ぶ）
 │   ├── player/                   # プレイヤーと所持データの読み取りモデル、ホーム画面（domain/services/ に表示専用の計算）
 │   └── （今後: gacha / unit / equipment …）
-├── tests/                        # contexts/・master_data/・core/ をミラー（unit / integration / e2e）
+├── qa/                           # QA の複製だけに入る通知の部品（error-report-to-slack。製品の複製には入れない）。層を持たず、error_report/ に RefCounted の純粋な部品（判定・マスク・許可リスト・組み立て・ゲート・頻度制限）を置く。製品のコードは参照しない（T1）
+├── tests/                        # contexts/・master_data/・core/ をミラー（unit / integration / e2e）。qa/ のテストは tests/unit/qa/
 ├── assets/  addons/  data/  docs/
 ```
 
@@ -253,12 +254,13 @@ func sign_in(_device_id: String) -> Result:
 
 - e2e ドライバー・`api_test` など開発専用のものは `debug/`（または `tests/e2e/`）に置き、製品ビルドに入れない。現状、e2e ドライバー（`debug/e2e_driver.gd`）は `project.godot` の `[autoload]` の最後に `E2EDriver` として登録してあり、`--e2e` 系の引数が無ければ何もしない。Godot 4.7 は autoload への機能タグ（debug など）を条件として扱わないので、除外は「製品用の複製」で行う: `make release-project`（`tools/prepare_release_project.py`）が `debug/`・`tests/`・`addons/gdUnit4/`・開発用ファイルを除いた複製を `build/release-project` に作り、その `project.godot` から E2EDriver の autoload と gdUnit4 のプラグインを外す。元の `project.godot` は変えない。複製に除外先への参照や、複製に実在しない `res://` の参照が残っていれば終了コード 1。複製に含めるかは許可リスト方式で、リポジトリのトップレベルと `addons/` 直下は `tools/prepare_release_project.py` の `INCLUDE` / `EXCLUDE`（アドオンは `ADDONS_INCLUDE` / `ADDONS_EXCLUDE`）のどちらかに分類する。新しいトップレベルのディレクトリ・ファイル・アドオンを足したら、ここに分類する（忘れると未分類として `make check-release`（CI）が失敗する）。`make check-release` は複製をヘッドレスで起動し、ロードエラーが無く E2EDriver が動かないことを確かめる（`make check` に含まれる）。多重防御として、ドライバーは debug ビルドでなければ引数があっても無効
 - `tests/` と `debug/` は `app/` の参照を許す（e2e は AppContext を通して動かす）。ただし `contexts/` と `core/` からは参照しない
+- `qa/` は QA 専用の通知の部品の置き場（設計: `docs/design/error-report-to-slack/client_design.md` 3 節）。`prepare_release_project.py` の `EXCLUDE` に分類してあり、製品の複製には入らない（QA の複製だけ別のツールが丸ごと足す）。製品のコードが `qa/` を参照すると、依存方向チェックの T1（パス・`class_name`・オートロード名のどれでも）と、製品の複製の検査（`FORBIDDEN_REFS` と `--verify-no-qa`。終了コード 10）の両方で落ちる。`qa/` は `tests/`・`debug/` と同じく参照元としては検査しないが、V1・V2・F1・N1・L1 は効く。`qa/` から `contexts/`・`master_data/` のファイル・クラスは参照しない（意図した例外は、設計 3-4 の M1 の `AppContext` のオートロード名の呼び出し 1 つ）
 
 ツール（導入済み。コマンドは [CLAUDE.md](../CLAUDE.md) のコマンド表）:
 
 | 種類 | 内容 | 実行 |
 | --- | --- | --- |
-| 依存方向チェック | `tools/check_dependencies.py`（Python 標準ライブラリのみ）。`app/ core/ master_data/ contexts/ tests/ debug/` の `*.gd` を対象に、`preload` / `load` / `extends` の `res://` パス、`class_name` の使用、`[autoload]` 名の参照を読み、違反を `パス:行: [ID] 内容` で出して終了コード 1 にする。対象外のトップディレクトリの `*.gd` は検査せず、「検査対象外 N ファイル」として数だけ表示する（`addons` `tools` `reports` `build` は走査しない）。抑止コメントは用意しない。単体テストは `tools/tests/` | `make check-deps` |
+| 依存方向チェック | `tools/check_dependencies.py`（Python 標準ライブラリのみ）。`app/ core/ master_data/ contexts/ tests/ debug/ qa/` の `*.gd` を対象に、`preload` / `load` / `extends` の `res://` パス、`class_name` の使用、`[autoload]` 名の参照を読み、違反を `パス:行: [ID] 内容` で出して終了コード 1 にする。対象外のトップディレクトリの `*.gd` は検査せず、「検査対象外 N ファイル」として数だけ表示する（`addons` `tools` `reports` `build` は走査しない）。抑止コメントは用意しない。単体テストは `tools/tests/` | `make check-deps` |
 | gdlint / gdformat | gdtoolkit 4.5.0（`tools/requirements.txt`、`.venv-tools/` に入れる）。設定は `.gdlintrc`（命名は 6 節と coding-standards.md のとおり snake_case / PascalCase）。対象は新構成のディレクトリだけ | `make lint` / `make format-check` / `make format` |
 | テスト | **GdUnit4**（v6.2.3。`addons/gdUnit4/` は git に入れず、`tools/install_gdunit4.sh` が版とコミット SHA を固定して取得する。`make setup-tools` / `make test` が自動で呼ぶ）。Godot 4.7 に対応し、CLI でヘッドレス実行と JUnit XML 出力ができるため採用。`tests/` に `contexts/` `master_data/` `core/` をミラーして置く。domain と UseCase は Repository の偽実装で単体テストを書く。結果は `reports/`（git 管理外） | `make test` / `make test-quiet` |
 
@@ -283,17 +285,17 @@ func sign_in(_device_id: String) -> Result:
 | Y1 | `preload` / `extends` のパスの循環 |
 | S1 | `core/` `master_data/` `contexts/<ctx>/` のファイルは presentation / domain / data のいずれかの下に置く |
 | O1 | 欠番（旧構成の参照を検出するルール。旧構成の削除に伴い廃止。ID は詰めない。8 節） |
-| T1 | 本番コード（app / core / master_data / contexts）は `tests/` `debug/` を参照しない |
+| T1 | 本番コード（app / core / master_data / contexts）は `tests/` `debug/` `qa/` を参照しない（オートロード名による参照も、参照先のスクリプトが `qa/` `tests/` `debug/` なら T1） |
 | P3 | presentation（`core/presentation` を含む）は `domain/repositories/` の契約（`*Repository` の型・`*_repository` の変数・`AppContext.xxx_repository()`）を持たない。UseCase を呼ぶ。**許可リストあり** |
 | U1 | `domain/use_cases/` のファイルに `Dictionary` と、要素の型の無い `Array`（`Array[...]` は可）を書かない（引数・戻り値・ローカル変数・`is Dictionary` のどれでも）。**許可リストあり** |
 | U2 | domain の `*_result.gd` と `domain/repositories/` の契約に `Dictionary` を書かない。テーブル名からハッシュへの対応表 `table_hashes()` は恒久の許可。**許可リストあり** |
 | H1 | presentation（`core/presentation` を含む）に `HTTPRequest` / `WebSocketPeer` / `FileAccess` / `DirAccess` を書かない（D2 の presentation 版）。**許可リストあり** |
 | V1 | `static var` を書かない。ただし `static var _名前: RegEx`（RegEx のキャッシュ）は可。**許可リストあり** |
-| V2 | 型なし `var`（`var x = 1`・初期値なしの `var x`）を書かない。`var x: T`・`var x := ...` は可。対象は `app/ core/ master_data/ contexts/`。**許可リストあり** |
-| F1 | `*_presenter.gd`・`app/`・`core/presentation/` と、切り出して 400 行以下にしたファイル（`tools/check_dependencies.py` の `F1_EXTRA_FILES`。今は `reverb_client.gd`）は 400 行以下。超えるものは許可リストに現在の行数を書き、**増やさない**（分割は強制しない）。**許可リストあり** |
+| V2 | 型なし `var`（`var x = 1`・初期値なしの `var x`）を書かない。`var x: T`・`var x := ...` は可。対象は `app/ core/ master_data/ contexts/ qa/`（V1 も同じ）。**許可リストあり** |
+| F1 | `*_presenter.gd`・`app/`・`core/presentation/`・`qa/` と、切り出して 400 行以下にしたファイル（`tools/check_dependencies.py` の `F1_EXTRA_FILES`。今は `reverb_client.gd`）は 400 行以下。超えるものは許可リストに現在の行数を書き、**増やさない**（分割は強制しない）。**許可リストあり** |
 | PL1 | 許可リスト自体の不整合（列の数・件数・理由の欠け、未知の規則、既存の規則への使用、重複）。許可リストでは許せない |
 
-`app/`・`tests/`・`debug/` は参照の制限を受けない（`tests/` `debug/` は D2 以外の層の規則も対象外）。P3〜F1 は本番コード（app / core / master_data / contexts）だけが対象で、`tests/` `debug/` は見ない。
+`app/`・`tests/`・`debug/`・`qa/` は参照の制限を受けない（`tests/` `debug/` は D2 以外の層の規則も対象外。`qa/` は V1・V2・F1 も効く）。P3〜F1 は本番コード（app / core / master_data / contexts）だけが対象で、`tests/` `debug/` は見ない。
 
 **規則 ID の注意**: この表の ID は検査の規則の ID。他の設計 md の `U1`・`P1`・`N2` などの記号は別の意味で使われている（例: `client-secret-protection` の U1〜U11）。他の md から規則を指すときは「規則 U1」と書く。R1（契約と実装の命名）・N2（`mst_` の命名）は S6 で足した（`docs/design/client-architecture/client_design.md`）。
 

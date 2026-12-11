@@ -171,5 +171,45 @@ class Export(Case):
         self.assertEqual(ep.EXIT_EXPORT_FAILED, code)
 
 
+class RejectQaCopy(Case):
+    """QA の複製・汚れた複製は、書き出しツールが Godot を呼ばず終了コード 10 で止める（最後の砦。設計 7-4）。"""
+
+    def dirty_project(self, dirty):
+        """合格するプリセットのある複製に、QA の汚れを 1 つ足して返す。"""
+        project = self.project(GOOD)
+        dirty(project)
+        return project
+
+    DIRTY = {
+        "qa.dir": lambda d: os.makedirs(os.path.join(d, "qa")),
+        "qa.marker": lambda d: open(os.path.join(d, ".qa-copy"), "w").close(),
+        "qa.symbol": lambda d: open(os.path.join(d, "note.txt"), "w").write("QaErrorReporter\n"),
+    }
+
+    def test_clean_copy_still_passes_presets(self):
+        """前提: QA の汚れのない複製。 期待: これまでどおり verify_presets は 0（既存の挙動を変えない）。"""
+        self.assertEqual(0, self.run_quiet(ep.verify_presets, self.project(GOOD))[0])
+
+    def test_verify_presets_rejects_qa_copy_with_10(self):
+        """期待: 理由ごとに verify_presets が 10 を返し、プリセットが正しくても通さない。"""
+        for name, dirty in self.DIRTY.items():
+            with self.subTest(name):
+                code, out = self.run_quiet(ep.verify_presets, self.dirty_project(dirty))
+                self.assertEqual(10, code)
+                self.assertIn(name, out)
+
+    def test_export_rejects_qa_copy_without_calling_godot(self):
+        """前提: 環境変数は全部揃っている（QA 以外の理由では止まらない）。
+        期待: export が 10 で止まり、Godot（subprocess.run）を 1 度も呼ばない。"""
+        env = {k: "v" for k in ep.PLATFORMS["android"]["env"]}
+        for name, dirty in self.DIRTY.items():
+            with self.subTest(name):
+                project = self.dirty_project(dirty)
+                with unittest.mock.patch.dict(os.environ, env), unittest.mock.patch("subprocess.run") as run:
+                    code, _out = self.run_quiet(ep.export, "android", project, os.path.join(project, "out"), "godot")
+                self.assertEqual(10, code)
+                run.assert_not_called()
+
+
 if __name__ == "__main__":
     unittest.main()
