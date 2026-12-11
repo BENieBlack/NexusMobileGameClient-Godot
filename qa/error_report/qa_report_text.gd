@@ -28,3 +28,21 @@ const POST_REJECTED := "通知先が拒否しました（HTTP %d）"
 const POST_RATE_LIMITED := "上限に達した可能性があります。しばらくしてからお試しください"
 const POST_REDIRECTED := "通知先が転送を要求したため中止しました"
 const POST_INVALID_CONFIG := "通知先の設定が正しくありません"
+
+## ダイアログの固定文字（2-3）。ボタンは親指で押せる大きさに実画面で詰める
+const DIALOG_TITLE := "想定外のエラー（開発・QA）"
+const BUTTON_NOTIFY := "Slack に通知"
+const BUTTON_COPY := "全文をコピー"
+const BUTTON_CLOSE := "閉じる"
+const STATUS_POSTING := "通知しています…"
+## 通知先が無いときの状態ラベル（ボタンは出さない。H-18 の仮置き）
+const STATUS_NO_WEBHOOK := "通知先が設定されていません"
+## %d は残り秒数（回数で数える。8-2）
+const STATUS_THROTTLE := "あと %d 秒で通知できます"
+
+## 概要欄の文（B 系統は画面に出ている文が無いので固定の文）。A 系統は ErrorMessages.text(error)
+const SUMMARY_SCRIPT_ERROR := "実行時エラーを検出しました"
+const SUMMARY_PUSH_ERROR := "エラーログ（push_error）を検出しました"
+
+## --qa-report-trigger で意図して出す push_error の文言（確認用であることを明示する）
+const TRIGGER_PUSH_MESSAGE := "QA 通知の確認用に意図して出したエラーです"
