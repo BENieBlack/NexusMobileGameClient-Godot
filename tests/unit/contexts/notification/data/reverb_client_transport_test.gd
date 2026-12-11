@@ -31,8 +31,10 @@ func test_release_ws_does_not_connect() -> void:
 	_endpoint(WS_PLAIN, AUTH_SECURE)
 	_client._do_connect()
 	assert_object(_client._ws).is_null()
-	assert_bool(_client._is_reconnecting).is_false()
-	assert_int(_client._halt_reason).is_equal(ReverbClient.HaltReason.TRANSPORT_REFUSED)
+	assert_bool(_client._reconnect.waiting).is_false()
+	assert_int(_client._reconnect.halt_reason).is_equal(
+		ReverbReconnect.HaltReason.TRANSPORT_REFUSED
+	)
 
 
 ## 前提: reverb_scheme が不正値（解決後は ws）。期待: 製品は接続しない。
@@ -64,13 +66,13 @@ func test_release_http_auth_request_is_empty() -> void:
 
 
 ## 前提: 製品相当で認証 URL が http。操作: 通常の認証 _authenticate_channel。
-## 期待: HTTPRequest を作らない（_auth_http が null・子ノードが増えない）。
+## 期待: HTTPRequest を作らない（_auth.personal_http が null・子ノードが増えない）。
 func test_release_http_authenticate_channel_does_not_send() -> void:
 	_client.allow_insecure = false
 	_endpoint(WS_SECURE, AUTH_PLAIN)
 	var children_before := _client.get_child_count()
 	_client._authenticate_channel()
-	assert_object(_client._auth_http).is_null()
+	assert_object(_client._auth.personal_http).is_null()
 	assert_int(_client.get_child_count()).is_equal(children_before)
 
 

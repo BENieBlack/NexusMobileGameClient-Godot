@@ -96,16 +96,16 @@ func test_invalid_json_and_unknown_event_are_ignored() -> void:
 ## 前提: pusher:connection_established（data は JSON 文字列）。ID は未設定。
 ## 期待: socket_id を覚え、試行回数と ping タイマーを戻す。ID が無いので認証の HTTP は送らない。
 func test_connection_established_keeps_socket_id() -> void:
-	_client._reconnect_attempts = 3
+	_client._reconnect.attempts = 3
 	_client._ping_timer = 10.0
 	var data := JSON.stringify({"socket_id": "1.2"})
 	_client._handle_message(
 		JSON.stringify({"event": "pusher:connection_established", "data": data})
 	)
 	assert_str(_client._socket_id).is_equal("1.2")
-	assert_int(_client._reconnect_attempts).is_equal(0)
+	assert_int(_client._reconnect.attempts).is_equal(0)
 	assert_float(_client._ping_timer).is_equal(0.0)
-	assert_object(_client._auth_http).is_null()
+	assert_object(_client._auth.personal_http).is_null()
 
 
 ## 前提: pusher:subscription_succeeded。期待: 購読済みになる。
@@ -131,11 +131,11 @@ func test_stop_clears_state_and_prevents_reconnect() -> void:
 	_client._user_id = "p1"
 	_client._access_token = "tok"
 	_client._socket_id = "1.2"
-	_client._is_reconnecting = true
+	_client._reconnect.waiting = true
 	_client.stop()
 	assert_str(_client._user_id).is_equal("")
 	assert_str(_client._access_token).is_equal("")
 	assert_str(_client._socket_id).is_equal("")
-	assert_bool(_client._is_reconnecting).is_false()
+	assert_bool(_client._reconnect.waiting).is_false()
 	assert_object(_client._ws).is_null()
-	assert_int(_client._halt_reason).is_equal(ReverbClient.HaltReason.STOPPED)
+	assert_int(_client._reconnect.halt_reason).is_equal(ReverbReconnect.HaltReason.STOPPED)

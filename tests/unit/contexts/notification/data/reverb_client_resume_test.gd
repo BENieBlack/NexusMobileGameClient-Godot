@@ -18,8 +18,8 @@ func test_resume_after_retry_exhausted_reconnects_with_reset_attempts() -> void:
 	_resume()
 	assert_int(_sockets.size()).is_equal(sockets_before + 1)
 	assert_array(_sockets.back().connected_urls).is_equal([WS_URL])
-	assert_int(_client._reconnect_attempts).is_equal(0)
-	assert_int(_client._halt_reason).is_equal(ReverbClient.HaltReason.NONE)
+	assert_int(_client._reconnect.attempts).is_equal(0)
+	assert_int(_client._reconnect.halt_reason).is_equal(ReverbReconnect.HaltReason.NONE)
 	assert_int(_resumed_count).is_equal(1)
 
 
@@ -28,12 +28,12 @@ func test_resume_after_retry_exhausted_reconnects_with_reset_attempts() -> void:
 func test_resume_exhausts_again_and_next_resume_works() -> void:
 	_exhaust()
 	_resume()  # 接続は失敗のまま。1 回目の失敗 = 試行 1
-	assert_int(_client._reconnect_attempts).is_equal(1)
+	assert_int(_client._reconnect.attempts).is_equal(1)
 	var after_resume := _sockets.size()
 	for i in range(ReverbClient.MAX_RECONNECT_ATTEMPTS):
 		_client._process(ReverbClient.RECONNECT_DELAY_SEC)
 	assert_int(_sockets.size()).is_equal(after_resume + ReverbClient.MAX_RECONNECT_ATTEMPTS)
-	assert_int(_client._halt_reason).is_equal(ReverbClient.HaltReason.RETRY_EXHAUSTED)
+	assert_int(_client._reconnect.halt_reason).is_equal(ReverbReconnect.HaltReason.RETRY_EXHAUSTED)
 	_client._process(100.0)
 	assert_int(_sockets.size()).is_equal(after_resume + ReverbClient.MAX_RECONNECT_ATTEMPTS)
 
@@ -89,10 +89,10 @@ func test_resume_while_waiting_to_reconnect_does_nothing() -> void:
 	_establish()
 	_sockets[0].state = WebSocketPeer.STATE_CLOSED
 	_client._process(0.1)
-	assert_bool(_client._is_reconnecting).is_true()
+	assert_bool(_client._reconnect.waiting).is_true()
 	_resume()
 	assert_int(_sockets.size()).is_equal(1)
-	assert_int(_client._reconnect_attempts).is_equal(1)
+	assert_int(_client._reconnect.attempts).is_equal(1)
 	assert_int(_resumed_count).is_equal(0)
 	_client._process(ReverbClient.RECONNECT_DELAY_SEC)
 	assert_int(_sockets.size()).is_equal(2)
@@ -108,7 +108,7 @@ func test_resume_before_start_does_nothing() -> void:
 ## 前提: 接続先が null の start()。期待: 状態を変えない（NOT_STARTED のまま）。復帰も何もしない。
 func test_start_without_endpoint_keeps_state() -> void:
 	_client.start("p1", "tok", null)
-	assert_int(_client._halt_reason).is_equal(ReverbClient.HaltReason.NOT_STARTED)
+	assert_int(_client._reconnect.halt_reason).is_equal(ReverbReconnect.HaltReason.NOT_STARTED)
 	_resume()
 	assert_int(_sockets.size()).is_equal(0)
 	assert_int(_resumed_count).is_equal(0)
@@ -141,7 +141,9 @@ func test_resume_works_after_stop_then_start() -> void:
 func test_resume_after_transport_refused_does_nothing() -> void:
 	_client.allow_insecure = false
 	_start()
-	assert_int(_client._halt_reason).is_equal(ReverbClient.HaltReason.TRANSPORT_REFUSED)
+	assert_int(_client._reconnect.halt_reason).is_equal(
+		ReverbReconnect.HaltReason.TRANSPORT_REFUSED
+	)
 	_resume()
 	assert_int(_sockets.size()).is_equal(0)
 	assert_int(_resumed_count).is_equal(0)

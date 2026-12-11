@@ -363,6 +363,18 @@
 - 形を `RefCounted` にしたのは、HTTPRequest を `ReverbClient` の直接の子のまま保ち（ツリーの形が変わらない）、`queue_free` は従来どおり次のフレームまで Node を残すので、同じフレームに届く応答は世代と一致判定で捨てるため
 - テスト: 新規 `reverb_channel_auth_test.gd`（11 件）。既存の `reverb_client_*_test.gd`・`app_context_test.gd` は無改変
 
+## ReverbClient から再接続・再開の管理を切り出し、F1 の対象に足す（クライアント再評価 A2 後半・案 3。2026-12）
+
+`contexts/notification/data/realtime/reverb_client.gd`（483 行）を 400 行にした。挙動は変えない（再接続の上限 5 回・間隔 3 秒・画面復帰での再開・停止後の古い応答の破棄・世代管理はそのまま）。人の決定（2026-12-09）: 「`reverb_client` の再接続・再開を切り出して F1 の対象に足す」。
+
+- 新規 `reverb_reconnect.gd`（`ReverbReconnect`・`RefCounted`）: `HaltReason`・上限 `MAX_ATTEMPTS`・間隔 `DELAY_SEC`・状態（`attempts`・`halt_reason`・`waiting`・`timer`）と、遷移の判断（`start`・`stop`・`refuse_transport`・`on_connected`・`on_disconnected`〔上限なら止まって偽、でなければ待機に入って真〕・`advance`〔待機を進め、終わったら真〕・`can_resume`・`resume`・`mark_subscribe_failed`・`mark_subscribed`）。WebSocket・認証・Node は持たない（接続・切断・ソケットを閉じるのは `ReverbClient`）
+- `ReverbClient` に残したもの: `_ws` の接続・切断、`_process` の poll と ping、`_notification` での復帰の受け取り、`resumed` シグナル、チャンネル認証の流れ。`MAX_RECONNECT_ATTEMPTS`・`RECONNECT_DELAY_SEC` は `ReverbReconnect` の定数への別名。`HaltReason` は別名にできない（lint の定数名の規則）ので、参照は `ReverbReconnect.HaltReason`（テストの参照先も置き換えた）
+- 非公開の変数（`_halt_reason`・`_reconnect_attempts`・`_is_reconnecting`・`_reconnect_timer`）は `_reconnect` の `halt_reason`・`attempts`・`waiting`・`timer` へ、前回の別名（`_auth_http`・`_connection_epoch`・`_guild_https`）は `_auth` の `personal_http`・`epoch`・`guild_https` へ移した。既存テストは、この参照先の置き換えだけ変えた（期待値は変えていない）
+- 400 行以下にするため、ファイル冒頭のコメントの整理、受信ハンドラ 2 つの重複する取り出しの 1 行化、`_discard_pending_auth`・`_mark_subscribe_failed` の薄い包みの削除（呼び出しを直接に）、節の区切りコメントの削除も行った（挙動は同じ）
+- 検査: `tools/check_dependencies.py` に `F1_EXTRA_FILES` を足し、`reverb_client.gd` を F1 の対象にした（presenter・`app/`・`core/presentation/` 以外で行数を見る唯一のファイル）。許可リストは足していない
+- テスト: 新規 `reverb_reconnect_test.gd`、`tools/tests/test_check_dependencies.py` に `test_f1_extra_files`
+- 実機: 未確認のまま（`DEVICE_CHECKS.md` は変えていない）
+
 ## メール・ホームの Presenter テストを責務ごとのファイルに分ける（クライアント再評価 A4。2026-12）
 
 `mailbox_presenter_test.gd`（834 行）と `home_presenter_test.gd`（808 行）を、テストの内容は変えずに責務ごとのファイルへ再配置した（テスト件数は前後とも 1279 件）。

@@ -63,7 +63,7 @@ func _exhaust() -> void:
 	_start()
 	for i in range(ReverbClient.MAX_RECONNECT_ATTEMPTS):
 		_client._process(ReverbClient.RECONNECT_DELAY_SEC)
-	assert_int(_client._halt_reason).is_equal(ReverbClient.HaltReason.RETRY_EXHAUSTED)
+	assert_int(_client._reconnect.halt_reason).is_equal(ReverbReconnect.HaltReason.RETRY_EXHAUSTED)
 
 
 ## 接続して、チャンネル認証が失敗した状態（SUBSCRIBE_FAILED。WebSocket は OPEN のまま）にする
@@ -71,4 +71,4 @@ func _make_subscribe_failed(code: int = 401) -> void:
 	_start()
 	_establish()
 	_client._on_auth_completed(HTTPRequest.RESULT_SUCCESS, code, "{}".to_utf8_buffer(), CHANNEL)
-	assert_int(_client._halt_reason).is_equal(ReverbClient.HaltReason.SUBSCRIBE_FAILED)
+	assert_int(_client._reconnect.halt_reason).is_equal(ReverbReconnect.HaltReason.SUBSCRIBE_FAILED)

@@ -34,7 +34,7 @@ func set_auth_data(token, data):
 
 - 型なしの `var`（`var x = 1`・初期値なしの `var x`）は書かない。`var x: int = 1` か `var x := 1` にする。依存検査の規則 V2 が `app/ core/ master_data/ contexts/` を調べる（違反は 0 件で、許可リストには無い。新しく足さない）
 - 可変の `static var` は使わない（規則 V1。違反は 0 件。状態を static に持たせると、テストの間で値が残る）。`RegEx` のキャッシュ（`static var _名前: RegEx`）だけ許す
-- ファイルの大きさの目安: presenter・`app/`・`core/presentation/` は 400 行以下（規則 F1）。presenter は 400 行を超える既存のファイルが無い（mailbox・notification・information・login_bonus は分割済み。許可リスト `tools/dependency_pending.txt` に F1 の行は無い）。超えそうなら責務ごとに部品へ切り出す
+- ファイルの大きさの目安: presenter・`app/`・`core/presentation/` と `reverb_client.gd`（`F1_EXTRA_FILES`。再接続・再開を `ReverbReconnect` に切り出して 400 行以下にした）は 400 行以下（規則 F1）。presenter は 400 行を超える既存のファイルが無い（mailbox・notification・information・login_bonus は分割済み。許可リスト `tools/dependency_pending.txt` に F1 の行は無い）。超えそうなら責務ごとに部品へ切り出す
 
 ### シグナル定義
 

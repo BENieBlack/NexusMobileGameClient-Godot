@@ -52,7 +52,7 @@ func test_current_auth_responses_subscribe() -> void:
 	_complete(_https[0])
 	_complete(_https[1])
 	assert_int(_subscribes(_sockets[0]).size()).is_equal(2)
-	assert_int(_client._guild_https.size()).is_equal(0)  # 応答後は空に戻る
+	assert_int(_client._auth.guild_https.size()).is_equal(0)  # 応答後は空に戻る
 
 
 ## 前提: 同じチャンネルで subscribe_guild を 2 回。期待: 古い HTTPRequest は解放され、古い応答は捨てられる。
@@ -64,7 +64,7 @@ func test_resubscribe_same_channel_replaces_pending() -> void:
 	_client.subscribe_guild(7)
 	assert_bool(_https[1].is_queued_for_deletion()).is_true()
 	assert_bool(_https[2].is_queued_for_deletion()).is_false()
-	assert_int(_client._guild_https.size()).is_equal(1)
+	assert_int(_client._auth.guild_https.size()).is_equal(1)
 	_complete(_https[1])
 	assert_int(_subscribes(_sockets[0]).size()).is_equal(0)
 	_complete(_https[2])
@@ -83,10 +83,10 @@ func test_guild_response_after_stop_is_dropped() -> void:
 	_client.stop()
 	assert_bool(_https[1].is_queued_for_deletion()).is_true()
 	assert_bool(_https[0].is_queued_for_deletion()).is_true()
-	assert_int(_client._guild_https.size()).is_equal(0)
+	assert_int(_client._auth.guild_https.size()).is_equal(0)
 	_complete(_https[1])
 	assert_int(_subscribes(_sockets[0]).size()).is_equal(0)
-	assert_int(_client._halt_reason).is_equal(ReverbClient.HaltReason.STOPPED)
+	assert_int(_client._reconnect.halt_reason).is_equal(ReverbReconnect.HaltReason.STOPPED)
 
 
 ## 前提: 個人の認証の応答待ちで stop()。操作: 応答（成功）が届く。期待: 落ちず、何も送らない。
@@ -109,7 +109,7 @@ func test_response_of_old_session_after_restart_is_dropped() -> void:
 	_establish()
 	_complete(_https[0])
 	assert_int(_subscribes(_sockets[1]).size()).is_equal(0)
-	assert_object(_client._auth_http).is_same(_https[1])
+	assert_object(_client._auth.personal_http).is_same(_https[1])
 	_complete(_https[1])
 	assert_int(_subscribes(_sockets[1]).size()).is_equal(1)
 
@@ -130,7 +130,7 @@ func test_guild_response_while_reconnecting_is_dropped() -> void:
 
 
 ## 前提: 再接続して _ws が差し替わった。操作: 旧い接続の個人・ギルドの応答が届く。
-## 期待: 新しい接続へ旧い auth を送らず、新しい接続の _auth_http も捨てない。
+## 期待: 新しい接続へ旧い auth を送らず、新しい接続の _auth.personal_http も捨てない。
 func test_responses_of_old_connection_after_reconnect_are_dropped() -> void:
 	_capture_https()
 	_start()
@@ -141,7 +141,7 @@ func test_responses_of_old_connection_after_reconnect_are_dropped() -> void:
 	_complete(_https[0])
 	_complete(_https[1])
 	assert_int(_subscribes(_sockets[1]).size()).is_equal(0)
-	assert_object(_client._auth_http).is_same(_https[2])
+	assert_object(_client._auth.personal_http).is_same(_https[2])
 	_complete(_https[2])
 	assert_int(_subscribes(_sockets[1]).size()).is_equal(1)
 
@@ -157,7 +157,7 @@ func test_guild_response_after_unsubscribe_is_dropped() -> void:
 	_client.subscribe_guild(7)
 	_client.unsubscribe_guild(7)
 	assert_bool(_https[1].is_queued_for_deletion()).is_true()
-	assert_int(_client._guild_https.size()).is_equal(0)
+	assert_int(_client._auth.guild_https.size()).is_equal(0)
 	_complete(_https[1])
 	assert_int(_subscribes(_sockets[0]).size()).is_equal(0)
 
@@ -179,4 +179,4 @@ func test_defense_stop_inside_notification_handler_does_not_crash() -> void:
 	_sockets[0].inbox.append(event)
 	_sockets[0].inbox.append(event)
 	_client._process(0.1)
-	assert_int(_client._halt_reason).is_equal(ReverbClient.HaltReason.STOPPED)
+	assert_int(_client._reconnect.halt_reason).is_equal(ReverbReconnect.HaltReason.STOPPED)

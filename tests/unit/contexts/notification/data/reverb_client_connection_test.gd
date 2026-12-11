@@ -22,20 +22,20 @@ func before_test() -> void:
 
 
 ## 前提: 切断が続く。操作: _handle_disconnect を繰り返す。
-## 期待: 試行回数が 1 ずつ進み、3 秒の待機に入る（_is_reconnecting）。5 回目まで再接続し、
+## 期待: 試行回数が 1 ずつ進み、3 秒の待機に入る（_reconnect.waiting）。5 回目まで再接続し、
 ## 6 回目は「最大再接続回数」で止まる（回数・待機は変わらない）。
 func test_handle_disconnect_retries_up_to_max_then_stops() -> void:
 	for i in range(ReverbClient.MAX_RECONNECT_ATTEMPTS):
-		_client._is_reconnecting = false
+		_client._reconnect.waiting = false
 		_client._handle_disconnect()
-		assert_int(_client._reconnect_attempts).is_equal(i + 1)
-		assert_bool(_client._is_reconnecting).is_true()
-		assert_float(_client._reconnect_timer).is_equal(ReverbClient.RECONNECT_DELAY_SEC)
-	_client._is_reconnecting = false
-	_client._reconnect_timer = 0.0
+		assert_int(_client._reconnect.attempts).is_equal(i + 1)
+		assert_bool(_client._reconnect.waiting).is_true()
+		assert_float(_client._reconnect.timer).is_equal(ReverbClient.RECONNECT_DELAY_SEC)
+	_client._reconnect.waiting = false
+	_client._reconnect.timer = 0.0
 	_client._handle_disconnect()
-	assert_int(_client._reconnect_attempts).is_equal(ReverbClient.MAX_RECONNECT_ATTEMPTS)
-	assert_bool(_client._is_reconnecting).is_false()
+	assert_int(_client._reconnect.attempts).is_equal(ReverbClient.MAX_RECONNECT_ATTEMPTS)
+	assert_bool(_client._reconnect.waiting).is_false()
 	assert_object(_client._ws).is_null()
 
 
@@ -54,17 +54,17 @@ func test_handle_disconnect_clears_connection_state() -> void:
 ## 期待: 待機が残る間は再接続せず、0 になったら待機を終える（_do_connect は endpoint が無いのでここでは
 ## 呼ばせない: 残り秒が正のときだけ確かめる）。
 func test_process_waits_while_reconnect_timer_remains() -> void:
-	_client._is_reconnecting = true
-	_client._reconnect_timer = 3.0
+	_client._reconnect.waiting = true
+	_client._reconnect.timer = 3.0
 	_client._process(1.0)
-	assert_bool(_client._is_reconnecting).is_true()
-	assert_float(_client._reconnect_timer).is_equal(2.0)
+	assert_bool(_client._reconnect.waiting).is_true()
+	assert_float(_client._reconnect.timer).is_equal(2.0)
 
 
 func _with_auth_http() -> HTTPRequest:
 	var http := HTTPRequest.new()
 	_client.add_child(http)
-	_client._auth_http = http
+	_client._auth.personal_http = http
 	return http
 
 
@@ -74,10 +74,10 @@ func test_auth_completed_failure_does_not_subscribe_and_frees_http() -> void:
 	add_child(spy)
 	var http := HTTPRequest.new()
 	spy.add_child(http)
-	spy._auth_http = http
+	spy._auth.personal_http = http
 	spy._on_auth_completed(HTTPRequest.RESULT_SUCCESS, 403, "{}".to_utf8_buffer(), "c")
 	assert_array(spy.subscribed).is_empty()
-	assert_object(spy._auth_http).is_null()
+	assert_object(spy._auth.personal_http).is_null()
 	assert_bool(http.is_queued_for_deletion()).is_true()
 	spy._on_auth_completed(HTTPRequest.RESULT_CANT_CONNECT, 0, PackedByteArray(), "c")
 	assert_array(spy.subscribed).is_empty()
@@ -99,11 +99,11 @@ func test_auth_completed_success_subscribes_and_frees_http() -> void:
 	add_child(spy)
 	var http := HTTPRequest.new()
 	spy.add_child(http)
-	spy._auth_http = http
+	spy._auth.personal_http = http
 	var body := JSON.stringify({"auth": "key:sig"}).to_utf8_buffer()
 	spy._on_auth_completed(HTTPRequest.RESULT_SUCCESS, 200, body, "private-notification.p1")
 	assert_array(spy.subscribed).is_equal([["private-notification.p1", "key:sig"]])
-	assert_object(spy._auth_http).is_null()
+	assert_object(spy._auth.personal_http).is_null()
 	assert_bool(http.is_queued_for_deletion()).is_true()
 
 

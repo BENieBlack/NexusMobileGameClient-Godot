@@ -1,35 +1,30 @@
 ## Reverb（Pusher プロトコルの WebSocket）への接続と、通知の受信（notification の data 層）。
 ##
-## 目的: 旧 Toast が持っていた通信（接続・受信・再接続・チャンネル認証・購読）をここへ移したもの
-##       （client-architecture S3。設計 2-3）。処理は関数単位でそのまま移し、型だけ付けた。
-##       受け取った通知は、2 つのシグナルで外へ知らせる。トーストにして出すのも、EventBus へ載せるのも
-##       ここではしない（data 層はオートロード名を参照できない。依存チェック A1）。AppContext が中継する。
+## 目的: 旧 Toast が持っていた通信（接続・受信・再接続・チャンネル認証・購読）をここへ移したもの（設計 2-3）。
+##       受け取った通知は 2 つのシグナルで外へ知らせる。トースト・EventBus はここではしない
+##       （data 層はオートロード名を参照できない。依存チェック A1）。AppContext が中継する。
 ## シグナル:
 ##   notification_arrived(title, body, type)        個人宛（notification.created）。トースト + 未読の対象
-##   guild_notification_arrived(title, body, type)  ギルド全員宛（guild.notification）。トーストだけ。
-##                                                  保存されず一覧に出ないので未読にしない（挙動は旧のまま）
+##   guild_notification_arrived(title, body, type)  ギルド全員宛（guild.notification）。トーストだけ（保存されず未読にしない）
 ## 公開メソッド:
 ##   start(user_id, access_token, endpoint)  login 成功後に呼ぶ。接続先が null なら何もしない
-##   stop()                                  切断する。再接続もしない（セッション切れで呼ぶ。画面復帰でも再開しない）
-##   set_access_token(token)                 チャンネル認証に使うアクセストークンを差し替える（再開の前に AppContext が渡す）
-##   subscribe_guild / unsubscribe_guild     ギルド加入・脱退用。今は呼ぶ箇所が無いが、挙動を変えずに残してある
+##   stop()                                  切断する。再接続も画面復帰の再開もしない（セッション切れで呼ぶ）
+##   set_access_token(token)                 認証に使うアクセストークンの差し替え（再開の前に AppContext が渡す）
+##   subscribe_guild / unsubscribe_guild     ギルド加入・脱退用。今は呼ぶ箇所が無いが残してある
 ## 注意:
-##   - チャンネル認証（POST /broadcasting/auth）は API の /api の外にあり ApiClient に通せないため、
-##     この Node が自分の HTTPRequest で行う（architecture.md 11 節の例外。設計 Q16）。送信・応答待ち・世代の
-##     管理は ReverbChannelAuth（_auth）。応答の解釈（成功・失敗・警告・購読・HaltReason）はここに残す
+##   - チャンネル認証（POST /broadcasting/auth）は /api の外にあり ApiClient に通せないため、この Node が自分の
+##     HTTPRequest で行う（architecture.md 11 節の例外。設計 Q16）。送信・応答待ち・世代の管理は ReverbChannelAuth
+##     （_auth）。応答の解釈（成功・失敗・警告・購読）はここに残す
 ##   - 製品の通信の安全（release-transport-security 設計 2-1）: 製品（allow_insecure が偽）では wss / https 以外へ
-##     接続・認証しない。出口 3 点（WebSocket の接続前 _do_connect、チャンネル認証の 2 送信点 =
-##     _authenticate_channel と subscribe_guild。後者 2 つは _build_auth_request に検査を寄せる）。違反は
-##     画面に出さず、ログを 1 回（URL・app_key は出さない）。HTTP の API には影響しない。debug は ws / http も通る
-##   - 差し替え口（テスト用。製品のコードは設定しない。allow_insecure と同じ扱い）: WebSocket は socket_factory
-##     （既定は ReverbSocket = WebSocketPeer の薄い包み）、認証の POST は auth_post_sender
-##     （既定は HTTPRequest.request）。
-##     WebSocketPeer・HTTPRequest のメソッドは仮想でなく継承では差し替えられないため、Callable で生成・送信を渡す。
-##     時間は _process(delta) をテストから呼んで進める（実時間を待たない）
-##   - 画面復帰での再開（client_design.md 5-5。要件 F10・F13）: 再試行が尽きて止まった（RETRY_EXHAUSTED）・
-##     チャンネル認証に失敗して購読できていない（SUBSCRIBE_FAILED）ときだけ、NOTIFICATION_APPLICATION_RESUMED で
-##     試行回数 0 から繋ぎ直す（FOCUS_IN は受けない）。接続中・待機中・stop() 後・ログイン前・wss 以外の拒否では何もしない。
-##     再開の合図は resumed シグナル（未読の点の確認は AppContext が行う。ここは UseCase も EventBus も呼ばない）
+##     接続・認証しない。出口 3 点（接続前 _do_connect、認証の 2 送信点 = _authenticate_channel と subscribe_guild。
+##     後者は _build_auth_request に検査を寄せる）。違反は画面に出さず、ログを 1 回（URL・app_key は出さない）
+##   - 差し替え口（テスト用。製品のコードは設定しない）: WebSocket は socket_factory（既定は ReverbSocket）、
+##     認証の POST は auth_post_sender（既定は HTTPRequest.request）。メソッドは仮想でなく継承で差し替えられないため
+##     Callable で渡す。時間は _process(delta) をテストから呼んで進める（実時間を待たない）
+##   - 再接続・再開の判断（試行回数・待機・止まった理由 HaltReason）は ReverbReconnect（_reconnect）。接続・切断はここ
+##   - 画面復帰での再開（client_design.md 5-5。要件 F10・F13）: RETRY_EXHAUSTED・SUBSCRIBE_FAILED のときだけ、
+##     NOTIFICATION_APPLICATION_RESUMED（FOCUS_IN は受けない）で試行回数 0 から繋ぎ直す。それ以外では何もしない。
+##     再開の合図は resumed シグナル（未読の点の確認は AppContext。ここは UseCase も EventBus も呼ばない）
 ##   - _process で受信するので、AppContext の子 Node として置く。_ready では接続しない
 class_name ReverbClient
 extends Node
@@ -43,20 +38,9 @@ signal guild_notification_arrived(title: String, body: String, type: String)
 ## 受け手（AppContext）は、このシグナルの中で set_access_token を呼んでよい（接続の前に同期で出る）
 signal resumed
 
-## 「再接続しない」理由。_reconnect_attempts は回数だけを数え、止まった理由はこちらで持つ
-## （stop() と再試行切れを区別し、再開してよい状態を見分けるため）
-enum HaltReason {
-	NOT_STARTED,  ## start() 前（再開しない）
-	NONE,  ## 動いている（接続中・待機中・購読済み・購読の応答待ち）
-	STOPPED,  ## stop() 後（再開しない。次の start() まで）
-	TRANSPORT_REFUSED,  ## 製品で wss 以外を拒否した（再開しない。同じ検査で拒否されるだけ）
-	RETRY_EXHAUSTED,  ## 再試行が尽きて止まった（再開する）
-	SUBSCRIBE_FAILED,  ## 接続したがチャンネル認証に失敗し購読できていない（再開する）
-}
-
 const PING_TIMEOUT_SEC := 35.0  # ping未到達でタイムアウトとみなす秒数
-const RECONNECT_DELAY_SEC := 3.0  # 再接続待機秒数
-const MAX_RECONNECT_ATTEMPTS := 5  # 最大再接続試行回数
+const RECONNECT_DELAY_SEC := ReverbReconnect.DELAY_SEC  # 再接続待機秒数
+const MAX_RECONNECT_ATTEMPTS := ReverbReconnect.MAX_ATTEMPTS  # 最大再接続試行回数
 ## ログに名前を出してよいイベント（_handle_message が扱うもの）
 const KNOWN_EVENTS: Array[String] = ReverbProtocol.KNOWN_EVENTS
 
@@ -77,10 +61,9 @@ var auth_post_sender: Callable = func(
 var _ws: ReverbSocket = null
 var _socket_id: String = ""
 var _is_subscribed: bool = false
-var _reconnect_attempts: int = 0  # 再接続の試行回数だけ（止まった理由は _halt_reason）
-var _halt_reason: HaltReason = HaltReason.NOT_STARTED
-var _reconnect_timer: float = 0.0
-var _is_reconnecting: bool = false
+
+## 再接続・再開の管理（試行回数・待機・止まった理由。判断だけで、接続・切断はここが行う）
+var _reconnect := ReverbReconnect.new()
 var _ping_timer: float = 0.0
 
 ## 検査で止めたことのログを 1 回だけ出すためのフラグ
@@ -90,23 +73,6 @@ var _transport_error_logged: bool = false
 ## 世代は stop()・切断・接続のやり直しで進み、旧い接続への応答（socket_id が違い、auth は使えない）や
 ## stop() 後の応答（_ws が null のまま送ってしまう）を、購読を送らず捨てる
 var _auth := ReverbChannelAuth.new(self)
-
-## 応答待ちの個人宛の認証の HTTPRequest（_auth の personal_http。同名・同意味で見せる）
-var _auth_http: HTTPRequest:
-	get:
-		return _auth.personal_http
-	set(value):
-		_auth.personal_http = value
-
-## 接続の世代（_auth の epoch）
-var _connection_epoch: int:
-	get:
-		return _auth.epoch
-
-## 応答待ちのギルド認証の HTTPRequest（チャンネル名 → HTTPRequest。_auth の guild_https）
-var _guild_https: Dictionary:
-	get:
-		return _auth.guild_https
 
 # start で受け取った、チャンネル認証に使うプレイヤー ID とアクセストークン、接続先と認証先
 var _endpoint: ReverbEndpoint = null
@@ -122,10 +88,8 @@ func _notification(what: int) -> void:
 
 func _process(delta: float) -> void:
 	# 再接続待機中
-	if _is_reconnecting:
-		_reconnect_timer -= delta
-		if _reconnect_timer <= 0.0:
-			_is_reconnecting = false
+	if _reconnect.waiting:
+		if _reconnect.advance(delta):
 			_do_connect()
 		return
 
@@ -154,11 +118,6 @@ func _process(delta: float) -> void:
 			_handle_disconnect()
 
 
-# ============================================================
-# 公開メソッド
-# ============================================================
-
-
 ## Reverb への接続を開始する（ログイン完了後に呼ぶ）。
 ## 引数: user_id は private-notification.<user_id> のチャンネル名に、access_token は認証 API の Bearer に使う。
 ## endpoint は WebSocket の接続先と認証 URL。
@@ -169,8 +128,7 @@ func start(user_id: String, access_token: String, endpoint: ReverbEndpoint) -> v
 	_user_id = user_id
 	_access_token = access_token
 	_endpoint = endpoint
-	_reconnect_attempts = 0
-	_halt_reason = HaltReason.NONE
+	_reconnect.start()
 	_do_connect()
 
 
@@ -184,17 +142,15 @@ func set_access_token(access_token: String) -> void:
 
 ## Reverb から切断する
 func stop() -> void:
-	_halt_reason = HaltReason.STOPPED  # 再接続も、画面復帰の再開もしない
+	_reconnect.stop()  # 再接続も、画面復帰の再開もしない（待機中なら、それも止める）
 	# 旧セッションの認証の応答が、のちの start() の新しい接続の状態を変えないよう、通信中の HTTPRequest を捨てる
 	# （個人・ギルドの両方）
-	_discard_pending_auth()
+	_auth.discard_pending()
 	if _ws != null:
 		_ws.close()
 		_ws = null
 	_socket_id = ""
 	_is_subscribed = false
-	# 再接続の待機中だったら、それも止める（切断後に勝手に繋ぎ直さない）
-	_is_reconnecting = false
 	_user_id = ""
 	_access_token = ""
 	print("[Reverb] WebSocket を切断しました")
@@ -229,11 +185,8 @@ func unsubscribe_guild(guild_id: int) -> void:
 	print("[Reverb] ギルドチャンネル購読解除")
 
 
-# ============================================================
-# WebSocket 接続処理
-# ============================================================
 func _do_connect() -> void:
-	_discard_pending_auth()
+	_auth.discard_pending()
 	_socket_id = ""
 	_is_subscribed = false
 	_ping_timer = 0.0
@@ -242,7 +195,7 @@ func _do_connect() -> void:
 	# 画面には出さない（通知は付加機能）
 	if not _passes_transport_policy(_endpoint.ws_url):
 		_ws = null
-		_halt_reason = HaltReason.TRANSPORT_REFUSED
+		_reconnect.refuse_transport()
 		return
 
 	_ws = socket_factory.call()
@@ -265,32 +218,12 @@ func _passes_transport_policy(url: String) -> bool:
 	return false
 
 
-## 応答待ちの認証（個人・ギルド）を、旧い接続のものとして捨てる（世代も進む。_auth.discard_pending）
-func _discard_pending_auth() -> void:
-	_auth.discard_pending()
-
-
 func _handle_disconnect() -> void:
-	_discard_pending_auth()
+	_auth.discard_pending()
 	_ws = null
 	_socket_id = ""
 	_is_subscribed = false
-
-	if _reconnect_attempts >= MAX_RECONNECT_ATTEMPTS:
-		push_warning("[Reverb] 最大再接続回数に達しました。接続を停止します")
-		_halt_reason = HaltReason.RETRY_EXHAUSTED  # 次の画面復帰で再開できる
-		return
-
-	_halt_reason = HaltReason.NONE  # 再接続の流れに入る（SUBSCRIBE_FAILED からの切断も含む）
-	_reconnect_attempts += 1
-	_reconnect_timer = RECONNECT_DELAY_SEC
-	_is_reconnecting = true
-	print(
-		(
-			"[Reverb] %d 秒後に再接続します（試行 %d/%d）"
-			% [RECONNECT_DELAY_SEC, _reconnect_attempts, MAX_RECONNECT_ATTEMPTS]
-		)
-	)
+	_reconnect.on_disconnected()  # 上限なら止まる（次の画面復帰で再開）、でなければ待機に入る
 
 
 ## 画面復帰の再開。再開してよいのは RETRY_EXHAUSTED と SUBSCRIBE_FAILED だけ（設計 5-5 (i) の表）。
@@ -298,24 +231,19 @@ func _handle_disconnect() -> void:
 func _resume_if_halted() -> void:
 	if _endpoint == null:
 		return
-	if _halt_reason != HaltReason.RETRY_EXHAUSTED and _halt_reason != HaltReason.SUBSCRIBE_FAILED:
+	if not _reconnect.can_resume():
 		return
 	# 購読できていない接続は OPEN のまま残っているので、閉じて同じ手順で繋ぎ直す（最新のトークンで認証し直すため）
 	if _ws != null:
 		_ws.close()
 		_ws = null
-	_reconnect_attempts = 0
-	_halt_reason = HaltReason.NONE
-	_is_reconnecting = false
+	_reconnect.resume()
 	print("[Reverb] 画面復帰のため再開します")
 	# 先に知らせる。受け手が set_access_token で最新のトークンを渡せるのは、接続後の認証より前（同期）
 	resumed.emit()
 	_do_connect()
 
 
-# ============================================================
-# メッセージ処理（Pusherプロトコル）
-# ============================================================
 func _handle_message(raw: String) -> void:
 	var msg: Variant = ReverbProtocol.parse_message(raw)
 	if msg == null:
@@ -347,7 +275,7 @@ func _on_connection_established(msg: Dictionary) -> void:
 	var data := ReverbProtocol.decode_data(msg)
 
 	_socket_id = data.get("socket_id", "")
-	_reconnect_attempts = 0  # 接続成功で試行回数リセット
+	_reconnect.on_connected()  # 接続成功で試行回数リセット
 	_ping_timer = 0.0
 	print("[Reverb] 接続確立")
 
@@ -394,29 +322,21 @@ func _on_auth_completed(
 
 	if result != HTTPRequest.RESULT_SUCCESS or code != 200:
 		push_warning("[Reverb] チャンネル認証失敗: result=%d code=%d" % [result, code])
-		_mark_subscribe_failed()
+		_reconnect.mark_subscribe_failed(_ws != null)
 		return
 
 	var parsed := ReverbProtocol.parse_auth_response(body)
 	if parsed["error"] == ReverbProtocol.AUTH_ERROR_PARSE:
 		push_warning("[Reverb] 認証レスポンスのパースに失敗しました")
-		_mark_subscribe_failed()
+		_reconnect.mark_subscribe_failed(_ws != null)
 		return
 	if parsed["error"] == ReverbProtocol.AUTH_ERROR_EMPTY:
 		push_warning("[Reverb] 認証レスポンスの auth が空です")
-		_mark_subscribe_failed()
+		_reconnect.mark_subscribe_failed(_ws != null)
 		return
 
 	print("[Reverb] チャンネル認証成功。subscribe 送信")
 	_subscribe_channel(channel_name, parsed["auth"])
-
-
-## 個人チャンネルの認証が失敗した。WebSocket は OPEN のまま購読されないので、無視される「接続中」に
-## 入れず SUBSCRIBE_FAILED にする（次の画面復帰で繋ぎ直す）。動いている接続（NONE かつ _ws あり）のときだけ。
-## stop() 後・切断後に遅れて届いた応答では、状態を変えない
-func _mark_subscribe_failed() -> void:
-	if _halt_reason == HaltReason.NONE and _ws != null:
-		_halt_reason = HaltReason.SUBSCRIBE_FAILED
 
 
 func _subscribe_channel(channel_name: String, auth_str: String) -> void:
@@ -429,8 +349,7 @@ func _subscribe_channel(channel_name: String, auth_str: String) -> void:
 
 func _on_subscription_succeeded(_msg: Dictionary) -> void:
 	_is_subscribed = true
-	if _halt_reason == HaltReason.SUBSCRIBE_FAILED:
-		_halt_reason = HaltReason.NONE
+	_reconnect.mark_subscribed()
 	print("[Reverb] チャンネル購読成功")
 
 
@@ -441,10 +360,8 @@ func _send_pong() -> void:
 
 
 func _on_notification_created(msg: Dictionary) -> void:
-	# data フィールドは JSON 文字列の場合があるので二重デコード
-	var data := ReverbProtocol.decode_data(msg)
-
-	var fields := ReverbProtocol.notification_fields(data, "通知")
+	# data フィールドは JSON 文字列の場合があるので二重デコードする
+	var fields := ReverbProtocol.notification_fields(ReverbProtocol.decode_data(msg), "通知")
 
 	print("[Reverb] 通知受信")
 	notification_arrived.emit(fields["title"], fields["body"], fields["type"])
@@ -474,10 +391,7 @@ func _on_guild_auth_completed(
 
 # guild.notification イベントを受信したときの処理
 func _handle_guild_notification(msg: Dictionary) -> void:
-	# data フィールドは JSON 文字列の場合があるので二重デコード
-	var data := ReverbProtocol.decode_data(msg)
-
-	var fields := ReverbProtocol.notification_fields(data, "ギルド通知")
+	var fields := ReverbProtocol.notification_fields(ReverbProtocol.decode_data(msg), "ギルド通知")
 
 	print("[Reverb] ギルド通知受信")
 	guild_notification_arrived.emit(fields["title"], fields["body"], fields["type"])
