@@ -2,7 +2,7 @@
 ## 長いプレイヤー ID・ドット入りホストのユーザー情報）。規則ごとの基本は report_masker_test.gd。
 extends GdUnitTestSuite
 
-const EMAIL := "user@example.test"
+const EMAIL := "user@example.test"  # private-info:allow
 
 
 func _mask(text: String, secrets: Array[String] = [], player_id: String = "") -> String:
@@ -22,8 +22,8 @@ func test_m5_single_quoted_and_escaped_values() -> void:
 ## 前提: `:` や `/` の直後に現れる絶対パス（err:/Users/…・data:/Users/…・file:///Users/…）。
 ## 期待: ユーザー名が伏せられる。res://・user:// の同名の区間は変わらない。
 func test_m9_paths_after_colon_or_scheme() -> void:
-	assert_str(_mask("err:/Users/alice/x")).is_equal("err:/Users/***/x")
-	assert_str(_mask("data:/Users/bob")).is_equal("data:/Users/***")
+	assert_str(_mask("err:/Users/alice/x")).is_equal("err:/Users/***/x")  # private-info:allow
+	assert_str(_mask("data:/Users/bob")).is_equal("data:/Users/***")  # private-info:allow
 	assert_str(_mask("file:///Users/alice/x")).is_equal("file:///Users/***/x")
 	assert_str(_mask("file:///home/carol/x")).is_equal("file:///home/***/x")
 	var kept := "res://Users/a/x.gd res://home/b user://Users/c user://home/d"
@@ -43,9 +43,9 @@ func test_m2_long_id_is_masked_without_boundary_check() -> void:
 
 ## 前提: ホストにドットのあるユーザー情報つき URL。期待: user も pw も残らず、メールにもならない。
 func test_m8_userinfo_with_dotted_host() -> void:
-	assert_str(_mask("https://user:pw@host.example.test/x")).is_equal("https://host.example.test/x")
-	assert_str(_mask("see https://user@host.example.test/a/12?q=1")).is_equal(
-		"see https://host.example.test/a/:id?***"
-	)
+	var dotted := "https://user:pw@host.example.test/x"  # private-info:allow
+	assert_str(_mask(dotted)).is_equal("https://host.example.test/x")
+	var short := "see https://user@host.example.test/a/12?q=1"  # private-info:allow
+	assert_str(_mask(short)).is_equal("see https://host.example.test/a/:id?***")
 	# 通常のメールは従来どおり [email]
 	assert_str(_mask("mail " + EMAIL)).is_equal("mail [email]")

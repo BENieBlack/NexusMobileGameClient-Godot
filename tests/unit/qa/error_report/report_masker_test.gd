@@ -4,7 +4,7 @@
 extends GdUnitTestSuite
 
 const SECRET := "SECRET-xyz"
-const EMAIL := "user@example.test"
+const EMAIL := "user@example.test"  # private-info:allow
 
 
 func _mask(text: String, secrets: Array[String] = [], player_id: String = "") -> String:
@@ -149,8 +149,9 @@ func test_m8_keeps_resource_paths() -> void:
 ## 前提: macOS・Linux のホーム配下・Windows のユーザーフォルダ・アプリの保存先などのパス。
 ## 期待: ユーザー名の区間だけ *** / その他は [path]。res:// は変えない。
 func test_m9_device_paths() -> void:
-	assert_str(_mask("at /Users/alice/proj/x.gd:3")).is_equal("at /Users/***/proj/x.gd:3")
-	assert_str(_mask("at /home/bob/x.gd")).is_equal("at /home/***/x.gd")
+	var mac := "at /Users/alice/proj/x.gd:3"  # private-info:allow
+	assert_str(_mask(mac)).is_equal("at /Users/***/proj/x.gd:3")
+	assert_str(_mask("at /home/bob/x.gd")).is_equal("at /home/***/x.gd")  # private-info:allow
 	assert_str(_mask("C:\\Users\\carol\\AppData\\x.gd")).is_equal("C:\\Users\\***\\AppData\\x.gd")
 	assert_str(_mask("open /private/var/mobile/Containers/abc/x")).is_equal("open [path]")
 	assert_str(_mask("open /data/user/0/com.example.app/files/x")).is_equal("open [path]")
