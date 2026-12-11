@@ -66,7 +66,7 @@
   H1  presentation は HTTPRequest・WebSocketPeer・FileAccess・DirAccess を使わない（D2 の presentation 版）
   V1  可変の static var を書かない（RegEx のキャッシュ `static var _名前: RegEx` は可）
   V2  型なし var を書かない
-  F1  presenter・app/・core/presentation/ のファイルは 400 行を超えない（超える分は増やさない）
+  F1  presenter・app/・core/presentation/ と F1_EXTRA_FILES（reverb_client.gd）のファイルは 400 行を超えない（超える分は増やさない）
   PL1 許可リスト自体の不整合（形式の誤り・重複・未知の規則・既存規則への使用）
   （O1 は旧構成の参照を検出するルールだった。旧構成の削除に伴い廃止。ID は欠番のまま詰めない）
 
@@ -123,6 +123,10 @@ PENDING_RULES = ("P3", "U1", "U2", "H1", "V1", "V2", "F1")
 PENDING_REL = "tools/dependency_pending.txt"
 # F1: この行数を超えるファイルを違反とする
 F1_LIMIT = 400
+# F1: presenter・app/・core/presentation/ のほかに、行数を見るファイル（切り出しで 400 行以下にしたもの。戻さないため）
+F1_EXTRA_FILES = frozenset({
+    "contexts/notification/data/realtime/reverb_client.gd",
+})
 # N2: master_data の `mst_` 接頭辞を付けてよいファイル名（= マスターのテーブル名。.gd を除く）。
 # docs/MASTER_DATA.md は全テーブルを列挙していないので、一覧の正はここ。Mst のモデルを足すときはここにも足す
 # （足し忘れは N2 が落ちて気づく）。`mst_*_repository.gd`（契約）は対象外
@@ -667,9 +671,11 @@ def line_violations(info):
 
 
 def f1_applies(info):
-    """F1（ファイルの大きさ）の対象か: presenter・app/・core/presentation/ のファイル（tests/・debug/ は除く）。"""
+    """F1（ファイルの大きさ）の対象か: presenter・app/・core/presentation/ のファイルと F1_EXTRA_FILES（tests/・debug/ は除く）。"""
     if info.loc.kind not in ("app", "core", "master", "contexts"):
         return False
+    if info.rel in F1_EXTRA_FILES:
+        return True
     return (info.rel.endswith("_presenter.gd") or info.loc.kind == "app"
             or info.rel.startswith("core/presentation/"))
 

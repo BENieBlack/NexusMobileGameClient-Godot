@@ -655,6 +655,16 @@ class Pending(Case):
         self.assertEqual(["app/app_context.gd", "contexts/a/presentation/x/x_presenter.gd", "core/presentation/big.gd"],
                          [v.path for v in report.violations])
 
+    def test_f1_extra_files(self):
+        """F1: F1_EXTRA_FILES（reverb_client.gd）も対象。400 行ちょうどは通り、401 行は失敗。同じ場所の他のファイルは対象外。"""
+        path = "contexts/notification/data/realtime/reverb_client.gd"
+        self.big(path, 400)
+        self.big("contexts/notification/data/realtime/other.gd", 900)
+        self.assertEqual([], self.check().violations)
+        self.big(path, 401)
+        report = self.check()
+        self.assertEqual([("F1", path)], [(v.rule, v.path) for v in report.violations])
+
     def test_f1_same_lines_pass(self):
         """F1: 許可リストの行数と同じなら通る。"""
         self.big("app/app_context.gd", 450)

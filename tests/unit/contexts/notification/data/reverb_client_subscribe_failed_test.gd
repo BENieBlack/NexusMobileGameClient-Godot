@@ -20,7 +20,9 @@ func test_auth_failures_mark_subscribe_failed() -> void:
 		_start()
 		_establish()
 		_client._on_auth_completed(case[0], case[1], case[2].to_utf8_buffer(), CHANNEL)
-		assert_int(_client._halt_reason).is_equal(ReverbClient.HaltReason.SUBSCRIBE_FAILED)
+		assert_int(_client._reconnect.halt_reason).is_equal(
+			ReverbReconnect.HaltReason.SUBSCRIBE_FAILED
+		)
 
 
 ## 前提: 認証が失敗して SUBSCRIBE_FAILED（WebSocket は OPEN のまま）。操作: 復帰。
@@ -30,8 +32,8 @@ func test_resume_after_subscribe_failed_closes_and_reconnects() -> void:
 	_resume()
 	assert_bool(_sockets[0].closed).is_true()
 	assert_int(_sockets.size()).is_equal(2)
-	assert_int(_client._halt_reason).is_equal(ReverbClient.HaltReason.NONE)
-	assert_int(_client._reconnect_attempts).is_equal(0)
+	assert_int(_client._reconnect.halt_reason).is_equal(ReverbReconnect.HaltReason.NONE)
+	assert_int(_client._reconnect.attempts).is_equal(0)
 	assert_int(_resumed_count).is_equal(1)
 	# 繋ぎ直した接続中は、さらに復帰しても無視する
 	_resume()
@@ -44,7 +46,7 @@ func test_resume_after_subscribe_failed_closes_and_reconnects() -> void:
 func test_subscription_succeeded_clears_subscribe_failed() -> void:
 	_make_subscribe_failed()
 	_client._on_subscription_succeeded({})
-	assert_int(_client._halt_reason).is_equal(ReverbClient.HaltReason.NONE)
+	assert_int(_client._reconnect.halt_reason).is_equal(ReverbReconnect.HaltReason.NONE)
 	_resume()
 	assert_int(_resumed_count).is_equal(0)
 
@@ -54,8 +56,8 @@ func test_disconnect_clears_subscribe_failed() -> void:
 	_make_subscribe_failed()
 	_sockets[0].state = WebSocketPeer.STATE_CLOSED
 	_client._process(0.1)
-	assert_int(_client._halt_reason).is_equal(ReverbClient.HaltReason.NONE)
-	assert_int(_client._reconnect_attempts).is_equal(1)
+	assert_int(_client._reconnect.halt_reason).is_equal(ReverbReconnect.HaltReason.NONE)
+	assert_int(_client._reconnect.attempts).is_equal(1)
 	_resume()
 	assert_int(_resumed_count).is_equal(0)
 
@@ -64,7 +66,7 @@ func test_disconnect_clears_subscribe_failed() -> void:
 func test_stop_clears_subscribe_failed() -> void:
 	_make_subscribe_failed()
 	_client.stop()
-	assert_int(_client._halt_reason).is_equal(ReverbClient.HaltReason.STOPPED)
+	assert_int(_client._reconnect.halt_reason).is_equal(ReverbReconnect.HaltReason.STOPPED)
 	_resume()
 	assert_int(_resumed_count).is_equal(0)
 
@@ -75,7 +77,7 @@ func test_late_auth_failure_after_stop_keeps_stopped() -> void:
 	_establish()
 	_client.stop()
 	_client._on_auth_completed(HTTPRequest.RESULT_SUCCESS, 401, "{}".to_utf8_buffer(), CHANNEL)
-	assert_int(_client._halt_reason).is_equal(ReverbClient.HaltReason.STOPPED)
+	assert_int(_client._reconnect.halt_reason).is_equal(ReverbReconnect.HaltReason.STOPPED)
 
 
 # --- トークン ---
@@ -125,13 +127,13 @@ func test_repository_update_access_token_reaches_client() -> void:
 func test_stop_frees_pending_auth_so_old_response_cannot_affect_new_session() -> void:
 	_start()
 	_establish()
-	var old_http: HTTPRequest = _client._auth_http
+	var old_http: HTTPRequest = _client._auth.personal_http
 	assert_object(old_http).is_not_null()
 	_client.stop()
-	assert_object(_client._auth_http).is_null()
+	assert_object(_client._auth.personal_http).is_null()
 	assert_bool(old_http.is_queued_for_deletion()).is_true()
 	_start()
 	_establish()
-	assert_object(_client._auth_http).is_not_null()
-	assert_bool(_client._auth_http == old_http).is_false()
-	assert_int(_client._halt_reason).is_equal(ReverbClient.HaltReason.NONE)
+	assert_object(_client._auth.personal_http).is_not_null()
+	assert_bool(_client._auth.personal_http == old_http).is_false()
+	assert_int(_client._reconnect.halt_reason).is_equal(ReverbReconnect.HaltReason.NONE)

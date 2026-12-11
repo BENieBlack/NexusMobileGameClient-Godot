@@ -220,7 +220,7 @@ func test_session_expired_stops_realtime() -> void:
 	assert_object(_context._notification_module.reverb_client().get_parent()).is_same(_context)
 	assert_object(_context.api_client().get_parent()).is_same(_context)
 	assert_object(_context._notification_module.reverb_client()._ws).is_null()
-	assert_bool(_context._notification_module.reverb_client()._is_reconnecting).is_false()
+	assert_bool(_context._notification_module.reverb_client()._reconnect.waiting).is_false()
 	_context._notification_module.reverb_client()._user_id = "p1"
 	_context._notification_module.reverb_client()._access_token = "tok"
 
@@ -228,8 +228,8 @@ func test_session_expired_stops_realtime() -> void:
 
 	assert_str(_context._notification_module.reverb_client()._user_id).is_empty()
 	assert_str(_context._notification_module.reverb_client()._access_token).is_empty()
-	assert_int(_context._notification_module.reverb_client()._halt_reason).is_equal(
-		ReverbClient.HaltReason.STOPPED
+	assert_int(_context._notification_module.reverb_client()._reconnect.halt_reason).is_equal(
+		ReverbReconnect.HaltReason.STOPPED
 	)
 
 

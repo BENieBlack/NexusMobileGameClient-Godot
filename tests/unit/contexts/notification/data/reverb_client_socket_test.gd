@@ -112,15 +112,15 @@ func test_disconnect_waits_3_seconds_then_reconnects() -> void:
 	_receive(_established_message())
 	_sockets[0].state = WebSocketPeer.STATE_CLOSED
 	_client._process(0.1)
-	assert_bool(_client._is_reconnecting).is_true()
-	assert_int(_client._reconnect_attempts).is_equal(1)
+	assert_bool(_client._reconnect.waiting).is_true()
+	assert_int(_client._reconnect.attempts).is_equal(1)
 	assert_object(_client._ws).is_null()
 	assert_str(_client._socket_id).is_empty()
 	_client._process(2.8)  # 合計 2.9 秒。まだ待つ
 	assert_int(_sockets.size()).is_equal(1)
 	_client._process(0.3)  # 3.1 秒（残り 0.2 秒を超える）。繋ぎ直す
 	assert_int(_sockets.size()).is_equal(2)
-	assert_bool(_client._is_reconnecting).is_false()
+	assert_bool(_client._reconnect.waiting).is_false()
 	assert_array(_sockets[1].connected_urls).is_equal([WS_URL])
 
 
@@ -131,11 +131,11 @@ func test_all_retries_fail_then_stops_after_max_attempts() -> void:
 	_next_connect_result = ERR_CANT_CONNECT
 	_start()
 	for i in range(ReverbClient.MAX_RECONNECT_ATTEMPTS):
-		assert_int(_client._reconnect_attempts).is_equal(i + 1)
-		assert_bool(_client._is_reconnecting).is_true()
+		assert_int(_client._reconnect.attempts).is_equal(i + 1)
+		assert_bool(_client._reconnect.waiting).is_true()
 		_client._process(ReverbClient.RECONNECT_DELAY_SEC)
 	assert_int(_sockets.size()).is_equal(ReverbClient.MAX_RECONNECT_ATTEMPTS + 1)
-	assert_bool(_client._is_reconnecting).is_false()
+	assert_bool(_client._reconnect.waiting).is_false()
 	assert_object(_client._ws).is_null()
 	_client._process(100.0)
 	assert_int(_sockets.size()).is_equal(ReverbClient.MAX_RECONNECT_ATTEMPTS + 1)
@@ -147,14 +147,14 @@ func test_successful_connection_resets_attempts() -> void:
 	_next_connect_result = ERR_CANT_CONNECT
 	_start()  # 失敗 1
 	_client._process(3.0)  # 再接続も失敗 2
-	assert_int(_client._reconnect_attempts).is_equal(2)
+	assert_int(_client._reconnect.attempts).is_equal(2)
 	_next_connect_result = OK
 	_client._process(3.0)  # 3 回目は成功
 	_receive(_established_message())
-	assert_int(_client._reconnect_attempts).is_equal(0)
+	assert_int(_client._reconnect.attempts).is_equal(0)
 	_sockets.back().state = WebSocketPeer.STATE_CLOSED
 	_client._process(0.1)
-	assert_int(_client._reconnect_attempts).is_equal(1)
+	assert_int(_client._reconnect.attempts).is_equal(1)
 
 
 ## 前提: 切断で再接続待ち。操作: stop のあと時間を進める。期待: 再接続しない（WebSocket を作らない）。
@@ -162,7 +162,7 @@ func test_stop_during_reconnect_wait_prevents_reconnect() -> void:
 	_start()
 	_sockets[0].state = WebSocketPeer.STATE_CLOSED
 	_client._process(0.1)
-	assert_bool(_client._is_reconnecting).is_true()
+	assert_bool(_client._reconnect.waiting).is_true()
 	_client.stop()
 	_client._process(100.0)
 	assert_int(_sockets.size()).is_equal(1)
@@ -178,7 +178,7 @@ func test_stop_closes_socket_and_does_not_reconnect() -> void:
 	socket.state = WebSocketPeer.STATE_CLOSED
 	_client._process(100.0)
 	assert_int(_sockets.size()).is_equal(1)
-	assert_bool(_client._is_reconnecting).is_false()
+	assert_bool(_client._reconnect.waiting).is_false()
 
 
 ## 前提: 接続中。操作: notification.created と guild.notification を受信する。
@@ -218,7 +218,7 @@ func test_unparsable_message_is_skipped_and_processing_continues() -> void:
 	)
 	_client._process(0.1)
 	assert_array(_personal).is_equal([["t", "b", "x"]])
-	assert_bool(_client._is_reconnecting).is_false()
+	assert_bool(_client._reconnect.waiting).is_false()
 	assert_object(_client._ws).is_not_null()
 
 
@@ -228,10 +228,10 @@ func test_ping_timeout_triggers_reconnect() -> void:
 	_start()
 	_sockets[0].state = WebSocketPeer.STATE_OPEN
 	_client._process(ReverbClient.PING_TIMEOUT_SEC - 1.0)
-	assert_bool(_client._is_reconnecting).is_false()
+	assert_bool(_client._reconnect.waiting).is_false()
 	_client._process(1.0)
-	assert_bool(_client._is_reconnecting).is_true()
-	assert_int(_client._reconnect_attempts).is_equal(1)
+	assert_bool(_client._reconnect.waiting).is_true()
+	assert_int(_client._reconnect.attempts).is_equal(1)
 	assert_object(_client._ws).is_null()
 
 
@@ -256,7 +256,7 @@ func test_release_ws_endpoint_never_creates_socket() -> void:
 	_client.allow_insecure = false
 	_start()
 	assert_int(_sockets.size()).is_equal(0)
-	assert_bool(_client._is_reconnecting).is_false()
+	assert_bool(_client._reconnect.waiting).is_false()
 	_client._process(100.0)
 	assert_int(_sockets.size()).is_equal(0)
 
