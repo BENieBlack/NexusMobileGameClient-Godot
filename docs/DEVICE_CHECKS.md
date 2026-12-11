@@ -145,6 +145,23 @@ C4 の読み上げの名前（ホーム）: ログインボーナス・メール
 | S5 | release で書き出した製品は、接続先を http にすると拒否される（否定側。release で書き出せている確認にもなる） | `[nexus]` の `api_base_url` を http にした複製を書き出して起動する（検査用に `make verify-product` を通さずに作る。製品として配らない） | ログイン前に「接続先の設定が正しくありません」が出て、サーバーにリクエストが届かない。**debug テンプレートで書き出すと通ってしまう**ので、通ったら書き出しが debug である | release-transport-security 設計 2-4 | | | 未 |
 | S6 | `make verify-product` が、接続先を http にした複製で不合格になる（実機不要） | `build/release-product` の `[nexus]` の `api_base_url` を http に書き換えて `make verify-product` を実行する | 終了コード 6（make 経由では verify-product が 6 をそのまま返さず 2 になる）。理由コードだけが出て、値は出ない | release-transport-security 設計 3 節 | | | 未 |
 
+## 11. エラーの Slack 通知（error-report-to-slack。QA の複製）
+
+設計: `docs/design/error-report-to-slack/client_design.md` 9-2。QA の複製（`make release-qa`）で行う。結果にチャンネル名・webhook の URL を書かない。
+
+| ID | 確認すること | 手順 | 期待結果 | 出どころ | 担当 | 日付 | 結果 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| V-1 | 本物の webhook で投稿できる（QA の複製） | 専用のテスト用チャンネルの webhook を `NEXUS_QA_EMBED_REPORT_WEBHOOK_URL` に入れて `make release-qa` で QA の複製を作り、書き出して実機に入れる。想定外のエラー（検証用の起こし方は人が決める）を起こし「Slack に通知」を押す | チャンネルに 1 投稿が残る。見出し・項目名が設計 5-4 のとおり。マスク済み（プレイヤー ID が伏せ字・トークン・メール・端末のパスが無い）。リクエストのヘッダー・ボディは許可した項目だけ | 設計 9-2 V-1 | | | 未 |
+| V-2 | 製品の複製で出ない | `make release-product` の複製（`NEXUS_QA_*` を環境に入れたまま）を書き出して実機で想定外のエラーを起こす | ダイアログもボタンも出ない。現状の `ErrorView` の表示だけ | 設計 9-2 V-2 | | | 未 |
+| V-3 | 通知先の URL が画面・投稿に出ない | V-1 の投稿とダイアログを見る | webhook の値・ホスト以外の URL の一部が無い | 設計 9-2 V-3 | | | 未 |
+| V-4 | 失敗の表示 | 機内モードで「Slack に通知」→ 戻して押し直す | 「通信できませんでした」→ 30 秒後に押し直せる。自動では再送されない | 設計 9-2 V-4 | | | 未 |
+| V-5 | 実機のダイアログの見た目 | 縦長・ノッチ付き端末 | 安全領域に重ならない・ボタンが押せる・スクロールとコピーが動く（C3・C9） | 設計 9-2 V-5 | | | 未 |
+| V-6 | リダイレクトを辿らない | 実機では確認しない。許可リスト外のホストは使えないので**単体テスト**で確かめる（`max_redirects = 0` の結果の形は、Godot の実測を単体テストか手元のヘッドレスで確かめる） | — | 設計 9-2 V-6 | | | 対象外: 実機で 3xx を返す許可ホストを用意できない。単体テストで確認 |
+| V-7 | Slack の仕様の確認 | 公式ドキュメントで、メッセージの上限・数え方・レート制限（429 の応答）・書式のエスケープ・成功の応答に加えて、webhook に送る本文の形（`text` だけでよいか）と、必須・不要のヘッダー（`Content-Type`）を確かめる | 設計 5-5・6-3 の定数と分類が合う。合わなければ設計を直す | 設計 9-2 V-7 | | | 未 |
+| V-8 | Android の戻る操作 | ダイアログを開いて端末の戻る | 仮置き（案 A）: 投稿中以外はダイアログが戻る操作で閉じる。**背面の画面も同じ操作で「戻る」を実行するか**を記録する（実行するなら案 B か別の対策を設計の H-14 で再検討。C2 と同じ手順に追加） | 設計 9-2 V-8 | | | 未 |
+| V-9 | release テンプレートの QA ビルドで想定外を捕まえられる | release テンプレートで書き出した QA の複製で、`push_error`・実行時エラー・`AppError` を起こす | ダイアログが出る。スタックトレースが空でも「取得できず」で投稿できる。**`push_error` の量が多すぎないか数える**（多ければ ERROR 型を外す） | 設計 9-2 V-9 | | | 未 |
+| V-10 | ダイアログが最上段に出る | 想定外のエラーを起こしたとき、画面にメール詳細・お知らせ本文・規約閲覧・スタミナのポップアップなどの重ねる部品が開いている状態（メールの詳細を開いたまま、お知らせ本文を開いたままなど。起こし方は開発の実行の `--qa-report-trigger`〔設計 8-3〕か本物の失敗）で、ダイアログを出す。続けて、ダイアログの表示中にトーストを受信させる（C8 の手順） | ダイアログが、画面・`OverlayHost` の部品（暗幕を含む）・全画面の部品のすべてより**上**に出て、背面のどこもタップに反応しない。トーストは設計どおりダイアログの**上**に出る（設計 H-17 の回答で変わる） | 設計 9-2 V-10 | | | 未 |
+
 ## 出どころの一覧
 
 PR は [NexusMobileGameClient-Godot](https://github.com/BENieBlack/NexusMobileGameClient-Godot) の番号。台帳は Nexus の `docs/progress/<機能>/`。
@@ -158,6 +175,7 @@ PR は [NexusMobileGameClient-Godot](https://github.com/BENieBlack/NexusMobileGa
 | 通知 | Client #30・#38・#40、notification 設計、Nexus の notification progress R1〜R8・retro |
 | ログインボーナス | Client #3・#6・#9・#10、Nexus の login-bonus-calendar issues R3 |
 | 背景の月 | Client #14〜#16、Nexus の background-moon-phase retro |
+| エラーの Slack 通知 | error-report-to-slack 設計 9-2（V-1〜V-10） |
 | 鍵・配信 | Client #18〜#21、Nexus の client-secret-protection issues R1 |
 
 ## この手順書に載せていないもの

@@ -850,6 +850,9 @@ class NoQa(Case):
 
     def make_clean_copy(self):
         """製品用の複製を作って返す（verify_no_qa の合格・不合格のテストの土台）。"""
+        # 前の汚れた複製（.qa-copy 入りを含む）を消してから作る（make release-product の先頭の rm -rf と同じ。
+        # 製品のツールは .qa-copy のある出力先を拒否するため）
+        shutil.rmtree(self.out, ignore_errors=True)
         self.assertEqual(0, self.run_product()[0])
         return self.out
 
