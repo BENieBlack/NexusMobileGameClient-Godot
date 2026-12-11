@@ -13,8 +13,10 @@
 使い方:
   python3 tools/export_product.py verify-presets build/release-product
   python3 tools/export_product.py export android|ios [--project build/release-product] [--out build/export] [--godot godot]
+  どちらも、複製が QA の複製（.qa-copy）や QA 専用の部品入りの汚れた複製なら、Godot を呼ばずに止まる
+  （prepare_release_project.verify_no_qa。最後の砦。error-report-to-slack の client_design 7-4）。
 終了コード: 0 = 成功 / 2 = 引数・複製の誤り / 7 = プリセットの検査の不合格 / 8 = 環境変数の不足・不正
-  / 9 = Godot の書き出しの失敗（出力物が無い場合を含む）
+  / 9 = Godot の書き出しの失敗（出力物が無い場合を含む）/ 10 = 複製に QA 専用の部品が入っている
 Python 3.9 互換・標準ライブラリのみ。
 """
 import argparse
@@ -22,6 +24,8 @@ import os
 import re
 import subprocess
 import sys
+
+from prepare_release_project import EXIT_QA_NG, verify_no_qa
 
 EXIT_USAGE = 2
 EXIT_PRESET_NG = 7
@@ -107,7 +111,16 @@ def preset_problems(text):
 
 
 def verify_presets(project_dir):
-    """複製のプリセットが release 専用で、秘密を含まないかを確かめる（0 = 合格 / 7 = 不合格）。"""
+    """複製のプリセットが release 専用で、秘密を含まないかを確かめる（0 = 合格 / 7 = 不合格 / 10 = QA の部品入り）。
+
+    先に QA 専用の部品が無いこと（verify_no_qa）を確かめる。export は最初にこの関数を呼ぶので、
+    QA の複製・汚れた複製は Godot を呼ぶ前にここで止まる。複製のディレクトリが無いときは
+    従来どおりプリセットの検査（file.missing = 7）に任せる。
+    """
+    if os.path.isdir(project_dir):
+        code = verify_no_qa(project_dir)
+        if code != 0:
+            return EXIT_QA_NG
     path = os.path.join(project_dir, PRESETS_FILE)
     if not os.path.isfile(path):
         print("NG presets: file.missing")
@@ -139,6 +152,7 @@ def export(platform, project, out_dir, godot):
     if not os.path.isdir(project):
         print("NG: 複製がありません（make release-product → make verify-product が先）")
         return EXIT_USAGE
+    # 先頭で QA の部品が無いことを含めて検査する（不合格なら Godot を呼ばず 10 か 7 で止まる）
     code = verify_presets(project)
     if code != 0:
         return code

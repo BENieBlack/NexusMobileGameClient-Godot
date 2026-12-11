@@ -27,8 +27,8 @@
 | テスト（GdUnit4、ヘッドレス） | `make test`（結果だけ: `make test-quiet`）。結果の XML は `reports/` |
 | lint / 整形 | `make lint` / `make format-check` / `make format`（新構成のディレクトリだけ） |
 | アイコン（自作の SVG）の生成・検査 | `make icons`（`assets/icons/` と `core/presentation/item_icon/item_icon_table.gd` を生成。手順は [docs/ASSETS.md](docs/ASSETS.md)）/ `make check-icons`（規格と生成との一致。`make check` に含む） |
-| 検査用の複製（debug/・tests/・gdUnit4 と E2EDriver の autoload を除く。鍵なし。**書き出さない**） | `make release-project`（出力: `build/release-project`）。複製の起動検査は `make check-release`（起動の前に、文字列リテラルの http:// ws:// が許可リストの外に無いかも見る。結果だけ: `make check-release-quiet`。`make check` に含む） |
-| 製品の書き出し用の複製（署名の鍵・接続先入り） | `make release-product`（出力: `build/release-product`。環境変数 `NEXUS_RELEASE_CLIENT_SECRET` と、接続先の `NEXUS_RELEASE_API_BASE_URL` など 6 つが必須）→ `make verify-product`（書き出す前に必須。鍵と接続先の両方を見る）。`make check` には含めない（CI に鍵を渡さない） |
+| 検査用の複製（debug/・tests/・qa/・gdUnit4 と E2EDriver の autoload を除く。鍵なし。**書き出さない**） | `make release-project`（出力: `build/release-project`）。複製の起動検査は `make check-release`（起動の前に、文字列リテラルの http:// ws:// が許可リストの外に無いか、QA 専用の部品〔`qa/` など〕が混ざっていないか〔`--verify-no-qa`〕も見る。結果だけ: `make check-release-quiet`。`make check` に含む） |
+| 製品の書き出し用の複製（署名の鍵・接続先入り） | `make release-product`（出力: `build/release-product`。環境変数 `NEXUS_RELEASE_CLIENT_SECRET` と、接続先の `NEXUS_RELEASE_API_BASE_URL` など 6 つが必須）→ `make verify-product`（書き出す前に必須。鍵・接続先・QA 専用の部品が無いことを見る）。`make check` には含めない（CI に鍵を渡さない） |
 | 製品の書き出し（release テンプレート。要 verify-product） | `make export-android`（`build/export/nexus.apk`）/ `make export-ios`（`build/export/nexus.ipa`）。秘密は環境変数（下の「製品ビルド（書き出し）の手順」の 6〜7）。足りなければ Godot を呼ばずに失敗する |
 | 一部だけ | `GODOT_BIN=godot` を付けて `godot --headless --path . -s res://addons/gdUnit4/bin/GdUnitCmdTool.gd --add res://tests/unit/xxx_test.gd --ignoreHeadlessMode` |
 
@@ -40,7 +40,7 @@
 
 1. 環境変数 `NEXUS_RELEASE_CLIENT_SECRET` に製品用の鍵を入れる（開発・録画用の `NEXUS_CLIENT_SECRET` とは**別の名前**。開発の鍵で製品を作る事故を防ぐ）。鍵の値をコマンドラインに直書きしない。無い・使えない文字を含むと `make release-product` は失敗する（ツールの終了コードは 3。make 経由では 2。古い `build/release-product` も消える）。接続先の `NEXUS_RELEASE_*`（上の 6 つ。実行時の `NEXUS_API_BASE_URL` などとは別の名前）も同じ。複製の `project.godot` の `[nexus]` に書かれる
 2. `make release-product` で `build/release-product` を作る（開発専用のものと E2EDriver の autoload を除いた複製。鍵は複製の中のスタブだけに入り、元のリポジトリは変えない）。ツールを直接呼ばず、必ず make を使う
-3. **書き出す前に必ず** `make verify-product` を実行する（鍵入りの確認 `--verify-embedded`、続けて接続先が https / wss かの確認 `--verify-transport`。どちらかが 0 以外なら書き出さない）。`make release-product` の直後に verify、その直後に書き出す。間に別の複製の作成（`make release-project`・`make check-release` を含む）を挟まない。**鍵を更新したら必ず `make release-product` からやり直す**（verify は鍵が新しいかを判定できない）
+3. **書き出す前に必ず** `make verify-product` を実行する（鍵入りの確認 `--verify-embedded`、続けて接続先が https / wss かの確認 `--verify-transport`、続けて QA 専用の部品（`qa/`・`QaErrorReporter`・Slack のホスト名など。設計 `docs/design/error-report-to-slack/client_design.md` 7-4）が複製に無いことの確認 `--verify-no-qa`（終了コード 10）。どれかが 0 以外なら書き出さない）。`make export-*` のツール（`tools/export_product.py`）も、QA の複製（`.qa-copy`）や QA の部品が入った複製は Godot を呼ぶ前に終了コード 10 で止める。`make release-product` の直後に verify、その直後に書き出す。間に別の複製の作成（`make release-project`・`make check-release` を含む）を挟まない。**鍵を更新したら必ず `make release-product` からやり直す**（verify は鍵が新しいかを判定できない）
 4. **release のエクスポートテンプレートで書き出す（debug のテンプレートで書き出さない）**。debug で書き出すと、実行時の https / wss の強制が外れ、http や環境変数の上書きが通る（設計 2-4。複製の検査ではテンプレート種別は見えない。`DEVICE_CHECKS.md` S5 で確かめる）。書き出すのは `build/release-product` **だけ**。`build/release-project` は鍵なしの検査用で、書き出すと鍵なしの製品ができる（取り違えに注意。鍵なしの複製を書き出す誤りは、verify を飛ばさないことでしか防げない）。書き出しは `make export-android` / `make export-ios`（下の 6〜7）。`export_presets.cfg` はリポジトリ直下にあり（release 専用の 2 つ: `Android Release`・`iOS Release`）、`make release-product` が複製へコピーする。直下から書き出さない
 5. 製品の起動確認は、`NEXUS_CLIENT_SECRET` と `NEXUS_RELEASE_CLIENT_SECRET` を外した環境で行う（開発者のシェルの `NEXUS_CLIENT_SECRET` が実行時のフォールバックで効いて、鍵なしの製品が正常に見えるため）
 6. **前提（人が 1 回用意する。リポジトリには入らない）**: Godot 4.7.2 と**同じ版**の書き出しテンプレート（Godot のエディタの「エクスポートテンプレートの管理」で入れる。release 用が要る）。Android は JDK と Android SDK（`platform-tools`・`build-tools`）を入れ、Godot のエディタ設定（Android の SDK パス・Java SDK パス。環境変数ではなくエディタ設定）に指定する。iOS は Xcode と Apple Developer の署名の材料
@@ -55,7 +55,7 @@ preset の設定（根拠）: 縦向きは `project.godot` の `window/handheld/
 
 開発・録画（e2e）では、環境変数 `NEXUS_CLIENT_SECRET`（サーバーの `CLIENT_SECRET` と同じ値）を設定する。無いと sign_up は送られず、AUTH 段階で「鍵が設定されていません（環境変数 NEXUS_CLIENT_SECRET）」になる（sign_in は鍵なしでも動く）。`debug/verify_auth_login.gd` の実行前にも要る。鍵・環境変数の値をコマンドラインやログに出さない。鍵の読み順は 埋め込み値 → `NEXUS_CLIENT_SECRET` → なし（`ClientSecretSource`。`ApiConfig` には置かない）。`embedded_client_secret.gd` に手で値を書いてコミットしない（単体テストが落ちる）。
 
-新しいトップレベルのディレクトリ・ファイル・アドオンを足したら、`tools/prepare_release_project.py` の `INCLUDE` / `EXCLUDE`（アドオンは `ADDONS_INCLUDE` / `ADDONS_EXCLUDE`）に分類する。忘れると `make check-release`（CI）が失敗する。製品コードが複製に無いもの（`INCLUDE` に無いディレクトリなど）を `res://` で参照している場合も同じく失敗する。
+新しいトップレベルのディレクトリ・ファイル・アドオンを足したら、`tools/prepare_release_project.py` の `INCLUDE` / `EXCLUDE`（アドオンは `ADDONS_INCLUDE` / `ADDONS_EXCLUDE`）に分類する（`qa/` は QA 専用の通知の部品の置き場で `EXCLUDE`。製品に入れない）。忘れると `make check-release`（CI）が失敗する。製品コードが複製に無いもの（`INCLUDE` に無いディレクトリなど）を `res://` で参照している場合も同じく失敗する。
 
 確認できたこと（Godot 4.7.2、ヘッドレス）: `make release-product` → `make verify-product` → 複製に対する `--export-release` で、`export_presets.cfg` の 2 つの preset が読まれ、preset 名が解決されること（存在しない名前では一覧が出る）。テンプレート・Android SDK・JDK が無いときに Godot が書き出しを拒否すること。環境変数が欠けたとき `make export-*` が Godot を呼ばず失敗すること。**未確認（人の作業が要る）**: 実際の書き出し成功（この環境にはテンプレート・JDK・Android SDK・keystore が無い）、書き出したアプリの起動、埋め込んだ鍵が読めること・環境変数が空になること、`GODOT_ANDROID_KEYSTORE_RELEASE_*` の効き方、iOS の署名・書き出し方式（App Store / 開発用など。preset の既定のまま）。確かめたのは上のほかに、複製のヘッドレス起動（`make check-release`、鍵入りの複製の起動）まで。
 
