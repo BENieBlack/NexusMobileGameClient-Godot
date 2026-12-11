@@ -45,7 +45,9 @@
   他の動作の引数と併用できない。error-report-to-slack の client_design 7-3・7-4）。
     qa.dir / qa.marker / qa.autoload / qa.ref / qa.symbol（見るものは verify_no_qa の docstring）
   製品用の複製（--embed-secret-env）は、複製の完成の直後にこの検査をツール内でも実行し、不合格なら製品用の出力先を消す。
-  このツールは webhook の環境変数を一切読まない（QA の複製は別ツールで作る。製品には webhook を渡さない・入れない）。
+  このツールは webhook の環境変数を一切読まない（QA の複製は別ツール tools/prepare_qa_project.py で作る。
+  製品には webhook を渡さない・入れない）。出力先が QA の複製（.qa-copy あり）なら、上書きせず終了コード 2 で拒否する。
+  tools/export_product.py も QA の複製・汚れた複製を書き出さない（10）。製品の複製と QA の複製は混ぜない。
 書き出す前の確認（--verify-transport <複製のパス> [--literals-only]）: 複製が https / wss だけかを確かめる
   （合格 0 / 不合格 6。理由コードだけを出し、値は出さない。複製は変えない。他の動作の引数と併用できない）。
     1. [nexus] の接続先（製品用の複製のみ）  2. .gd / .tscn / .tres の http:// ws:// が許可リスト
@@ -855,8 +857,11 @@ def _remove_out(out):
         shutil.rmtree(out)
 
 
-def prepare(root, out, force=False, embed_secret_env=None, transport_env=None):
+def prepare(root, out, force=False, embed_secret_env=None, transport_env=None, allow_qa_copy=False):
     """複製を作って変換・検査する。終了コードを返す。
+
+    出力先に QA の複製（.qa-copy）が既にあれば拒否する（UsageError。製品のツールが QA の複製を上書き・再利用しない。
+    QA の複製を作るツール prepare_qa_project.py だけが allow_qa_copy=True で呼ぶ）。
 
     embed_secret_env が環境変数の名前なら製品用（鍵を複製のスタブに埋め込む）。製品用は、どの段階で
     失敗しても（終了コード 0 以外）出力先を消す。出力先の保護で失敗（UsageError）したときは消さない。
@@ -864,6 +869,8 @@ def prepare(root, out, force=False, embed_secret_env=None, transport_env=None):
     [nexus] に書き、複製を作った後に接続先と文字列リテラルの検査をして、不合格なら複製を消す。
     """
     out = check_out_dir(root, out, force)
+    if not allow_qa_copy and os.path.exists(os.path.join(out, QA_MARKER)):
+        raise UsageError("出力先は QA の複製です（製品のツールは QA の複製を扱いません）: " + out)
     if embed_secret_env is None:
         return _prepare(root, out, None, transport_env)
     # 製品用: 古い出力を先に消す（以降の失敗で前回の複製が残らない）
