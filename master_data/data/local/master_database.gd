@@ -38,7 +38,8 @@ func open_bundled(path: String) -> bool:
 	if not database.open_db():
 		# 開けなかった接続も閉じる（open_downloaded と揃える。ハンドルを残さない）
 		database.close_db()
-		push_error("同梱 SQLite を開けません: " + path)
+		# 起動を続けられる初期化の失敗なので warning（呼び出し側も warning で続ける。coding-standards.md「ログ」）
+		push_warning("同梱 SQLite を開けません: " + path)
 		return false
 	close_all()
 	_opened = [database]

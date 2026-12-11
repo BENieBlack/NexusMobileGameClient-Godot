@@ -119,7 +119,7 @@ func try_login() -> bool:
 
 ### 運用
 
-- 注: 基準を入れたときの不揃い 3 件（`ReverbClient.start()` の endpoint が null・`ApiResult.to_app_error` を成功の結果に呼ぶ・`_authenticate_channel` の前提の混在）は揃えた（種別の変更のみ。テストは `reverb_client_log_test.gd`・`api_result_log_test.gd`）。残る不揃いの候補は、`subscribe_guild` の `_socket_id == "" or _access_token == ""` の混在と、`master_database.gd` の「同梱 SQLite を開けません」の `push_error`（基準は `push_warning`）で、人の判断待ち
+- 注: 基準を入れたときの不揃いは揃えた。(1) `ReverbClient.start()` の endpoint が null・`ApiResult.to_app_error` を成功の結果に呼ぶ・`_authenticate_channel` の前提の混在（テストは `reverb_client_log_test.gd`・`api_result_log_test.gd`）。(2) `master_database.gd` の「同梱 SQLite を開けません」は起動を続けられる初期化の失敗なので `push_warning` に変えた（呼び出し側 `app_context.gd` も warning で続ける。テストは `master_database_log_test.gd`）。「SQLite プラグインが利用できません」はビルド構成の誤りなので `push_error` のまま。(3) `ReverbClient.subscribe_guild` の `_socket_id == "" or _access_token == ""` は `push_warning` のまま。`_socket_id` の空は接続前のタイミング、`_access_token` の空は `stop()` で消えるため切断との競合でも起きるため（現状は呼び出し元がない）。呼び出し元ができたとき、組み立ての誤りで常に起きる条件があれば分けて `push_error` にする。判断待ちの不揃いは残っていない
 - 同じ原因で毎回出る `push_error` は、1 起動に 1 回へ絞ることが多い（例: `api_client.gd` の `_transport_error_logged`）
 - 禁止（新規のコードに適用する）: 秘密（署名の鍵・トークン・パスワード）、URL・接続先（app_key を含む）、端末 ID（device_id）、応答の本文は、値をログに出さない。秘密でない設定値（X-Platform の値など）は出してよい。秘密・本文の代わりには「何が・どの件数で」を書く。`TransportPolicy`・`ReverbClient` は、製品も debug も URL・接続先をログに出さない
 - 文言の先頭に出所を付けてよい（`[Reverb]`、`JsonReader:` など）。契約の未実装は `未実装: クラス名.メソッド名`
