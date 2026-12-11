@@ -28,7 +28,7 @@ const _KEYS := (
 ## M1・M2 の後、URL（M8）の前に順に当てる規則。{id, pattern, replace}。replace の $1 は 1 番目のグループ
 const RULES_BEFORE_URL := [
 	# M8（の一部）: URL のユーザー情報（`user:pw@`）の除去。M6（メール）より前に出してある。
-	# 後ろに回すと、ホストにドットのある `https://user:pw@host.example.test/x` の `pw@host.example.test` が
+	# 後ろに回すと、ドット入りホストの `user:pw@host.example.test` の `pw@…` が  # private-info:allow
 	# メールとして先に [email] になり、`user:` が残ってしまうため。例 → `https://host.example.test/x`
 	{"id": "M8", "pattern": "(?i)([A-Za-z][A-Za-z0-9+.\\-]*://)[^\\s/?#@\"']*@", "replace": "$1"},
 	# M3: `Bearer <値>`（Authorization ヘッダーの値）。例 `Bearer abc.def` → `Bearer ***`
@@ -71,7 +71,7 @@ const RULES_BEFORE_URL := [
 		"(?i)\\b(authorization|x-client-[\\w\\-]+)\\s*:\\s*(?:(?:Bearer|Basic|Digest)[ \\t]+)?[^\\s,;]+",
 		"replace": "$1: ***",
 	},
-	# M6: メールに見える文字列。例 `user@example.test` → `[email]`
+	# M6: メールに見える文字列。例 `user@example.test` → `[email]`  # private-info:allow
 	{
 		"id": "M6",
 		"pattern": "[A-Za-z0-9._%+\\-]+@[A-Za-z0-9.\\-]+\\.[A-Za-z]{2,}",
@@ -86,9 +86,9 @@ const RULES_BEFORE_URL := [
 ]
 
 ## M8 の後に順に当てる規則（端末の絶対パス）。res://・user://（直前が `res:/`・`user:/`）と URL のパス（直前が英数字）は対象外。
-## `err:/Users/x`・`file:///Users/x` のように `:` や `/` の直後に現れる絶対パスは伏せる
+## `err:/Users/x`・`file:///Users/x` のように `:` や `/` の直後に現れる絶対パスは伏せる  # private-info:allow
 const RULES_AFTER_URL := [
-	# M9: macOS・Linux のホーム配下。ユーザー名の区間だけ伏せる。例 `/Users/alice/x.gd` → `/Users/***/x.gd`
+	# M9: macOS・Linux のホーム配下。ユーザー名の区間だけ伏せる。例 `/Users/alice/x`  # private-info:allow
 	{
 		"id": "M9",
 		"pattern": "(?<![\\w.])(?<!res:/)(?<!user:/)/(Users|home)/[^/\\s\"'<>]+",

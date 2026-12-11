@@ -45,9 +45,9 @@ func test_host_must_match_exactly() -> void:
 ## 前提: ユーザー情報（user@・user:pw@）を持つ。期待: HAS_USERINFO（許可ホストを装う形を防ぐ）。
 func test_userinfo_is_rejected() -> void:
 	for url in [
-		"https://user@hooks.slack.com/services/a",
-		"https://user:pw@hooks.slack.com/services/a",
-		"https://hooks.slack.com@example.invalid/services/a",
+		"https://user@hooks.slack.com/services/a",  # private-info:allow
+		"https://user:pw@hooks.slack.com/services/a",  # private-info:allow
+		"https://hooks.slack.com@example.invalid/services/a",  # private-info:allow
 	]:
 		assert_int(WebhookUrl.check(url)).override_failure_message(url).is_equal(
 			WebhookUrl.Reason.HAS_USERINFO

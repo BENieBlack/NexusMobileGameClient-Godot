@@ -4,10 +4,10 @@
 extends GdUnitTestSuite
 
 const SECRET := "SECRET-xyz"
-const EMAIL := "user@example.test"
+const EMAIL := "user@example.test"  # private-info:allow
 
 ## 全フィールドに入れるダミー。M1（既知の秘密）と M6（メール）の両方を試す
-const DUMMY_TEXT := "x SECRET-xyz y user@example.test z"
+const DUMMY_TEXT := "x SECRET-xyz y user@example.test z"  # private-info:allow
 
 
 ## 前提: ReportSnapshot の全フィールド（反射で列挙）にダミーの秘密を入れる。操作: mask。
