@@ -178,6 +178,9 @@ func _refresh_after_business_error() -> void:
 		_offer = ReceiveOffer.new()
 		set_message(ErrorMessages.text(fetched.error if fetched != null else null))
 		render_slot()
+		# ErrorView を通らず文を書いたので、出したことだけ伝える（文言は変えない）
+		if fetched != null:
+			ErrorView.announce(fetched.error, _message)
 		return
 	# 取り直した進捗の段の ID（VIP のレベルが変わると ID も変わる）でマスターを引き直す
 	var prepared := await _prepare_master.handle()

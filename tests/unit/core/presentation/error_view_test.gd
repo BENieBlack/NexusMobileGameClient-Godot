@@ -10,6 +10,8 @@ const TICK := 0.1
 
 var _label: Label
 var _button: Button
+## app_error_shown に接続した受け手（after_test で外す）
+var _receivers: Array[Callable] = []
 
 
 func before_test() -> void:
@@ -20,6 +22,9 @@ func before_test() -> void:
 
 
 func after_test() -> void:
+	for receiver in _receivers:
+		EventBus.app_error_shown.disconnect(receiver)
+	_receivers.clear()
 	for node in [_label, _button]:
 		if is_instance_valid(node):
 			node.queue_free()
@@ -223,3 +228,65 @@ func test_hide_retry_then_direct_text_is_not_overwritten() -> void:
 	_label.text = "ログイン情報が無効になりました"
 	await _wait_ticks(3.5)
 	assert_str(_label.text).is_equal("ログイン情報が無効になりました")
+
+
+# --- app_error_shown（EventBus への通知。受け手の無い出し手だけの確認） ---
+
+
+## app_error_shown を受けて [error, anchor] を溜める。呼び出し側が after で外す。
+func _record_shown() -> Array:
+	var shown: Array = []
+	var receiver := func(error: AppError, anchor: Node) -> void: shown.append([error, anchor])
+	EventBus.app_error_shown.connect(receiver)
+	_receivers.append(receiver)
+	return shown
+
+
+## 前提: 受け手あり。操作: SERVER_ERROR を show_error。期待: error と label を載せて 1 回出る。文言は従来どおり。
+func test_show_error_emits_app_error_shown() -> void:
+	var shown := _record_shown()
+	var error := AppError.new(AppError.Kind.SERVER_ERROR)
+	ErrorView.show_error(_label, _button, error)
+	assert_int(shown.size()).is_equal(1)
+	assert_object(shown[0][0]).is_same(error)
+	assert_object(shown[0][1]).is_same(_label)
+	assert_str(_label.text).is_equal(ErrorMessages.text(error))
+
+
+## 前提: 同じ SERVER_ERROR の再表示（LockState は NONE のまま）。期待: 弾かれず、再表示のたびに出る。
+func test_show_error_emits_again_for_same_non_rate_limited_error() -> void:
+	var shown := _record_shown()
+	var error := AppError.new(AppError.Kind.SERVER_ERROR)
+	ErrorView.show_error(_label, _button, error)
+	ErrorView.show_error(_label, _button, error)
+	assert_int(shown.size()).is_equal(2)
+
+
+## 前提: 429 の動作中・終了済みに同じ AppError を再表示。期待: 何も触らないので出さない。別の AppError なら出る。
+func test_show_error_does_not_emit_for_running_or_finished_rate_limit() -> void:
+	var shown := _record_shown()
+	var error := _limited(1)
+	ErrorView.show_error(_label, _button, error, Callable(), TICK)
+	assert_int(shown.size()).is_equal(1)
+	ErrorView.show_error(_label, _button, error, Callable(), TICK)
+	assert_int(shown.size()).is_equal(1)
+	await _wait_ticks(1.5)
+	ErrorView.show_error(_label, _button, error, Callable(), TICK)
+	assert_int(shown.size()).is_equal(1)
+	ErrorView.show_error(_label, _button, _limited(1), Callable(), TICK)
+	assert_int(shown.size()).is_equal(2)
+
+
+## 前提: 受け手あり。操作: announce。期待: シグナルだけ出し、ラベル・ボタンの文字・状態に触れない。null は出さない。
+func test_announce_only_emits() -> void:
+	var shown := _record_shown()
+	var error := AppError.new(AppError.Kind.SERVER_ERROR)
+	_label.text = "既存の文"
+	ErrorView.announce(error, _label)
+	assert_int(shown.size()).is_equal(1)
+	assert_object(shown[0][0]).is_same(error)
+	assert_object(shown[0][1]).is_same(_label)
+	assert_str(_label.text).is_equal("既存の文")
+	assert_bool(_button.visible).is_true()
+	ErrorView.announce(null, _label)
+	assert_int(shown.size()).is_equal(1)

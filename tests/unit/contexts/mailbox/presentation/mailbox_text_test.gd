@@ -172,6 +172,33 @@ func test_show_error_controls_retry_button() -> void:
 	assert_bool(retry.visible).is_false()
 
 
+## 前提: 受け手あり。期待: 専用文の枝（20002）は announce で app_error_shown を 1 回出し、ErrorView の枝（通信断）も 1 回。
+## セッション切れの枝は出さない（対象外）。文言は変わらない。
+func test_show_error_announces_in_dedicated_branch() -> void:
+	var shown: Array = []
+	var receiver := func(error: AppError, anchor: Node) -> void: shown.append([error, anchor])
+	EventBus.app_error_shown.connect(receiver)
+	var label: Label = auto_free(Label.new())
+	var retry: Button = auto_free(Button.new())
+	var dedicated := _business(20002)
+	MailboxText.show_error(label, retry, dedicated, MailboxText.Op.RECEIVE)
+	var after_dedicated := shown.duplicate()
+	var dedicated_text := label.text
+	MailboxText.show_error(label, retry, AppError.new(AppError.Kind.NETWORK), MailboxText.Op.LIST)
+	var after_network := shown.size()
+	MailboxText.show_error(
+		label, retry, AppError.new(AppError.Kind.SESSION_EXPIRED), MailboxText.Op.LIST
+	)
+	# assert が落ちても接続が残らないよう、先に外してから確かめる
+	EventBus.app_error_shown.disconnect(receiver)
+	assert_int(after_dedicated.size()).is_equal(1)
+	assert_object(after_dedicated[0][0]).is_same(dedicated)
+	assert_object(after_dedicated[0][1]).is_same(label)
+	assert_str(dedicated_text).is_equal("すでに受け取り済みです")
+	assert_int(after_network).is_equal(2)
+	assert_int(shown.size()).is_equal(2)
+
+
 ## 前提: 429 のカウントダウン中に、専用文の枝（20002・99999・SESSION_EXPIRED）で show_error する。
 ## 期待: 直前のカウントダウンが止まり、専用文が上書きされない。
 func test_show_error_dedicated_branch_stops_countdown() -> void:

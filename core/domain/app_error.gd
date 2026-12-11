@@ -9,6 +9,7 @@
 ##   retry_after    RATE_LIMITED の待ち秒数。無ければ 0
 ##   maintenance    MAINTENANCE の {title, message, start_at, end_at}。それ以外は空
 ##   error_name     SIGNATURE の本文 error（INVALID_SIGNATURE / REQUEST_EXPIRED など）
+##   request_serial 失敗した通信の連番（ApiClient.error_serial と同じ値）。0 は通信との対応なし
 class_name AppError
 extends RefCounted
 
@@ -37,6 +38,7 @@ var message: String = ""
 var retry_after: int = 0
 var maintenance: Dictionary = {}
 var error_name: String = ""
+var request_serial: int = 0
 
 
 func _init(p_kind: Kind = Kind.SERVER_ERROR, p_message: String = "") -> void:

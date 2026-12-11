@@ -250,7 +250,7 @@ func fetch_agreement_document_use_case() -> FetchAgreementDocumentUseCase:
 	return _agreement_module.fetch_agreement_document_use_case()
 
 
-# --- デバッグ・e2e 用（製品の画面は使わない。debug/ と tests/ だけが呼ぶ） ---
+# --- デバッグ・e2e 用（製品の画面は使わない。debug/ と qa/ と tests/ だけが呼ぶ） ---
 
 
 func debug_auth_token_repository() -> LocalAuthTokenRepository:
