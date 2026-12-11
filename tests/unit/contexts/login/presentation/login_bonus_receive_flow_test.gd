@@ -134,6 +134,22 @@ func test_business_error_then_fetch_failure_hides_button() -> void:
 	assert_str(_message.text).is_not_empty()
 
 
+## 前提: 業務エラーの取り直しが失敗。期待: ErrorView を通らない枝でも app_error_shown が 1 回出る（anchor は文のラベル）。
+## セッション切れの取り直し失敗では出さない（対象外）。
+func test_refresh_failure_announces_error() -> void:
+	var shown: Array = []
+	var receiver := func(error: AppError, anchor: Node) -> void: shown.append([error, anchor])
+	EventBus.app_error_shown.connect(receiver)
+	_calendar.receive_results = [FX.failed_receive(AppError.Kind.BUSINESS, 26001)]
+	_calendar.fetch_results = [FX.failed_fetch(AppError.Kind.SERVER_ERROR)]
+	_flow.show_offer(ReceiveOffer.new(true, "v1"))
+	await _press()
+	EventBus.app_error_shown.disconnect(receiver)
+	assert_int(shown.size()).is_equal(1)
+	assert_int((shown[0][0] as AppError).kind).is_equal(AppError.Kind.SERVER_ERROR)
+	assert_object(shown[0][1]).is_same(_message)
+
+
 ## 前提: SESSION_EXPIRED。期待: ボタンを消して文を出し、go_title を 1 回呼ぶ。
 func test_session_expired_calls_go_title() -> void:
 	_calendar.receive_results = [FX.failed_receive(AppError.Kind.SESSION_EXPIRED)]

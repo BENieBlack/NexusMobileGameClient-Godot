@@ -15,6 +15,7 @@
 ##   retry_after  429 の待ち秒数（無ければ 0）
 ##   maintenance  503 メンテナンスの {title, message, start_at, end_at}
 ##   error_name   401（認証なし）の本文 error（INVALID_SIGNATURE など）
+##   request_serial ApiClient._send が失敗に付ける連番（0 = 対応なし。download や成功は 0）
 class_name ApiResult
 extends RefCounted
 
@@ -29,6 +30,7 @@ var raw_body: PackedByteArray = PackedByteArray()
 var retry_after: int = 0
 var maintenance: Dictionary = {}
 var error_name: String = ""
+var request_serial: int = 0
 
 
 ## 成功の結果を作る。
@@ -66,4 +68,5 @@ func to_app_error() -> AppError:
 	error.retry_after = retry_after
 	error.maintenance = maintenance
 	error.error_name = error_name
+	error.request_serial = request_serial
 	return error

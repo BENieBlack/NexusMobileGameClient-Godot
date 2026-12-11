@@ -6,6 +6,8 @@
 ##                                                    失敗を表示する（format・tick_seconds は任意）
 ##         ErrorView.hide_retry(retry_button)                       進行中に戻すとき（ボタンを隠す）
 ##         ErrorView.invalidate(retry_button)                       label を直接書く側が、書く前に呼ぶ
+##         ErrorView.announce(error, anchor)                        ErrorView を通らず文を書く側が、書いた後に呼ぶ
+##                                                    （EventBus.app_error_shown を出すだけ。文字は書かない）
 ## 注意: 再試行は押した結果をそのまま再表示するだけで、自動では繰り返さない（client_design.md 1-3）。
 ##       429 のカウントダウンは「最新のエラー表示」だけが更新する
 ##       （予約・エラーの参照・状態をボタンの meta に持つ）。予約は RefCounted の参照で、同一性で最新かを見る。
@@ -38,6 +40,8 @@ static func show_error(
 	# 同じ AppError の再表示で、動作中・終了済みなら何も触らない（巻き戻し・数え直し・無効化の延長をしない）
 	if _is_same_error_shown(retry_button, error):
 		return
+	# ここまで来たら新しい表示（再表示で弾かれたものは通知しない）。受け手が無ければ何も起きない
+	_notify_shown(error, status_label)
 	var token: RefCounted = _renew(retry_button)
 	retry_button.set_meta(LOCK_ERROR_META, error)
 	retry_button.visible = true
@@ -50,6 +54,19 @@ static func show_error(
 	retry_button.disabled = true
 	retry_button.set_meta(LOCK_STATE_META, LockState.RUNNING)
 	await _count_down(status_label, retry_button, lock, token, format, tick_seconds)
+
+
+## ErrorView を通らずに文を書いた側が、書いた後に呼ぶ。通知を出すだけで、文字・ボタンには触れない。
+static func announce(error: AppError, anchor: Node) -> void:
+	_notify_shown(error, anchor)
+
+
+## エラーを出したことを EventBus に伝える（出し口はここ 1 つ。show_error と announce が通る）。
+## error が null のときは伝えない（受け手が AppError として扱うため）。
+static func _notify_shown(error: AppError, anchor: Node) -> void:
+	if error == null:
+		return
+	EventBus.app_error_shown.emit(error, anchor)
 
 
 ## 再試行ボタンを隠して押せる状態に戻す（次のエラー表示のため）。進行中はボタンを見せない。

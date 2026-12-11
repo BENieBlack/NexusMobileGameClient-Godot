@@ -30,3 +30,8 @@ signal toast_requested(title: String, body: String, type: String)
 ## 受け手: AppContext（未読ありにする）・HomePresenter（点を付け直す）
 @warning_ignore("unused_signal")
 signal notification_received(type: String)
+
+## エラーを画面に出した（または出したのと同じ扱いにした）とき。出し手: ErrorView（show_error と announce）。
+## anchor はエラー文を出した Label（どの画面で起きたかを辿る手がかり）。伝えるだけで、受け手が無ければ何も起きない
+@warning_ignore("unused_signal")
+signal app_error_shown(error: AppError, anchor: Node)

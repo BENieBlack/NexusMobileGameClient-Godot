@@ -235,6 +235,8 @@ static func show_error(label: Label, retry_button: Button, error: AppError, op: 
 	label.text = error_text(error, op)
 	retry_button.visible = can_retry(error)
 	retry_button.disabled = false
+	# 専用文の枝は ErrorView.show_error を通らないので、出したことだけ伝える（文言は変えない）
+	ErrorView.announce(error, label)
 
 
 ## 暗い紺のパネルの見た目（行・ヘッダー・タブ）。bg の不透明度は呼び出し側が決める。

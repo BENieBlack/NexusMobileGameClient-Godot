@@ -87,6 +87,13 @@ const NOT_TRIED_KINDS: Array[AppError.Kind] = [
 ## 製品のコードは設定しない（未設定なら何も起きない）。
 var debug_override: Callable = Callable()
 
+## 失敗したリクエストの観測口。(method: String, endpoint: String, headers: PackedStringArray,
+## body_string: String, http_status: int, serial: int) を受ける Callable を入れると、_send が失敗を分類した直後
+## （_remember_error の隣）に呼ぶ。成功では呼ばない。endpoint はクエリつきのまま渡す（選別は受け手の責任）。
+## debug_override の偽の失敗でも呼ぶが、通信していないのでヘッダー・本文は空。
+## 製品のコードは設定しない（debug_override と同じ。未設定なら何も起きない）。
+var failure_observer: Callable = Callable()
+
 ## 直近に失敗した API 呼び出しの記録（デバッグ・e2e の原因表示用）。空なら失敗なし。
 ## キー: serial（int。失敗のたびに 1 ずつ増える連番。「ある時点より後のエラーか」を見分ける）/
 ##       method（String）/ endpoint（String。クエリは落としたパス）/ http_status（int。通信失敗は 0）/
@@ -270,7 +277,7 @@ func _send(method: String, endpoint: String, body: Dictionary, options: Dictiona
 	if debug_override.is_valid():
 		var faked: Variant = debug_override.call(method, endpoint)
 		if faked is ApiResult:
-			_remember_error(method, endpoint, faked)
+			_on_failure(method, endpoint, PackedStringArray(), "", faked)
 			return faked
 	var use_auth: bool = options.get("auth", true)
 	var headers := ApiHeaders.build(
@@ -290,7 +297,7 @@ func _send(method: String, endpoint: String, body: Dictionary, options: Dictiona
 	var result := ApiResponseClassifier.classify(
 		response, use_auth, bool(options.get("allow_empty_body", false))
 	)
-	_remember_error(method, endpoint, result)
+	_on_failure(method, endpoint, headers, body_string, result)
 
 	# X-Platform の欠落・不正（299 の 99003）は利用者には直せない実装の誤り。画面は汎用の
 	# BUSINESS 表示のままにし、開発者が気づけるようログに 1 回だけ出す（値は Apple / Google のみで秘密ではない）
@@ -305,10 +312,27 @@ func _send(method: String, endpoint: String, body: Dictionary, options: Dictiona
 	return result
 
 
-## 失敗した結果なら last_error に上書きで残す（成功では何もしない。直近の失敗を消さない）。
-func _remember_error(method: String, endpoint: String, result: ApiResult) -> void:
-	if result.ok:
+## 失敗の後始末。記録（連番を採る）→ 結果に連番を載せる → 観測口があれば呼ぶ。成功では何もしない。
+## 連番を ApiResult.request_serial に入れるのは、AppError から観測した通信を引けるようにするため。
+func _on_failure(
+	method: String,
+	endpoint: String,
+	headers: PackedStringArray,
+	body_string: String,
+	result: ApiResult
+) -> void:
+	var serial := _remember_error(method, endpoint, result)
+	if serial == 0:
 		return
+	result.request_serial = serial
+	if failure_observer.is_valid():
+		failure_observer.call(method, endpoint, headers, body_string, result.http_status, serial)
+
+
+## 失敗した結果なら last_error に上書きで残し、採った連番を返す（成功では何もせず 0。直近の失敗を消さない）。
+func _remember_error(method: String, endpoint: String, result: ApiResult) -> int:
+	if result.ok:
+		return 0
 	error_serial += 1
 	last_error = {
 		"serial": error_serial,
@@ -318,6 +342,7 @@ func _remember_error(method: String, endpoint: String, result: ApiResult) -> voi
 		"http_status": result.http_status,
 		"kind": result.kind,
 	}
+	return error_serial
 
 
 ## refresh を 1 本として実行する。成功なら null、失敗なら呼び出し元へ返す ApiResult。
