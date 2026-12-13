@@ -499,6 +499,7 @@ SAMPLES = {
     "H1": ("core/presentation/x.gd", "var h: HTTPRequest\n", "var h: Node\n"),
     "V1": ("core/presentation/x.gd", "static var count: int = 0\n", "var count: int = 0\n"),
     "V2": ("core/presentation/x.gd", "var x = 1\n", "var x := 1\n"),
+    "J1": ("contexts/a/presentation/x/x_text.gd", 'const A := "日本語"\n', 'const A := "English"\n'),
 }
 
 
@@ -854,6 +855,111 @@ class Pending(Case):
         out = buf.getvalue()
         self.assertEqual(0, code)
         self.assertIn("許可リストで許容 2 件（F1 1 ファイル・H1 1）", out)
+
+
+class J1Tests(Case):
+    """J1（日本語ハードコード検知。client-localization client_design.md 6 節 PR2）専用のテスト。
+
+    SAMPLES 経由の汎用テスト（検出・一致/多い/少ない/削除）は Pending クラスで既にカバーされるので、
+    ここでは J1 固有の判定（引用符の種類・コメント・ログ専用行・.tscn・対象ディレクトリ）だけを確かめる。
+    """
+
+    def check(self):
+        return cd.run_check(self.root)
+
+    def rules_of(self, report):
+        return sorted(set(v.rule for v in report.violations))
+
+    def test_single_and_double_quote_strings(self):
+        """前提: シングルクォート・ダブルクォートの両方に日本語がある。 期待: J1 が 2 行とも検出される。"""
+        self.write("contexts/a/presentation/x/x.gd",
+                    "extends RefCounted\n"
+                    "var a := \"日本語\"\n"
+                    "var b := '日本語'\n")
+        report = self.check()
+        self.assertEqual([("J1", 2), ("J1", 3)], [(v.rule, v.line) for v in report.violations])
+
+    def test_comment_only_is_ignored(self):
+        """前提: 日本語がコメントの中だけにある。 期待: 違反なし（sanitize でコメントは除去済み）。"""
+        self.write("contexts/a/presentation/x/x.gd",
+                    "extends RefCounted\n# 日本語のコメント\nvar a := \"English only\"\n")
+        self.assertEqual([], self.check().violations)
+
+    def test_log_only_line_print_push_error_push_warning_excluded(self):
+        """前提: print / push_error / push_warning だけの行に日本語がある。
+        期待: 違反なし（ログ専用行。画面に出ないので対象外）。"""
+        self.write("contexts/a/domain/x.gd",
+                    "extends RefCounted\n"
+                    "func f() -> void:\n"
+                    "\tprint(\"日本語のログ\")\n"
+                    "\tpush_error(\"日本語のエラーログ\")\n"
+                    "\tpush_warning(\"日本語の警告ログ\")\n")
+        self.assertEqual([], self.check().violations)
+
+    def test_log_call_argument_passed_through_variable_is_detected(self):
+        """前提: ログの引数になる文字列を、呼び出しとは別の行（戻り値・変数）に書く
+        （check_master_data_use_case.gd の実例と同じ形）。
+        期待: J1（同じ行に print 等の呼び出しが無いので、ログ専用行としては除外されない）。"""
+        self.write("contexts/a/domain/use_cases/x_use_case.gd",
+                    "extends RefCounted\n"
+                    "func reason() -> String:\n"
+                    "\treturn \"日本語の理由\"\n")
+        self.assertEqual(["J1"], self.rules_of(self.check()))
+
+    def test_tests_and_debug_are_excluded(self):
+        """前提: tests/・debug/ の .gd に日本語がある。 期待: 違反なし（本番コードの規則。line_violations と同じ範囲）。"""
+        self.write("tests/unit/x_test.gd", "var a := \"日本語\"\n")
+        self.write("debug/x.gd", "var a := \"日本語\"\n")
+        self.assertEqual([], self.check().violations)
+
+    def test_tscn_text_title_placeholder_tooltip_detected(self):
+        """前提: .tscn の text / title / placeholder_text / tooltip_text に日本語がある。
+        期待: J1 が 4 件（対象の 4 プロパティすべてを拾う）。"""
+        self.write("contexts/a/presentation/x/x.tscn",
+                    '[node name="A" type="Label"]\n'
+                    'text = "日本語"\n'
+                    'title = "日本語"\n'
+                    'placeholder_text = "日本語"\n'
+                    'tooltip_text = "日本語"\n')
+        report = self.check()
+        self.assertEqual(["J1"] * 4, [v.rule for v in report.violations])
+        self.assertEqual("contexts/a/presentation/x/x.tscn", report.violations[0].path)
+
+    def test_tscn_other_properties_are_ignored(self):
+        """前提: .tscn の対象外のプロパティ（name など）に日本語がある。 期待: 違反なし。"""
+        self.write("contexts/a/presentation/x/x.tscn", 'name = "日本語"\n')
+        self.assertEqual([], self.check().violations)
+
+    def test_tscn_multiple_hits_on_one_line_count_as_one(self):
+        """前提: 1 行に対象プロパティが 2 つある。 期待: J1 は 1 件（.gd の J1 と同じ、1 行 1 件の数え方）。"""
+        self.write("contexts/a/presentation/x/x.tscn", 'text = "日本語" tooltip_text = "別の日本語"\n')
+        report = self.check()
+        self.assertEqual([("J1", 1)], [(v.rule, v.line) for v in report.violations])
+
+    def test_tscn_tests_and_debug_and_outside_dirs_are_excluded(self):
+        """前提: tests/・debug/・検査対象外ディレクトリ（other/）の .tscn に日本語がある。 期待: 違反なし。"""
+        self.write("tests/unit/x.tscn", 'text = "日本語"\n')
+        self.write("debug/x.tscn", 'text = "日本語"\n')
+        self.write("other/x.tscn", 'text = "日本語"\n')
+        self.assertEqual([], self.check().violations)
+
+    def test_tscn_pending_matches_by_path(self):
+        """前提: .tscn の J1 違反 1 件を許可リストに 1 件で載せる。 期待: 通り、許容件数に数えられる。"""
+        self.write("contexts/a/presentation/x/x.tscn", 'text = "日本語"\n')
+        self.pending(("J1", "contexts/a/presentation/x/x.tscn", 1, "テスト"))
+        report = self.check()
+        self.assertEqual([], report.violations)
+        self.assertEqual({"J1": 1}, report.allowed)
+
+    def pending(self, *rows):
+        """許可リストを書く。rows は (規則ID, パス, 件数, 理由) のタプル（Pending クラスと同じ形式）。"""
+        self.write("tools/dependency_pending.txt",
+                    "# コメント\n\n" + "".join("\t".join(str(c) for c in r) + "\n" for r in rows))
+
+    def test_qa_is_in_scope(self):
+        """前提: qa/ の .gd に日本語がある。 期待: J1（設計 3-4 と同じく qa/ にも効かせる）。"""
+        self.write("qa/error_report/x.gd", "var a := \"日本語\"\n")
+        self.assertEqual(["J1"], self.rules_of(self.check()))
 
 
 if __name__ == "__main__":
