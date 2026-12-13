@@ -7,7 +7,8 @@ class_name E2eFakeFailure
 extends RefCounted
 
 
-## 種別から偽の失敗の ApiResult を作る（503 / 409 / 429 / それ以外は network）。
+## 種別から偽の失敗の ApiResult を作る（503 / 409 / 429 / 500 / parse / それ以外は network）。
+## 500 と parse は想定外のエラー（SERVER_ERROR・PARSE）で、QA の通知ダイアログの確認に使う（error-report-to-slack 8-3）。
 static func make(kind: String) -> ApiResult:
 	match kind:
 		"503":
@@ -24,5 +25,9 @@ static func make(kind: String) -> ApiResult:
 			var limited := ApiResult.make_error(AppError.Kind.RATE_LIMITED, 429)
 			limited.retry_after = 5
 			return limited
+		"500":
+			return ApiResult.make_error(AppError.Kind.SERVER_ERROR, 500)
+		"parse":
+			return ApiResult.make_error(AppError.Kind.PARSE, 200)
 		_:
 			return ApiResult.make_error(AppError.Kind.NETWORK)
