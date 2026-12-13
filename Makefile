@@ -5,6 +5,9 @@
 #     → check-icons（アイコンの規格と、生成スクリプトの出力との一致）
 #     → lint（gdlint）→ format-check（gdformat --check）→ test（GdUnit4）
 #     → check-release（製品用の複製を作り、ヘッドレスで起動して確かめる）
+# QA の複製（release-qa / check-qa。エラーの Slack 通知入り）は製品とは別ターゲット。check-qa（鍵・webhook なしの検査用の複製）は
+# make check に含める（qa/ は製品に入らないので check-release では拾えず、autoload の読み込み崩れを CI で見るため）。
+# release-qa は鍵・webhook・接続先の環境変数が要るので make check には含めない（CI に渡さない）。
 # *-quiet 系（check-quiet / test-quiet / check-release-quiet）は同じ検査で、画面には結果だけを出す。全文は .make-logs/ に残る。
 #
 # 前提:
@@ -13,7 +16,7 @@
 #   - Godot は PATH 上の godot。別の場所なら `GODOT_BIN=/path/to/godot make ...`
 #   - lint / format-check / format は .venv-tools が無いと失敗する（setup-tools を先に）
 
-.PHONY: help setup-tools setup-gdunit4 check-deps lint format-check format import test test-quiet check check-quiet clean-reports release-project release-product verify-product export-android export-ios check-release check-release-quiet icons check-icons
+.PHONY: help setup-tools setup-gdunit4 check-deps lint format-check format import test test-quiet check check-quiet clean-reports release-project release-product verify-product export-android export-ios check-release check-release-quiet icons check-icons release-qa check-qa
 
 # Godot 本体。環境変数 GODOT_BIN で上書きできる（GdUnit4 の runtest.sh と同じ変数名）。
 # 未指定なら PATH 上の godot を使う。
@@ -204,8 +207,38 @@ check-release: release-project ## 製品用の複製をヘッドレスで起動�
 check-release-quiet: ## check-release。結果だけ表示（エージェント向け）
 	$(call run_quiet,check-release,$(MAKE) --no-print-directory check-release)
 
+# QA の複製（エラーの Slack 通知入り。設計 docs/design/error-report-to-slack/client_design.md 7-2）。製品の複製とは別ターゲットで、
+# 製品のツール（prepare_release_project.py・export_product.py）は QA の複製を拒否する（.qa-copy。make export-* に渡しても止まる）。
+# 環境変数（値はコマンドラインに出さない。ツールは名前だけを表示する）:
+#   NEXUS_QA_EMBED_REPORT_WEBHOOK_URL（Slack の webhook。https・許可ホストのみ。無い・不正なら終了コード 11）、
+#   NEXUS_QA_CLIENT_SECRET、接続先 NEXUS_QA_API_BASE_URL / _MASTER_BASE_URL / _REVERB_HOST / _REVERB_PORT / _REVERB_SCHEME / _REVERB_APP_KEY
+#   （製品の NEXUS_RELEASE_* とは別の名前。接続先は製品と同じく https / wss のみ）。
+# 書き出しは人が複製を使って行う（この make は書き出さない。make export-* は QA の複製を受け付けない）。
+# 先頭で固定パスの出力先を消す: ツールが引数エラーなどで止まっても、古い複製が残らない。
+RELEASE_QA_DIR := build/release-qa
+QA_CHECK_DIR := build/qa-project
+QA_CHECK_LOG := $(QUIET_LOG_DIR)/qa-run.log
+
+release-qa: ## QA の複製（build/release-qa。Slack 通知入り）を、NEXUS_QA_* の環境変数で作る。製品には使わない
+	rm -rf $(RELEASE_QA_DIR)
+	$(PYTHON) tools/prepare_qa_project.py --root . --out $(RELEASE_QA_DIR)
+
+# 鍵・接続先・webhook なしの検査用の複製（build/qa-project）をヘッドレスで起動し、qa/ の autoload が ERROR なしで読み込めることを確かめる。
+# ヘッドレスでは QaErrorReporter は何もしない（ReportGate の headless 入力）ので、ダイアログの動作は確かめない
+# （動作は単体テスト・動画・実機で確かめる）。環境変数は要らない。make check には含めない
+check-qa: ## QA の検査用の複製（鍵・webhook なし）をヘッドレスで起動して確かめる
+	rm -rf $(QA_CHECK_DIR)
+	$(PYTHON) tools/prepare_qa_project.py --root . --out $(QA_CHECK_DIR) --check-only
+	@mkdir -p $(QUIET_LOG_DIR)
+	$(GODOT_BIN) --headless --path $(QA_CHECK_DIR) --import
+	@$(GODOT_BIN) --headless --path $(QA_CHECK_DIR) --quit-after 60 > $(QA_CHECK_LOG) 2>&1; status=$$?; \
+	cat $(QA_CHECK_LOG); \
+	if [ $$status -ne 0 ]; then echo "NG check-qa: 終了コード $$status"; exit 1; fi; \
+	if grep -q 'ERROR' $(QA_CHECK_LOG); then echo "NG check-qa: 出力に ERROR があります"; exit 1; fi; \
+	echo "OK check-qa: QA の検査用の複製は ERROR なしで起動します"
+
 # CI と同じ検査をローカルで回す。依存の並び順がそのまま実行順（make は左から順に実行し、失敗で止まる）
-check: check-deps check-icons lint format-check test check-release ## CI と同じ検査（依存方向 → アイコン → lint → format → テスト → 製品用の複製の起動）
+check: check-deps check-icons lint format-check test check-release check-qa ## CI と同じ検査（依存方向 → アイコン → lint → format → テスト → 製品用の複製の起動 → QA の検査用の複製の起動）
 
 # 実行順は check と同じ。各段のログは .make-logs/<段>.log。どの段で落ちたかは "NG <段>" で分かる
 check-quiet: ## check と同じ検査。結果だけを表示（エージェント向け）
@@ -216,3 +249,4 @@ check-quiet: ## check と同じ検査。結果だけを表示（エージェン�
 	$(call run_quiet,format-check,$(VENV)/bin/gdformat --check $(SRC_DIRS))
 	@$(MAKE) --no-print-directory test-quiet
 	@$(MAKE) --no-print-directory check-release-quiet
+	$(call run_quiet,check-qa,$(MAKE) --no-print-directory check-qa)

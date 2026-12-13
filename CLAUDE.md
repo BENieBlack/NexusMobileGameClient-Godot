@@ -29,6 +29,7 @@
 | アイコン（自作の SVG）の生成・検査 | `make icons`（`assets/icons/` と `core/presentation/item_icon/item_icon_table.gd` を生成。手順は [docs/ASSETS.md](docs/ASSETS.md)）/ `make check-icons`（規格と生成との一致。`make check` に含む） |
 | 検査用の複製（debug/・tests/・qa/・gdUnit4 と E2EDriver の autoload を除く。鍵なし。**書き出さない**） | `make release-project`（出力: `build/release-project`）。複製の起動検査は `make check-release`（起動の前に、文字列リテラルの http:// ws:// が許可リストの外に無いか、QA 専用の部品〔`qa/` など〕が混ざっていないか〔`--verify-no-qa`〕も見る。結果だけ: `make check-release-quiet`。`make check` に含む） |
 | 製品の書き出し用の複製（署名の鍵・接続先入り） | `make release-product`（出力: `build/release-product`。環境変数 `NEXUS_RELEASE_CLIENT_SECRET` と、接続先の `NEXUS_RELEASE_API_BASE_URL` など 6 つが必須）→ `make verify-product`（書き出す前に必須。鍵・接続先・QA 専用の部品が無いことを見る）。`make check` には含めない（CI に鍵を渡さない） |
+| QA の複製（エラーの Slack 通知入り。**製品には使わない**。設計 `docs/design/error-report-to-slack/client_design.md` 7-2） | `make release-qa`（出力: `build/release-qa`。環境変数 `NEXUS_QA_EMBED_REPORT_WEBHOOK_URL`〔webhook。https・Slack のホストのみ。無い・不正は終了コード 11〕・`NEXUS_QA_CLIENT_SECRET`・接続先の `NEXUS_QA_API_BASE_URL` など 6 つが必須。値は出さない）。書き出しは人が行い、`make export-*` は QA の複製を終了コード 10 で拒否する。検査用（鍵・webhook なし）の複製を起動して確かめるのは `make check-qa`（`make check` に含む。鍵・webhook は要らない。`release-qa` だけが含めない） |
 | 製品の書き出し（release テンプレート。要 verify-product） | `make export-android`（`build/export/nexus.apk`）/ `make export-ios`（`build/export/nexus.ipa`）。秘密は環境変数（下の「製品ビルド（書き出し）の手順」の 6〜7）。足りなければ Godot を呼ばずに失敗する |
 | 一部だけ | `GODOT_BIN=godot` を付けて `godot --headless --path . -s res://addons/gdUnit4/bin/GdUnitCmdTool.gd --add res://tests/unit/xxx_test.gd --ignoreHeadlessMode` |
 

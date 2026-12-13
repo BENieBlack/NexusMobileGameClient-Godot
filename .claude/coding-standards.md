@@ -100,6 +100,8 @@ func try_login() -> bool:
 | `push_warning` | **起きうるが、既定値・空・読み飛ばし・停止のいずれかで続けられること**。外部入力・通信・保存データ・端末の状態の異常、想定内の縮退、使える既定のある設定値の不正 | 保存ファイルを読めず空扱い（`contexts/information/data/repositories/local_information_read_repository.gd`）、応答の型違い・読めない行を捨てる（`core/domain/json_reader.gd`）、設定値が不正で OS の既定へ戻す（`core/data/config/api_config.gd`）、WebSocket の接続失敗・再接続の上限（`contexts/notification/data/realtime/reverb_client.gd`） |
 | `print` | 経過の記録。新規のコードでは、失敗の通知に `print` を使わない（`push_error` / `push_warning` か `AppError`）。既存の `print` は個別に見直す | 接続状況の記録 |
 
+- QA の通知（`qa/`。error-report-to-slack）は、`push_error` の例にも使い分けの基準にも含めない。QA の複製だけが `push_error` を捕まえて通知するが、通知の有無で `push_error` と `push_warning` の選び方を変えない（通知されるから `push_error` にする、通知を避けるために `push_warning` にする、をしない）。`qa/` 自身は `push_error` を使わない（再帰を避ける。設計 4 節）
+
 迷ったときの問い（**問 3 が優先**。問 3 に当たっても、組み立ての誤りで常に起きるなら問 1 の `push_error`）:
 
 1. 呼び出し側のコードを直せば起きなくなるか。はい → `push_error`
