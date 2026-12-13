@@ -66,7 +66,7 @@ func test_open_session_expired_closes_detail_and_shows_list_notice() -> void:
 	await _tap_row(screen, 0)
 	await get_tree().process_frame
 	_assert_closed_with_notice(screen)
-	assert_str((_node(screen, DETAIL_NOTICE) as Label).text).is_not_equal(MailboxText.OPEN_FAILED)
+	assert_str((_node(screen, DETAIL_NOTICE) as Label).text).is_not_equal(MailboxText.open_failed())
 	await _assert_leaves_and_blocks(screen)
 
 

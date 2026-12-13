@@ -146,7 +146,7 @@ func _open_in_background(mail: MailItem) -> void:
 		await _expire_session(result.error)
 		return
 	elif overlay_kind == Overlay.DETAIL and _detail_mail == mail:
-		_detail.show_notice(MailboxText.OPEN_FAILED)
+		_detail.show_notice(MailboxText.open_failed())
 	_update_detail_buttons()
 	# 既読の記録の間に詳細が閉じられていたら、ここで取り直す
 	if overlay_kind == Overlay.NONE:

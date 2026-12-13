@@ -4,6 +4,8 @@
 ## （GdUnit4 の 1 ファイルの public メソッド数の上限に収めるため、テストを複数ファイルに分けて共有する）
 ## UseCase は本物、Repository は偽（呼び出しの順・引数・冪等キーを記録）。通信の途中の状態は、偽の Repository が
 ## 応答を止める（hold）ことで作る。冪等キーは値を出さず「同じか・別か」だけを比べる。
+## 翻訳移行（client-localization client_design.md 6 節 PR4）: ロケールはテスト間で共有されるエンジンの状態なので、
+## before_test で ja に固定し、after_test で元に戻す（error_messages_test.gd・2-9 節と同じ考え方）。
 class_name MailboxPresenterSuite
 extends GdUnitTestSuite
 
@@ -30,14 +32,21 @@ var _api: FakeMailboxRepositories.GatedMailbox
 var _items: FakeMailboxRepositories.FakeItems
 var _player: LocalPlayerRepository
 var _router: ScreenTestDoubles.FakeRouter
+var _saved_locale: String = ""
 
 
 func before_test() -> void:
+	_saved_locale = TranslationServer.get_locale()
+	TranslationServer.set_locale(LocaleCode.DEFAULT)
 	_api = FakeMailboxRepositories.GatedMailbox.new()
 	_items = FakeMailboxRepositories.FakeItems.new()
 	_items.names["gold"] = "ゴールド"
 	_player = LocalPlayerRepository.new()
 	_router = ScreenTestDoubles.FakeRouter.new()
+
+
+func after_test() -> void:
+	TranslationServer.set_locale(_saved_locale)
 
 
 func _business(code: int) -> AppError:

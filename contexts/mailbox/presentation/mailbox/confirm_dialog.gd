@@ -32,8 +32,8 @@ func show_confirm(message: String, note: String) -> void:
 	_error_label.visible = false
 	_retry_button.visible = false
 	_confirm_button.visible = true
-	_confirm_button.text = MailboxText.RECEIVE
-	_cancel_button.text = MailboxText.CANCEL
+	_confirm_button.text = MailboxText.receive()
+	_cancel_button.text = MailboxText.cancel()
 	set_busy(false)
 
 
@@ -41,7 +41,7 @@ func show_confirm(message: String, note: String) -> void:
 func set_busy(busy: bool) -> void:
 	_confirm_button.disabled = busy
 	_cancel_button.disabled = busy
-	_confirm_button.text = MailboxText.RECEIVING if busy else MailboxText.RECEIVE
+	_confirm_button.text = MailboxText.receiving() if busy else MailboxText.receive()
 
 
 ## 失敗を出す（閉じない）。メール固有の 4 つは受け取るボタンも隠して「閉じる」だけにする。
@@ -50,7 +50,7 @@ func show_error(error: AppError, op: MailboxText.Op) -> void:
 	MailboxText.show_error(_error_label, _retry_button, error, op)
 	if MailboxError.is_final(error):
 		_confirm_button.visible = false
-		_cancel_button.text = MailboxText.CLOSE
+		_cancel_button.text = MailboxText.close()
 
 
 ## エラーの文と再試行を消す（再送の通信中。古い文を残さない）。

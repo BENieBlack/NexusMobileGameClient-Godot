@@ -70,7 +70,9 @@ func update_buttons(mail: MailItem, busy: Busy) -> void:
 		receivable or (mail.has_unreceivable_content() and not mail.is_received)
 	)
 	_receive_button.disabled = is_busy or not receivable
-	_receive_button.text = MailboxText.RECEIVING if busy == Busy.RECEIVE else MailboxText.RECEIVE
+	_receive_button.text = (
+		MailboxText.receiving() if busy == Busy.RECEIVE else MailboxText.receive()
+	)
 	if not receivable and _notice_label.text == "":
 		var reason := _unreceivable_reason(mail)
 		if reason != "":
@@ -79,10 +81,10 @@ func update_buttons(mail: MailItem, busy: Busy) -> void:
 	# --- ロック ---
 	_lock_button.disabled = is_busy
 	if busy == Busy.LOCK:
-		_lock_button.text = MailboxText.PROCESSING
+		_lock_button.text = MailboxText.processing()
 	else:
 		_lock_button.text = (
-			MailboxText.UNLOCK_ACTION if mail.is_protected else MailboxText.LOCK_ACTION
+			MailboxText.unlock_action() if mail.is_protected else MailboxText.lock_action()
 		)
 	# 通信中に閉じるのは、既読の記録（裏の open）の間だけ許す（受け取り・ロックの結果を取りこぼさないため）
 	_close_button.disabled = busy == Busy.RECEIVE or busy == Busy.LOCK
@@ -114,9 +116,9 @@ func show_error(error: AppError, op: MailboxText.Op) -> void:
 ## 受け取れない理由の文。受け取れる・添付なしは空（添付なしは添付欄に書く）。
 func _unreceivable_reason(mail: MailItem) -> String:
 	if mail.is_received:
-		return MailboxText.ALREADY_RECEIVED_NOTICE
+		return MailboxText.already_received_notice()
 	if mail.has_unreceivable_content():
-		return MailboxText.UNRECEIVABLE_NOTICE
+		return MailboxText.unreceivable_notice()
 	return ""
 
 
@@ -127,7 +129,7 @@ func _build_attachments(mail: MailItem, views: Array[MailContentView]) -> void:
 		child.queue_free()
 	if views.is_empty():
 		var empty := Label.new()
-		empty.text = MailboxText.NO_CONTENT_NOTICE
+		empty.text = MailboxText.no_content_notice()
 		empty.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_attach_list.add_child(empty)
 		return

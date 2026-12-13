@@ -42,7 +42,7 @@ theme_override_colors/font_color = Color(1, 0.95, 0.4, 1)
 theme_override_colors/font_outline_color = Color(0.1, 0.06, 0, 1)
 theme_override_constants/outline_size = 5
 theme_override_font_sizes/font_size = 48
-text = "受け取りました"
+text = "mailbox.result.heading"
 horizontal_alignment = 1
 
 [node name="SubLabel" type="Label" parent="VBox"]
@@ -65,4 +65,4 @@ theme_override_constants/separation = 12
 custom_minimum_size = Vector2(0, 104)
 layout_mode = 2
 theme_override_font_sizes/font_size = 36
-text = "閉じる"
+text = "mailbox.common.close"

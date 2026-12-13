@@ -61,7 +61,7 @@ visible = false
 layout_mode = 2
 mouse_filter = 2
 theme_override_font_sizes/font_size = 26
-text = "ロック"
+text = "mailbox.list.lock_label"
 
 [node name="MetaLabel" type="Label" parent="Margin/VBox"]
 modulate = Color(1, 1, 1, 0.75)

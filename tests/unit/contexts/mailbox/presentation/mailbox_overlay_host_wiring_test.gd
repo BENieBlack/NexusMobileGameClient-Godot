@@ -2,6 +2,8 @@
 ## ホスト自体の挙動は overlay_host_test.gd が持つので、ここは MailboxOverlayFlow との配線（取り直しの回数・順序、
 ## 切り替え中の印、open が false のときの扱い、通信中のゲート、戻る操作）を確かめる。
 ## UseCase は本物、Repository は偽（通信の途中は hold で作る）。
+## 翻訳移行（client-localization client_design.md 6 節 PR4）: ロケールはテスト間で共有されるエンジンの状態なので、
+## before_test で ja に固定し、after_test で元に戻す（error_messages_test.gd・2-9 節と同じ考え方）。
 extends GdUnitTestSuite
 
 const SCENE := "res://contexts/mailbox/presentation/mailbox/mailbox.tscn"
@@ -16,14 +18,21 @@ var _api: FakeMailboxRepositories.GatedMailbox
 var _items: FakeMailboxRepositories.FakeItems
 var _player: LocalPlayerRepository
 var _router: ScreenTestDoubles.FakeRouter
+var _saved_locale: String = ""
 
 
 func before_test() -> void:
+	_saved_locale = TranslationServer.get_locale()
+	TranslationServer.set_locale(LocaleCode.DEFAULT)
 	_api = FakeMailboxRepositories.GatedMailbox.new()
 	_items = FakeMailboxRepositories.FakeItems.new()
 	_items.names["gold"] = "ゴールド"
 	_player = LocalPlayerRepository.new()
 	_router = ScreenTestDoubles.FakeRouter.new()
+
+
+func after_test() -> void:
+	TranslationServer.set_locale(_saved_locale)
 
 
 func _business(code: int) -> AppError:

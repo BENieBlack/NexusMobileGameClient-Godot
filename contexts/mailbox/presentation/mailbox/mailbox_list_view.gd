@@ -63,7 +63,9 @@ func render(mail_list: MailList, filter: MailFilter) -> void:
 		_rows[mail.trx_mailbox_id] = row
 	refresh_header(mail_list)
 	if mail_list.mails.is_empty():
-		_empty_label.text = MailboxText.EMPTY_FILTERED if filter.is_active() else MailboxText.EMPTY
+		_empty_label.text = (
+			MailboxText.empty_filtered() if filter.is_active() else MailboxText.empty()
+		)
 		_clear_filter_button.visible = filter.is_active()
 		show_view(View.EMPTY)
 	else:
@@ -77,7 +79,7 @@ func show_view(next: View) -> void:
 	_status_box.visible = next == View.LOADING or next == View.ERROR
 	_empty_box.visible = next == View.EMPTY
 	if next == View.LOADING:
-		_status_label.text = MailboxText.LOADING
+		_status_label.text = MailboxText.loading()
 		ErrorView.hide_retry(_retry_button)
 
 
@@ -91,7 +93,7 @@ func show_error(error: AppError, mail_list: MailList) -> void:
 ## ヘッダー右（更新中…／未読 N。0 は非表示）と、取り直し中の一覧の半透明。
 func refresh_header(mail_list: MailList) -> void:
 	var text := (
-		MailboxText.REFRESHING if refreshing else MailboxText.unread_text(mail_list.total_unread)
+		MailboxText.refreshing() if refreshing else MailboxText.unread_text(mail_list.total_unread)
 	)
 	_unread_label.text = text
 	_unread_label.visible = text != ""
