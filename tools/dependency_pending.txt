@@ -8,6 +8,52 @@
 #   - 理由が「恒久:」で始まる行は、移行が終わっても残してよい（縮みの判定は同じ）
 #   - 理由が「見送り:」で始まる行（設計 3-3。presenter の F1）も、移行が終わったあと残してよい（増やさない・
 #     400 行以下になったら削除、の判定は同じ）。今は F1 の見送りは 0 件（presenter は 4 件とも分割した）
-#   - 使える規則は P3・U1・U2・H1・V1・V2・F1 だけ。この移行の間の既存の違反に限り、新しい違反は足さない
+#   - 使える規則は P3・U1・U2・H1・V1・V2・F1・J1 だけ。この移行の間の既存の違反に限り、新しい違反は足さない
 #   - F1 で段の都合により行数を増やすときは、理由に増えた分と理由を書き、レビューで確かめる
+#
+# J1（日本語のハードコード検知。設計: docs/design/client-localization/client_design.md 6 節 PR2・ADR 0011 (e)）:
+#   - 既存の違反（tr() 未移行の画面文言）を、client-localization の PR3〜PR12（1 PR 1 コンテキスト）で
+#     画面ごとに縮める。理由に対象 PR とコンテキストを書く
+#   - 理由が「恒久:」の行は、tr() 化の対象外（ログ専用・開発者向けの assert・QA 専用ツール・翻訳しない
+#     言語名ラベルなど）。対象外の判断の根拠は client_design.md 0 節 k・l・5-1 節を参照
 U2	master_data/domain/repositories/master_storage_repository.gd	1	恒久: table_hashes() はテーブル名からハッシュへの対応表で、行の型を持たないため Dictionary のままにする
+J1	contexts/agreement/data/repositories/agreement_document_http_repository.gd	1	移行中: PR3（ErrorMessages。0 節 m） で tr() に移行
+J1	contexts/agreement/presentation/agreement/agreement.tscn	4	移行中: PR11（agreement） で tr() に移行
+J1	contexts/agreement/presentation/agreement/agreement_presenter.gd	4	移行中: PR11（agreement） で tr() に移行
+J1	contexts/agreement/presentation/terms_viewer/terms_viewer.tscn	4	移行中: PR11（agreement） で tr() に移行
+J1	contexts/agreement/presentation/terms_viewer/terms_viewer_presenter.gd	2	移行中: PR3（ErrorMessages。CONTENT_UNREADABLE_MESSAGE）と PR11（agreement。残りの画面文言） で tr() に移行
+J1	contexts/auth/data/repositories/auth_api_repository.gd	2	移行中: PR3（ErrorMessages。0 節 m） で tr() に移行
+J1	contexts/auth/presentation/title/title.tscn	2	移行中: PR9（auth） で tr() に移行
+J1	contexts/auth/presentation/title/title_presenter.gd	18	移行中: PR9（auth。title_text.gd へ抜き出してから移行） で tr() に移行
+J1	contexts/information/data/repositories/information_body_http_repository.gd	1	移行中: PR3（ErrorMessages。0 節 m） で tr() に移行
+J1	contexts/information/presentation/information/information.tscn	5	移行中: PR8（information） で tr() に移行
+J1	contexts/information/presentation/information/information_body.tscn	2	移行中: PR8（information） で tr() に移行
+J1	contexts/information/presentation/information/information_text.gd	14	移行中: PR8（information） で tr() に移行
+J1	contexts/login/domain/entities/login_bonus.gd	1	移行中: PR6（login。free-diamond-item の既定名） で tr() に移行
+J1	contexts/login/presentation/login_bonus/calendar_cell.tscn	1	移行中: PR6（login） で tr() に移行
+J1	contexts/login/presentation/login_bonus/calendar_text.gd	7	移行中: PR6（login） で tr() に移行
+J1	contexts/login/presentation/login_bonus/login_bonus.tscn	4	移行中: PR6（login） で tr() に移行
+J1	contexts/login/presentation/login_bonus/login_bonus_presenter.gd	2	移行中: PR6（login） で tr() に移行
+J1	contexts/login/presentation/login_bonus/login_bonus_receive_flow.gd	2	移行中: PR6（login） で tr() に移行
+J1	contexts/login/presentation/login_bonus/login_bonus_text.gd	8	移行中: PR6（login） で tr() に移行
+J1	contexts/mailbox/presentation/mailbox/confirm_dialog.tscn	3	移行中: PR4（mailbox） で tr() に移行
+J1	contexts/mailbox/presentation/mailbox/mail_detail.tscn	5	移行中: PR4（mailbox） で tr() に移行
+J1	contexts/mailbox/presentation/mailbox/mail_row.tscn	1	移行中: PR4（mailbox） で tr() に移行
+J1	contexts/mailbox/presentation/mailbox/mailbox.tscn	8	移行中: PR4（mailbox） で tr() に移行
+J1	contexts/mailbox/presentation/mailbox/mailbox_text.gd	53	移行中: PR4（mailbox） で tr() に移行
+J1	contexts/mailbox/presentation/mailbox/receive_result.tscn	2	移行中: PR4（mailbox） で tr() に移行
+J1	contexts/notification/data/realtime/reverb_client.gd	2	移行中: PR5（notification。default_title の「通知」「ギルド通知」。0 節 l） で tr() に移行
+J1	contexts/notification/presentation/notification/notification.tscn	7	移行中: PR5（notification） で tr() に移行
+J1	contexts/notification/presentation/notification/notification_text.gd	16	移行中: PR5（notification） で tr() に移行
+J1	contexts/player/presentation/home/home_text.gd	14	移行中: PR10（player） で tr() に移行
+J1	contexts/settings/presentation/settings/settings.tscn	4	移行中: settings 画面のプレースホルダ文言（settings_presenter.gd の _render_text() が実行時にSettingsText 経由の tr() 済みの文言で上書きするため画面には出ないが、エディタ上の値も翻訳キー表記に揃える移行の対象として残す。6 節の PR 表には無い新規画面のため仮置き） で tr() に移行
+J1	contexts/settings/presentation/settings/settings_text.gd	1	恒久: 言語名のラベル「日本語」は翻訳しない（client_design.md 1-1・5-1 節の決定）
+J1	core/data/config/transport_policy.gd	1	移行中: PR3（ErrorMessages。接続先の設定エラーの固定文言） で tr() に移行
+J1	core/data/http/api_result.gd	1	恒久: 成功の結果に to_app_error() を呼んだ（呼び出し側のバグ）ときのフォールバック文言。直前で push_error を出す異常系で、通常の操作では到達しない
+J1	core/presentation/error_messages.gd	18	移行中: PR3（ErrorMessages） で tr() に移行
+J1	core/presentation/overlay_host.gd	1	恒久: assert() の文言（開発者向け。製品ビルドでは実行されず、画面にも出ない）
+J1	master_data/data/repositories/master_data_api_repository.gd	2	移行中: PR7（master_data） で tr() に移行
+J1	master_data/domain/use_cases/check_master_data_use_case.gd	6	恒久: push_warning のログ本文としてのみ使われる文字列（画面には title_presenter.gd 側の固定文を出す。client_design.md 0 節 k。同じログ呼び出し自体〔1 行〕は J1 のログ専用行として既に対象外）
+J1	qa/error_report/qa_report_text.gd	23	恒久: QA 専用の通知（Slack 投稿）の文言。製品に含まれない部品で、6 節の PR 対象に無い
+J1	qa/error_report/report_builder.gd	7	恒久: QA 専用の通知（Slack 投稿）の文言。製品に含まれない部品で、6 節の PR 対象に無い
+J1	qa/error_report/webhook_sender.gd	1	恒久: QA 専用の通知（Slack 投稿）のログ的な文言。製品に含まれない部品で、6 節の PR 対象に無い

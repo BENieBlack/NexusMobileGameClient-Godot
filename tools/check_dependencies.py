@@ -38,6 +38,8 @@
   - 参照は 3 種類を読む: (1) preload / load / extends の res:// パス、
     (2) 全 .gd の class_name（識別子として現れたもの）、(3) project.godot の [autoload] 名。
   - コメントと文字列リテラルの中は参照として数えない（誤検出を避ける。パスの文字列だけは別に拾う）。
+  - J1 だけ、上の *.gd（app/ core/ master_data/ contexts/ qa/。tests/ debug/ は対象外）に加えて
+    *.tscn も読む（collect_tscn_files）。*.tscn は依存方向チェック本体（D1〜T1）の対象外のまま。
 
 ルール ID（architecture.md 2 節「依存ルール」との対応）:
   D1  domain は presentation・data を参照しない            （2 節 向き / domain）
@@ -68,8 +70,21 @@
   V1  可変の static var を書かない（RegEx のキャッシュ `static var _名前: RegEx` は可）
   V2  型なし var を書かない
   F1  presenter・app/・core/presentation/・qa/ と F1_EXTRA_FILES（reverb_client.gd）のファイルは 400 行を超えない（超える分は増やさない）
+  J1  日本語のハードコードを増やさない（client-localization の tr() 移行。下の「J1」）
   PL1 許可リスト自体の不整合（形式の誤り・重複・未知の規則・既存規則への使用）
   （O1 は旧構成の参照を検出するルールだった。旧構成の削除に伴い廃止。ID は欠番のまま詰めない）
+
+  J1（docs/design/client-localization/client_design.md 6 節 PR2・ADR 0011 (e)）:
+  日本語の文字（ひらがな・カタカナ・漢字）を含む行を、tr() 未移行のハードコードとして数える。対象は
+  (1) .gd の文字列リテラル（シングル・ダブルクォート。コメントの中は sanitize で除去済みなので対象外）、
+  (2) .tscn の `text =`・`title =`・`placeholder_text =`・`tooltip_text =` の値。
+  tests/・debug/ の配下は対象外（本番コードの規則。line_violations と同じ範囲）。
+  ログ専用行（print(・push_error(・push_warning( だけの行。行の全体がその呼び出しなら、引数の中の
+  日本語は画面に出ないので対象外）も対象外にする。ただし、ログの引数として使われる文字列を一度
+  変数や別の値（例: UseCase の Result の reason）に入れてから呼び出す遠回しの行は、この機械的な判定では
+  拾えない（同じ行に print 等の呼び出しが無いため）。そのような行は違反として検出されたうえで、
+  許可リストに理由（「恒久: ログ専用」等）を添えて棚上げする（client_design.md 0 節 k の
+  check_master_data_use_case.gd が実例）。
 
 許可リスト（tools/dependency_pending.txt。サーバーの PENDING 方式と同じ 3 つの約束）:
   形式は 1 行 1 件、タブ区切りで「規則ID<TAB>パス<TAB>件数<TAB>理由」。# 始まりと空行は無視。理由は必須。
@@ -78,7 +93,7 @@
   3. 許可リストの件数より違反が少なければ失敗（解消した分だけ件数を減らす・0 なら行を消す。リストが縮む）
   F1 だけは件数が「ファイルの行数」。増えても減っても失敗（減ったら件数を実際の行数に直す）。
   400 行以下になったら失敗（行の削除を促す）。段の都合で増やすときは理由つきで更新してレビューする。
-  許可リストを使えるのは上の P3〜F1 だけ。既存の規則（D1〜T1）には使えない（PL1）。
+  許可リストを使えるのは上の P3〜F1・J1 だけ。既存の規則（D1〜T1）には使えない（PL1）。
   理由が「恒久:」で始まる行は、移行が終わっても残してよい行（縮みの判定は同じ）。
 
   L1 の背景: オートロードのスクリプトに class_name を付けると、Godot が
@@ -94,7 +109,7 @@ from collections import namedtuple
 # 検査対象のトップディレクトリ。これ以外のトップディレクトリの *.gd は検査せず、検査対象外の数だけ数える
 # qa/ は QA の複製だけに入る通知の部品（製品の複製には入らない。error-report-to-slack 設計 3-1）。
 # 参照元としては tests/・debug/ と同じく検査せず、参照先になったときだけ T1 にする。
-# V1・V2・F1 は qa/ にも効かせる（設計 3-4。line_violations・f1_applies）
+# V1・V2・F1・J1 は qa/ にも効かせる（設計 3-4。line_violations・f1_applies）
 CHECK_DIRS = ("app", "core", "master_data", "contexts", "tests", "debug", "qa")
 # 3 層のディレクトリ名（architecture.md 1 節）。この下に置かれていれば「層が決まった」扱いになる
 LAYERS = ("presentation", "domain", "data")
@@ -122,7 +137,7 @@ NODE_FAMILY = {
 ENGINE_IDENTIFIERS = ("HTTPRequest", "FileAccess", "DirAccess", "PackedScene", "SceneTree")
 
 # 許可リストを使える規則（新しい規則だけ。既存の D1〜T1 は違反ゼロを保つので使えない）
-PENDING_RULES = ("P3", "U1", "U2", "H1", "V1", "V2", "F1")
+PENDING_RULES = ("P3", "U1", "U2", "H1", "V1", "V2", "F1", "J1")
 # 許可リストの既定の場所（--root からの相対）
 PENDING_REL = "tools/dependency_pending.txt"
 # F1: この行数を超えるファイルを違反とする
@@ -158,6 +173,16 @@ RE_STATIC_REGEX_CACHE = re.compile(_DECL_HEAD + r"static\s+var\s+_\w+\s*(?::\s*R
 # 見逃し（対象外。現状の実測に影響なし）: 入れ子の括弧の注釈（`@export_range(0, abs(1)) var x = 1`。注釈の引数は
 # 括弧 1 段だけ読み飛ばす）と、1 行に書いた `func f(): var x = 1`（行頭が var でない）
 RE_UNTYPED_VAR = re.compile(_DECL_HEAD + r"(?:static\s+)?var\s+\w+\s*(?:=(?!=)|$)")
+
+# J1: 日本語の文字（ひらがな・カタカナ・漢字の Unicode の範囲。全角記号・長音符 ー はカタカナの範囲に含む）
+RE_JAPANESE = re.compile(r"[぀-ゟ゠-ヿ一-鿿]")
+# J1: ログ専用行。行の先頭（インデントを除く）が print( / push_error( / push_warning( の呼び出しなら、
+# その引数の日本語は画面に出ないので対象外にする（コーディング規約「ログ」の節）。
+# .gd ファイルの clean（sanitize 済み。文字列の中身は空白、呼び出し名はそのまま残る）に当てる
+RE_LOG_ONLY_LINE = re.compile(r"^[ \t]*(?:print|push_error|push_warning)\s*\(")
+# J1: .tscn の text / title / placeholder_text / tooltip_text の値（ダブルクォートの 1 行の値だけを見る。
+# 複数行の値は実例が無いため対象外）
+RE_TSCN_TEXT_PROP = re.compile(r'\b(?:text|title|placeholder_text|tooltip_text)\s*=\s*"((?:[^"\\]|\\.)*)"')
 
 # ファイルの置き場所。classify の戻り値。
 #   kind     : "app" / "core" / "master"（master_data）/ "contexts" / "tests" / "debug" / "qa"
@@ -638,14 +663,17 @@ def mst_naming_violations(info):
 
 
 def line_violations(info):
-    """許可リスト方式の規則（P3・U1・U2・H1・V1・V2）の違反を [(規則ID, 行, メッセージ)] で返す。
+    """許可リスト方式の規則（P3・U1・U2・H1・V1・V2・J1）の違反を [(規則ID, 行, メッセージ)] で返す。
 
-    どの規則も「サニタイズ済みの行（コメントと文字列の中を空白にした行）を 1 行ずつ正規表現で調べる」だけで、
-    構文の解析はしない（引数リストが複数行に分かれていても、各行を調べるので漏れない）。
+    P3・U1・U2・H1・V1・V2 は「サニタイズ済みの行（コメントと文字列の中を空白にした行）を 1 行ずつ正規表現で
+    調べる」だけで、構文の解析はしない（引数リストが複数行に分かれていても、各行を調べるので漏れない）。
     1 行に同じ規則の違反が複数あっても 1 件（件数は「違反の行数」）。
     tests/・debug/ は対象にしない（本番コードの規則。V2 の範囲に合わせる）。
-    qa/ は V1・V2 だけ効かせる（型なし var と static var を qa/ でも書かない。設計 3-4）。
+    qa/ は V1・V2・J1 だけ効かせる（型なし var・static var・日本語のハードコードを qa/ でも増やさない。設計 3-4）。
     qa/ は層を持たないので、層ごとの規則（P3・U1・U2・H1）は条件に当たらず出ない。
+
+    J1 だけは文字列の中身（コメントで空白にした info.clean ではなく info.strings）を見る必要があるため、
+    他の規則と別に処理する（client-localization client_design.md 6 節 PR2）。
     """
     loc = info.loc
     if loc.kind not in ("app", "core", "master", "contexts", "qa"):
@@ -659,7 +687,8 @@ def line_violations(info):
     # U2: domain の *_result.gd と、domain/repositories/ の契約
     contract = loc.layer == "domain" and (name.endswith("_result.gd") or "repositories" in dirs)
     out = []
-    for no, line in enumerate(info.clean.split("\n"), 1):
+    clean_lines = info.clean.split("\n")
+    for no, line in enumerate(clean_lines, 1):
         if presentation:
             m = RE_P3.search(line)
             if m:
@@ -679,6 +708,52 @@ def line_violations(info):
             out.append(("V1", no, "可変の static var を書かない（RegEx のキャッシュ `static var _名前: RegEx` だけ可）"))
         if RE_UNTYPED_VAR.search(line):
             out.append(("V2", no, "var に型を書く（`var x: T` か `var x := ...`）"))
+    # J1: 文字列リテラルの日本語（コメントは sanitize 済みの info.strings に残らないので対象外）。
+    # 同じ行に複数の文字列があっても 1 行 1 件（他の規則と同じ数え方）
+    jp_lines = sorted({info.line_of(pos) for pos, content in info.strings.items() if RE_JAPANESE.search(content)})
+    for no in jp_lines:
+        line = clean_lines[no - 1] if 0 < no <= len(clean_lines) else ""
+        if RE_LOG_ONLY_LINE.match(line):
+            continue  # ログ専用行（print / push_error / push_warning の引数だけ）は画面に出ないので対象外
+        out.append(("J1", no, "日本語の文字列リテラルがある（tr() 移行の対象。client-localization client_design.md 6 節）"))
+    return out
+
+
+def collect_tscn_files(root):
+    """root 以下の *.tscn を、相対パス（/ 区切り）のソート済みリストで返す（J1 の .tscn 側で使う）。
+
+    collect_files（*.gd）と同じ走査（SKIP_DIRS・隠しディレクトリを除く）。checked/skipped の集計には
+    含めない（依存方向チェックの対象ファイル数は .gd の数え方のまま変えないため。J1 の件数は
+    pending の allowed 側で別に出る）。
+    """
+    found = []
+    for dirpath, dirnames, filenames in os.walk(root):
+        dirnames[:] = [d for d in dirnames if not d.startswith(".") and d not in SKIP_DIRS]
+        for name in filenames:
+            if name.endswith(".tscn"):
+                rel = os.path.relpath(os.path.join(dirpath, name), root)
+                found.append(rel.replace(os.sep, "/"))
+    return sorted(found)
+
+
+def tscn_jp_violations(rel, text):
+    """J1 の .tscn 側: text / title / placeholder_text / tooltip_text の値に日本語を含む行を
+    [(行, メッセージ)] で返す。
+
+    対象ディレクトリは line_violations と同じ（app/core/master_data/contexts/qa。tests/・debug/ は除く）。
+    値は 1 行のダブルクォートの文字列だけを見る（複数行の値は実例が無いため対象外）。
+    """
+    loc = classify(rel)
+    if loc is None or loc.kind not in ("app", "core", "master", "contexts", "qa"):
+        return []
+    out = []
+    for no, line in enumerate(text.split("\n"), 1):
+        for m in RE_TSCN_TEXT_PROP.finditer(line):
+            if RE_JAPANESE.search(m.group(1)):
+                prop = m.group(0).split("=")[0].strip()
+                out.append((no, "%s の値に日本語の文字列がある（tr() 移行の対象。"
+                             "client-localization client_design.md 6 節）" % prop))
+                break  # 1 行に複数あっても 1 件（.gd の J1 と同じ数え方）
     return out
 
 
@@ -923,7 +998,7 @@ def run_check(root, pending_path=None):
         add(head, first_edge.get((head, nxt), 1), "Y1",
             "preload が循環している: " + " ⇄ ".join(comp), "|".join(comp))
 
-    # --- 5. 許可リスト方式の規則（P3・U1・U2・H1・V1・V2・F1） ---
+    # --- 5. 許可リスト方式の規則（P3・U1・U2・H1・V1・V2・F1・J1） ---
     # 行単位の規則の違反と F1 の行数を集め、許可リストを当てる。許可リストの形式の誤りは PL1
     explicit_pending = pending_path is not None
     pending_path = pending_path or os.path.join(root, PENDING_REL)
@@ -940,6 +1015,12 @@ def run_check(root, pending_path=None):
             raw.setdefault((rule, rel), []).append(Violation(rel, line, rule, msg))
         if f1_applies(info):
             f1_lines[rel] = info.line_count
+    # J1 の .tscn 側（拡張子が違うので checked とは別に集める。collect_files は *.gd だけを見るため）
+    for rel in collect_tscn_files(root):
+        with open(os.path.join(root, rel), encoding="utf-8", errors="replace") as f:
+            tscn_text = f.read()
+        for line, msg in tscn_jp_violations(rel, tscn_text):
+            raw.setdefault(("J1", rel), []).append(Violation(rel, line, "J1", msg))
     pending_vs, allowed = apply_pending(raw, f1_lines, pending, pending_rel, set(checked))
     extra = list(pending_vs)
     extra.extend(Violation(pending_rel, no, "PL1", msg) for no, msg in pending_errors)
