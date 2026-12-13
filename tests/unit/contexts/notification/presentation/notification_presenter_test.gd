@@ -2,6 +2,8 @@
 ## NotificationPresenter（通知画面。client_design.md 1-4・4-2・4-3・8-1）の単体テスト。
 ## 先頭の gdlint の指定は公開メソッド数の上限（20）を外すもの（画面のケースが多い）。
 ## UseCase は本物、API は偽（応答を止められる）、メモリは本物。通信の途中の状態は hold で作る。
+## 翻訳移行（client-localization client_design.md 6 節 PR5・2-9 節）: ここでの日本語の直接比較は、
+## before_test で ja ロケールに固定しているため成り立つ（mailbox_presenter_suite.gd と同じ考え方）。
 extends GdUnitTestSuite
 
 const SCENE := "res://contexts/notification/presentation/notification/notification.tscn"
@@ -23,12 +25,19 @@ const READ_ALL := "Margin/Root/Header/HeaderRow/ReadAllButton"
 var _api: FakeNotificationRepositories.FakeApi
 var _memory: LocalNotificationUnreadRepository
 var _router: ScreenTestDoubles.FakeRouter
+var _saved_locale: String = ""
 
 
 func before_test() -> void:
+	_saved_locale = TranslationServer.get_locale()
+	TranslationServer.set_locale(LocaleCode.DEFAULT)
 	_api = FakeNotificationRepositories.FakeApi.new()
 	_memory = LocalNotificationUnreadRepository.new()
 	_router = ScreenTestDoubles.FakeRouter.new()
+
+
+func after_test() -> void:
+	TranslationServer.set_locale(_saved_locale)
 
 
 func _error(kind: AppError.Kind) -> AppError:

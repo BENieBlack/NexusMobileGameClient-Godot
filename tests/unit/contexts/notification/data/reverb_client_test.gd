@@ -3,6 +3,9 @@
 ## 旧 toast_test.gd の 4 テストの移設先（client-architecture S3）。実際の WebSocket 接続・HTTP 送信はしない
 ## （このファイルは _handle_message に文字列を渡して振り分けを確かめる。WebSocket の差し替えは reverb_client_socket_test.gd）。
 ## 再接続の状態遷移は reverb_client_socket_test.gd。実ネットワークでの動作は docs/DEVICE_CHECKS.md の C8・N2 で確認する。
+## 翻訳移行（client-localization client_design.md 6 節 PR5）: 既定の題名（notification.realtime.default_title・
+## _guild_title）は TranslationServer.translate(key) の戻り値（ja ロケール）と比較する。ロケールは before_test で
+## ja に固定し、after_test で元に戻す（mailbox_text_test.gd と同じ考え方）。
 extends GdUnitTestSuite
 
 const ENDPOINT_WS := "ws://reverb.test:6001/app/k"
@@ -12,9 +15,12 @@ var _client: ReverbClient
 ## notification_arrived・guild_notification_arrived で受けた [title, body, type]
 var _personal: Array = []
 var _guild: Array = []
+var _saved_locale: String = ""
 
 
 func before_test() -> void:
+	_saved_locale = TranslationServer.get_locale()
+	TranslationServer.set_locale(LocaleCode.DEFAULT)
 	_personal = []
 	_guild = []
 	# AppContext の子 Node の代わりに、テストの子として作る（_process は走るが _ws が無いので何もしない）
@@ -27,6 +33,10 @@ func before_test() -> void:
 	_client.guild_notification_arrived.connect(
 		func(title: String, body: String, type: String) -> void: _guild.append([title, body, type])
 	)
+
+
+func after_test() -> void:
+	TranslationServer.set_locale(_saved_locale)
 
 
 ## 前提: start 前の状態に、接続先・トークン・socket_id を直接入れる。操作: 認証要求を組み立てる。
@@ -77,12 +87,17 @@ func test_guild_notification_does_not_emit_notification_arrived() -> void:
 	assert_array(_guild).is_equal([["g", "b", "guild_level_up"]])
 
 
-## 前提: 既定の題名のない通知。期待: 個人宛は「通知」、ギルド宛は「ギルド通知」になる（旧の既定のまま）。
+## 前提: 既定の題名のない通知。期待: 個人宛は notification.realtime.default_title、
+## ギルド宛は notification.realtime.default_guild_title の ja 訳になる（旧の既定のまま。6 節 PR5）。
 func test_missing_title_falls_back_to_default() -> void:
 	_client._handle_message(JSON.stringify({"event": "notification.created", "data": "{}"}))
 	_client._handle_message(JSON.stringify({"event": "guild.notification", "data": "{}"}))
-	assert_array(_personal).is_equal([["通知", "", ""]])
-	assert_array(_guild).is_equal([["ギルド通知", "", ""]])
+	assert_array(_personal).is_equal(
+		[[TranslationServer.translate("notification.realtime.default_title"), "", ""]]
+	)
+	assert_array(_guild).is_equal(
+		[[TranslationServer.translate("notification.realtime.default_guild_title"), "", ""]]
+	)
 
 
 ## 前提: 不正な JSON・未知のイベント。期待: 何も出さず、エラーにもならない。

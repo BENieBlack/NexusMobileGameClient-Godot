@@ -82,3 +82,21 @@ mailbox.error.already_received,すでに受け取り済みです,Already receive
 mailbox.error.already_deleted,このメールは削除されています,This mail has been deleted
 mailbox.error.expired,期限が切れています,This mail has expired
 mailbox.error.internal,受け取れませんでした。しばらくしてからお試しください,Could not receive it. Please try again later
+notification.common.back,戻る,Back
+notification.common.retry,再試行,Retry
+notification.list.title,通知,Notifications
+notification.list.read_all,すべて既読,Mark all as read
+notification.list.refreshing,更新中…,Refreshing…
+notification.list.loading,読み込み中…,Loading…
+notification.list.empty,通知はありません,No notifications
+notification.list.no_title,（タイトルなし）,(No title)
+notification.list.unread_none,未読はありません,No unread notifications
+notification.list.unread_count,未読 %d 件,%d unread
+notification.category.unknown,通知,Notification
+notification.category.friend,フレンド,Friend
+notification.category.guild,ギルド,Guild
+notification.category.mission,ミッション,Mission
+notification.category.mailbox,メール,Mail
+notification.category.system,お知らせ,Announcements
+notification.realtime.default_title,通知,Notification
+notification.realtime.default_guild_title,ギルド通知,Guild notification

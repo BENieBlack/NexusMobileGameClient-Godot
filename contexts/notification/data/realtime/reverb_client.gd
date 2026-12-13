@@ -360,8 +360,10 @@ func _send_pong() -> void:
 
 
 func _on_notification_created(msg: Dictionary) -> void:
-	# data フィールドは JSON 文字列の場合があるので二重デコードする
-	var fields := ReverbProtocol.notification_fields(ReverbProtocol.decode_data(msg), "通知")
+	# data フィールドは JSON 文字列の場合があるので二重デコードする。既定の題名は画面に出る文言なので
+	# tr() 移行の対象（client_design.md 0 節 l・6 節 PR5）。ReverbProtocol は純関数のまま残す
+	var default_title := TranslationServer.translate("notification.realtime.default_title")
+	var fields := ReverbProtocol.notification_fields(ReverbProtocol.decode_data(msg), default_title)
 
 	print("[Reverb] 通知受信")
 	notification_arrived.emit(fields["title"], fields["body"], fields["type"])
@@ -391,7 +393,8 @@ func _on_guild_auth_completed(
 
 # guild.notification イベントを受信したときの処理
 func _handle_guild_notification(msg: Dictionary) -> void:
-	var fields := ReverbProtocol.notification_fields(ReverbProtocol.decode_data(msg), "ギルド通知")
+	var default_title := TranslationServer.translate("notification.realtime.default_guild_title")
+	var fields := ReverbProtocol.notification_fields(ReverbProtocol.decode_data(msg), default_title)
 
 	print("[Reverb] ギルド通知受信")
 	guild_notification_arrived.emit(fields["title"], fields["body"], fields["type"])
