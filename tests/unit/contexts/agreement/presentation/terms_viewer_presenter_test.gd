@@ -100,7 +100,7 @@ func test_open_in_browser_uses_original_url() -> void:
 func test_unreadable_content_is_an_error() -> void:
 	_repository.results = [FakeAgreementDocumentRepository.ok("<script>x</script>")]
 	await _start()
-	assert_str(_status().text).is_equal(TermsViewerPresenter.CONTENT_UNREADABLE_MESSAGE)
+	assert_str(_status().text).is_equal(TermsViewerPresenter.content_unreadable_message())
 	assert_bool(_retry().visible).is_true()
 
 

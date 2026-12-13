@@ -110,7 +110,7 @@ func _load() -> void:
 	if result.ok and bbcode == "":
 		# 取得はできたが、許可したタグの外だけで何も表示できない。空の画面を「成功」にしない
 		result = FetchInformationBodyResult.new(
-			"", AppError.new(AppError.Kind.LOCAL, InformationText.CONTENT_UNREADABLE)
+			"", AppError.new(AppError.Kind.LOCAL, InformationText.content_unreadable_message())
 		)
 	if not result.ok:
 		_state = State.ERROR

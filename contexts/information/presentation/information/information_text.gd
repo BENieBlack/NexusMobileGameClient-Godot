@@ -7,6 +7,9 @@
 ##     コードの値はサーバーの定義（api.md 3 節）の important・event・maintenance・bug（gacha は廃止。人の指示）。
 ##   - パネルの色・角丸は、メールの MailboxText と同じ値を持ち直している（他コンテキストの presentation は
 ##     参照できない。P2・IN-P11）。見た目を変えるときは両方を直す。
+##   - CONTENT_UNREADABLE だけ、client-localization（client_design.md 6 節 PR3・0 節 m）で tr() に移行済み
+##     （規約の CONTENT_UNREADABLE_MESSAGE と同じ考え方の文言のため PR3 の対象。他の文言は PR8 で移行する）。
+##     static func から tr() は呼べないため TranslationServer.translate(key) を使う（settings_text.gd と同じ理由）。
 class_name InformationText
 extends RefCounted
 
@@ -18,8 +21,6 @@ const RETRY := "再試行"
 const EMPTY := "お知らせはありません"
 const EMPTY_CATEGORY := "このカテゴリのお知らせはありません"
 const NO_TITLE := "（タイトルなし）"
-## 本文が取れたが表示できるものが無い（許可タグの外だけ）ときの文。規約の CONTENT_UNREADABLE_MESSAGE と同じ考え方
-const CONTENT_UNREADABLE := "お知らせの内容を表示できませんでした"
 
 ## 画面を開いたときに選んでいるタブ（先頭の「重要」。「すべて」のタブは無く、常にどれか 1 つが選ばれている）
 const DEFAULT_TAB := "important"
@@ -53,6 +54,11 @@ const _CATEGORY_COLORS := {
 const _META_SEPARATOR := "｜"
 ## start_at（"Y-m-d H:i:s"。T 区切り・時刻なしも許す）の先頭の日付。例 "2026-12-05 09:00:00" → 2026・12・05
 const _DATE_PATTERN := "^(\\d{4})-(\\d{2})-(\\d{2})"
+
+
+## 本文が取れたが表示できるものが無い（許可タグの外だけ）ときの文。規約の CONTENT_UNREADABLE_MESSAGE と同じ考え方
+static func content_unreadable_message() -> String:
+	return TranslationServer.translate("information.content_unreadable")
 
 
 ## カテゴリのラベル。未知・空は「お知らせ」。

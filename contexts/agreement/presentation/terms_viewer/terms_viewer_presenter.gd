@@ -22,7 +22,6 @@ signal close_pressed
 signal closed
 
 const OPENABLE_SCHEMES: Array[String] = ["http://", "https://"]
-const CONTENT_UNREADABLE_MESSAGE := "規約の内容を表示できませんでした"
 
 var _fetch_document: FetchAgreementDocumentUseCase
 var _title: String = ""
@@ -38,6 +37,13 @@ var _is_loading: bool = false
 @onready var _retry_button: Button = $VBoxContainer/RetryButton
 @onready var _browser_button: Button = $VBoxContainer/BrowserButton
 @onready var _close_button: Button = $VBoxContainer/CloseButton
+
+
+## 取得はできたが表示できる内容が無い（許可タグの外だけ）ときの失敗の文言。
+## 翻訳: client-localization（docs/design/client_design.md 6 節 PR3・0 節 m）で tr() 化した。RefCounted の
+## static func から tr() は呼べないため TranslationServer.translate(key) を使う（settings_text.gd と同じ理由）。
+static func content_unreadable_message() -> String:
+	return TranslationServer.translate("agreement.content_unreadable")
 
 
 ## 取得の UseCase と、開く規約（表示名・URL）を渡す。_ready より前（add_child の前）に呼ぶ。
@@ -85,7 +91,7 @@ func _load() -> void:
 	if result.ok and bbcode == "":
 		# 取得はできたが、許可したタグの外だけで何も表示できない。空の画面を「成功」にしない
 		result = FetchAgreementDocumentResult.new(
-			"", AppError.new(AppError.Kind.LOCAL, CONTENT_UNREADABLE_MESSAGE)
+			"", AppError.new(AppError.Kind.LOCAL, content_unreadable_message())
 		)
 	if not result.ok:
 		# 再試行と、外部ブラウザで読む逃げ道の両方を出す

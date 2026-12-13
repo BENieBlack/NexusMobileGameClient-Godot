@@ -14,6 +14,9 @@
 ##   3. 成功の応答から token.access_token / refresh_token を取り出す
 ##      （項目が少ないので専用の *_response.gd は作らず、ここで JsonReader を使って取り出す）
 ## 失敗の扱い: 通信・業務エラーは ApiResult.to_app_error() で返す。応答に access_token が無いときは PARSE。
+## 翻訳: client-localization（docs/design/client-localization/client_design.md 6 節 PR3・0 節 m）で
+##       LOCAL/PARSE の message を tr() 化した。RefCounted の static func から tr()（Object.tr()）は
+##       呼べないため TranslationServer.translate(key) を使う（settings_text.gd と同じ理由）。
 class_name AuthApiRepository
 extends AuthRepository
 
@@ -25,9 +28,6 @@ const MAX_OS_LENGTH := 50
 const MAX_OS_VERSION_LENGTH := 50
 const MAX_MODEL_LENGTH := 100
 const MAX_APP_VERSION_LENGTH := 20
-
-## 鍵が無いときの失敗の文言（開発・録画向け。製品では出ない前提。client_design.md 1 節。環境変数の名前は秘密ではない）
-const MISSING_SECRET_MESSAGE := "鍵が設定されていません（環境変数 NEXUS_CLIENT_SECRET）"
 
 var _api_client: ApiClient
 var _token_store: LocalAuthTokenRepository
@@ -54,7 +54,7 @@ func sign_up() -> AuthSessionResult:
 		# 鍵が無いまま送ると、サーバーに署名不正として拒まれるだけ。送らずに端末内の失敗にする（値は出さない）
 		push_warning("署名の鍵が設定されていません")
 		return AuthSessionResult.new(
-			null, AppError.new(AppError.Kind.LOCAL, MISSING_SECRET_MESSAGE)
+			null, AppError.new(AppError.Kind.LOCAL, missing_secret_message())
 		)
 	# 署名は送る本文の文字列に対して作る。ApiClient は POST の本文を JSON.stringify(body) で送るので、
 	# 同じ式で作った文字列に署名すれば一致する
@@ -104,6 +104,16 @@ static func _fit(value: String, max_length: int) -> String:
 	return value.substr(0, max_length)
 
 
+## 鍵が無いときの失敗の文言（開発・録画向け。製品では出ない前提。client_design.md 1 節。環境変数の名前は秘密ではない）
+static func missing_secret_message() -> String:
+	return TranslationServer.translate("auth.missing_secret")
+
+
+## トークンが応答に無いときの失敗の文言（PARSE）。
+static func token_missing_message() -> String:
+	return TranslationServer.translate("auth.token_missing")
+
+
 ## ApiResult を AuthSessionResult に直す。
 func _to_session_result(api_result: ApiResult) -> AuthSessionResult:
 	if not api_result.ok:
@@ -113,6 +123,8 @@ func _to_session_result(api_result: ApiResult) -> AuthSessionResult:
 	var refresh_token := str(token.get("refresh_token", ""))
 	# トークンが無い成功応答は使えない。空のまま保存すると「保存トークンなし」に戻り、次も sign_up になる
 	if access_token == "" or refresh_token == "":
-		return AuthSessionResult.new(null, AppError.new(AppError.Kind.PARSE, "token が応答にありません"))
+		return AuthSessionResult.new(
+			null, AppError.new(AppError.Kind.PARSE, token_missing_message())
+		)
 	var session := AuthSession.new(access_token, refresh_token)
 	return AuthSessionResult.new(session)

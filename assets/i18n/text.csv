@@ -2,3 +2,27 @@ keys,ja,en
 settings.title,設定,Settings
 settings.language_label,言語,Language
 settings.back,戻る,Back
+error.generic,エラーが発生しました,An error occurred
+error.network,通信できませんでした。電波の良い場所でお試しください,Could not connect. Please try again in a location with better signal
+error.server_busy,しばらくしてからお試しください,Please try again later
+error.rate_limited,アクセスが集中しています。しばらくしてからお試しください,Access is currently congested. Please try again later
+error.rate_limited_with_seconds,アクセスが集中しています。あと約 %d 秒後にお試しください,Access is currently congested. Please try again in about %d seconds
+error.rate_limited_done,アクセスが集中しています。もう一度お試しください,Access is currently congested. Please try again
+error.conflict,処理中です。しばらくしてからお試しください,Processing is in progress. Please try again later
+error.business_code,エラーが発生しました (コード: %d),An error occurred (code: %d)
+error.session_expired,ログイン情報が無効になりました。最初からやり直します,Your login session has expired. Starting over
+error.validation,エラーが発生しました (422),An error occurred (422)
+error.parse_failed,サーバーの応答を読めませんでした,Could not read the server's response
+error.signature_time_skew,端末の時刻を確認してください,Please check your device's clock
+error.signature_generic,端末の確認に失敗しました,Device verification failed
+error.local_generic,エラーが発生しました,An error occurred
+error.maintenance_default,ただいまメンテナンス中です,Currently under maintenance
+error.maintenance_end_at,終了予定: %s,Scheduled end: %s
+error.server_code,サーバーでエラーが発生しました (コード: %d),A server error occurred (code: %d)
+error.server_generic,サーバーでエラーが発生しました,A server error occurred
+auth.missing_secret,鍵が設定されていません（環境変数 NEXUS_CLIENT_SECRET）,The signing key is not set (environment variable NEXUS_CLIENT_SECRET)
+auth.token_missing,token が応答にありません,The response is missing a token
+information.invalid_url,お知らせの内容を表示できませんでした,Could not display the notice content
+information.content_unreadable,お知らせの内容を表示できませんでした,Could not display the notice content
+agreement.invalid_url,規約の URL が正しくありません,The terms URL is invalid
+agreement.content_unreadable,規約の内容を表示できませんでした,Could not display the terms content
