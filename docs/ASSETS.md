@@ -20,7 +20,7 @@
 | `assets/icons/fallback/category_<mst_item.type>.svg` | カテゴリの汎用の絵（9 種類）。ID の絵が無いときに出す |
 | `assets/icons/fallback/unknown.svg` | 最後の砦（未知の ID・`unit`・`equipment` などの報酬。枠のアイコンは対象外） |
 | `assets/icons/ui/stamp_check.svg` | カレンダーのスタンプ |
-| `assets/icons/ui/nav_mail.svg`・`nav_info.svg`・`nav_bell.svg`・`nav_calendar.svg` | ホームの導線（メール＝封筒・お知らせ＝i・通知＝鈴・ログインボーナス＝カレンダー。`Button.icon` に入れる） |
+| `assets/icons/ui/nav_mail.svg`・`nav_info.svg`・`nav_bell.svg`・`nav_calendar.svg`・`nav_settings.svg` | ホームの導線（メール＝封筒・お知らせ＝i・通知＝鈴・ログインボーナス＝カレンダー・設定＝歯車。`Button.icon` に入れる。`nav_settings` は client-localization client_design.md 5-3） |
 | `assets/icons/ui/stamina.svg`・`coin.svg`・`diamond.svg` | ホームの最上段の値の横の絵（雷・金色のコイン・ダイヤ。`ItemIcon.setup_key` で引く）。報酬・所持品の `items/` の絵（`coin` は橙）とは別で、ホームだけがこちらを使う |
 | `core/presentation/item_icon/item_icon_table.gd` | 生成物。キー（例 `items/coin`）→ `preload` した絵の表 |
 

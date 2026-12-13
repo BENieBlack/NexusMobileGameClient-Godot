@@ -387,6 +387,18 @@ grow_horizontal = 0
 mouse_filter = 2
 theme_override_styles/panel = SubResource("StyleBoxFlat_badge")
 
+[node name="SettingsButton" type="Button" parent="Margin/Root/Middle/RightNav"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(144, 144)
+layout_mode = 2
+theme_override_styles/focus = SubResource("StyleBoxFlat_nav_focus")
+theme_override_styles/disabled = SubResource("StyleBoxFlat_nav_disabled")
+theme_override_styles/hover = SubResource("StyleBoxFlat_nav_hover")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_nav_pressed")
+theme_override_styles/normal = SubResource("StyleBoxFlat_nav")
+icon_alignment = 1
+expand_icon = true
+
 [node name="Spacer" type="Control" parent="Margin/Root"]
 layout_mode = 2
 size_flags_vertical = 3

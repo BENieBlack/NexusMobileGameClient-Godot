@@ -11,6 +11,7 @@ const APP_CONTEXT_PATH := "res://app/app_context.gd"
 # AppContext の取得メソッド（presenter・debug・tests が呼ぶ窓口。委譲を取りこぼすと落ちる）
 const APP_CONTEXT_METHODS := [
 	"api_client",
+	"change_locale_use_case",
 	"get_background_moon_use_case",
 	"check_master_data_use_case",
 	"mst_unit_repository",
@@ -66,9 +67,12 @@ const APP_CONTEXT_METHODS := [
 var _host: Node
 var _shared: ModuleShared
 var _core: CoreModule
+## test_settings_module_builds_and_resolves_locale が TranslationServer のロケールを変えるので退避する
+var _saved_locale: String = ""
 
 
 func before_test() -> void:
+	_saved_locale = TranslationServer.get_locale()
 	_remove_dir(WORK_DIR)
 	_host = auto_free(Node.new())
 	add_child(_host)
@@ -91,6 +95,16 @@ func before_test() -> void:
 func after_test() -> void:
 	_shared.master_database.close_all()
 	_remove_dir(WORK_DIR)
+	TranslationServer.set_locale(_saved_locale)
+
+
+## 前提: 共有の依存（root）だけ。期待: settings が ChangeLocaleUseCase を持ち、ビルド時点で
+## TranslationServer のロケールが ja/en のどちらかに確定している（ResolveInitialLocaleUseCase の適用）。
+func test_settings_module_builds_and_resolves_locale() -> void:
+	var module := SettingsModule.new()
+	module.build(_shared)
+	assert_object(module.change_locale_use_case()).is_not_null()
+	assert_bool(TranslationServer.get_locale() in ["ja", "en"]).is_true()
 
 
 ## 前提: 共有の依存だけ。期待: core が時計・月の上書き・背景の月の UseCase を持つ。

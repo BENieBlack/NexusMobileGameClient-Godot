@@ -22,8 +22,9 @@ func build(shared: ModuleShared) -> void:
 	_mst_gacha_repository = LocalMstGachaRepository.new(database)
 	_mst_player_level_repository = LocalMstPlayerLevelRepository.new(database)
 	_mst_config_repository = LocalMstConfigRepository.new(database)
-	# 名前の言語は API の Accept-Language と同じ 1 か所の値（ApiConfig.language()）
-	_mst_item_repository = LocalMstItemRepository.new(database, ApiConfig.language())
+	# 名前の言語は API の Accept-Language と同じ 1 か所の値（ApiConfig.language()。呼び出しのたびに
+	# 読み直すので、構築時には渡さない。client-localization client_design.md 2-8 節）
+	_mst_item_repository = LocalMstItemRepository.new(database)
 	# ログインボーナスのマスターは、テーブルごとに別の SQLite（配信があるときだけ入る任意テーブル）
 	_mst_login_bonus_repository = LocalMstLoginBonusRepository.new(database)
 	_mst_vip_login_bonus_repository = LocalMstVipLoginBonusRepository.new(database)

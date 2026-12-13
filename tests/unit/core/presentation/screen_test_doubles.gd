@@ -37,6 +37,9 @@ class FakeRouter:
 	func goto_notification() -> void:
 		calls.append("notification")
 
+	func goto_settings() -> void:
+		calls.append("settings")
+
 
 ## Toast の偽物。show_toast の本文を記録する。
 class FakeToast:

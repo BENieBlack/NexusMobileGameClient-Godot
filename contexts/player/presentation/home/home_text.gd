@@ -18,6 +18,8 @@ const LOGIN_BONUS_NAME := "ログインボーナス"
 const STAMINA_NAME := "スタミナ"
 const COIN_NAME := "コイン"
 const DIAMOND_NAME := "ダイヤ"
+## 設定ボタン（client-localization client_design.md 1-2）
+const SETTINGS_NAME := "設定"
 ## スタミナのタップ領域の説明（押せることを読み上げに含める。見た目では見せない。10-2a・H-U14）
 const STAMINA_TAP_DESCRIPTION := "タップすると次の回復までの時間を表示します"
 

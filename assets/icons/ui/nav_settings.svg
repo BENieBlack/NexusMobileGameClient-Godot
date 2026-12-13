@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+<defs><linearGradient id="g_stone" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#D5DAF5"/><stop offset="1" stop-color="#9AA3CF"/></linearGradient><linearGradient id="g_cream" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#FFF3CF"/></linearGradient></defs>
+<ellipse cx="64" cy="114" rx="34" ry="4" fill="#0B0B2A" fill-opacity="0.28"/>
+<rect x="56" y="8" width="16" height="22" rx="5" fill="url(#g_stone)" transform="rotate(0 64 64)"/>
+<rect x="56" y="8" width="16" height="22" rx="5" fill="url(#g_stone)" transform="rotate(45 64 64)"/>
+<rect x="56" y="8" width="16" height="22" rx="5" fill="url(#g_stone)" transform="rotate(90 64 64)"/>
+<rect x="56" y="8" width="16" height="22" rx="5" fill="url(#g_stone)" transform="rotate(135 64 64)"/>
+<rect x="56" y="8" width="16" height="22" rx="5" fill="url(#g_stone)" transform="rotate(180 64 64)"/>
+<rect x="56" y="8" width="16" height="22" rx="5" fill="url(#g_stone)" transform="rotate(225 64 64)"/>
+<rect x="56" y="8" width="16" height="22" rx="5" fill="url(#g_stone)" transform="rotate(270 64 64)"/>
+<rect x="56" y="8" width="16" height="22" rx="5" fill="url(#g_stone)" transform="rotate(315 64 64)"/>
+<circle cx="64" cy="64" r="34" fill="url(#g_stone)"/>
+<circle cx="64" cy="64" r="25" fill="#6670A3" fill-opacity="0.28"/>
+<circle cx="64" cy="64" r="13" fill="url(#g_cream)" fill-opacity="0.9"/>
+</svg>

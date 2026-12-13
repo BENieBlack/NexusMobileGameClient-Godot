@@ -24,6 +24,11 @@ Toast="*res://core/presentation/toast.gd"
 QaErrorReporter="*res://qa/error_report/qa_error_reporter.gd"
 E2EDriver="*res://debug/e2e_driver.gd"
 
+[internationalization]
+
+locale/translations=PackedStringArray("res://assets/i18n/text.ja.translation", "res://assets/i18n/text.en.translation")
+locale/fallback="ja"
+
 [display]
 
 window/size/viewport_width=1080
