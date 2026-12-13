@@ -91,6 +91,21 @@ func test_notice_button_goes_to_information_once() -> void:
 	assert_array(router.calls).is_equal(["information"])
 
 
+## 前提: ルーターの偽物を渡して表示。操作: 設定のボタンを 2 回押す。
+## 期待: ルーターの呼び出しは ["settings"] の 1 回だけ（連打しても 1 回）。ルーターなしでも落ちない。
+func test_settings_button_goes_to_settings_once() -> void:
+	_login({"my_id": "A", "name": "taro", "level": 1}, _stamina(50))
+	var router := ScreenTestDoubles.FakeRouter.new()
+	var screen := await _show_home_with_router(router)
+	var button := screen.get_node(SETTINGS_BUTTON) as Button
+	button.pressed.emit()
+	button.pressed.emit()
+	assert_array(router.calls).is_equal(["settings"])
+	var other := await _show_home()
+	(other.get_node(SETTINGS_BUTTON) as Button).pressed.emit()
+	assert_bool(is_instance_valid(other)).is_true()
+
+
 ## 前提: 4 つの導線ボタンのどれかを先に押す。期待: 2 つ目以降は遷移しない（_is_leaving を 4 つで共有）。
 func test_nav_buttons_share_leaving_flag() -> void:
 	_login({"my_id": "A", "name": "taro", "level": 1}, _stamina(50))

@@ -24,6 +24,10 @@ const MAIL_BUTTON := NAV + "RightNav/MailButton"
 const LOGIN_BONUS_BUTTON := NAV + "RightNav/LoginBonusButton"
 const NOTICE_BUTTON := NAV + "LeftNav/NoticeButton"
 const NOTIFICATION_BUTTON := NAV + "LeftNav/NotificationButton"
+## 設定ボタン（client-localization client_design.md 1-2。右の列・ログインボーナス/メールの下の 3 番目。
+## 横幅に余裕が無い TopBar〔home-player-info のレイアウトテストが上限ぴったりの数値を検証している〕を
+## 避け、縦の列に 5 個目として足す代替案〔client_design.md 8 節未解決点 5〕を採用した。実装で判明した点）
+const SETTINGS_BUTTON := NAV + "RightNav/SettingsButton"
 
 var _clock: FakeMstRepositories.FixedClock
 var _levels: FakeMstRepositories.Level

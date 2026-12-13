@@ -1,0 +1,111 @@
+[gd_scene load_steps=5 format=3]
+
+[ext_resource type="Script" path="res://contexts/settings/presentation/settings/settings_presenter.gd" id="1_settings"]
+[ext_resource type="Theme" path="res://assets/ui/casual_theme.tres" id="2_theme"]
+[ext_resource type="VideoStream" path="res://assets/video/bg_loop.ogv" id="3_video"]
+[ext_resource type="PackedScene" path="res://core/presentation/background_moon/background_moon.tscn" id="4_moon"]
+
+[node name="Settings" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme = ExtResource("2_theme")
+script = ExtResource("1_settings")
+
+[node name="BgVideo" type="VideoStreamPlayer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+stream = ExtResource("3_video")
+autoplay = true
+loop = true
+expand = true
+
+[node name="BackgroundMoon" parent="." instance=ExtResource("4_moon")]
+layout_mode = 1
+
+[node name="Margin" type="MarginContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/margin_left = 48
+theme_override_constants/margin_top = 48
+theme_override_constants/margin_right = 48
+theme_override_constants/margin_bottom = 48
+
+[node name="Root" type="VBoxContainer" parent="Margin"]
+layout_mode = 2
+theme_override_constants/separation = 24
+
+[node name="Header" type="PanelContainer" parent="Margin/Root"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 96)
+layout_mode = 2
+
+[node name="HeaderRow" type="HBoxContainer" parent="Margin/Root/Header"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="BackButton" type="Button" parent="Margin/Root/Header/HeaderRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(160, 68)
+layout_mode = 2
+size_flags_vertical = 4
+theme_override_font_sizes/font_size = 34
+text = "戻る"
+
+[node name="TitleLabel" type="Label" parent="Margin/Root/Header/HeaderRow"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 4
+mouse_filter = 2
+theme_override_font_sizes/font_size = 46
+text = "設定"
+horizontal_alignment = 1
+
+[node name="LanguageSection" type="PanelContainer" parent="Margin/Root"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="LanguageColumn" type="VBoxContainer" parent="Margin/Root/LanguageSection"]
+layout_mode = 2
+theme_override_constants/separation = 16
+
+[node name="LanguageLabel" type="Label" parent="Margin/Root/LanguageSection/LanguageColumn"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 32
+text = "言語"
+
+[node name="LanguageRow" type="HBoxContainer" parent="Margin/Root/LanguageSection/LanguageColumn"]
+layout_mode = 2
+theme_override_constants/separation = 16
+
+[node name="JapaneseButton" type="Button" parent="Margin/Root/LanguageSection/LanguageColumn/LanguageRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(220, 80)
+layout_mode = 2
+theme_override_font_sizes/font_size = 32
+text = "日本語"
+
+[node name="EnglishButton" type="Button" parent="Margin/Root/LanguageSection/LanguageColumn/LanguageRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(220, 80)
+layout_mode = 2
+theme_override_font_sizes/font_size = 32
+text = "English"
+
+[node name="Spacer" type="Control" parent="Margin/Root"]
+layout_mode = 2
+size_flags_vertical = 3
+mouse_filter = 2

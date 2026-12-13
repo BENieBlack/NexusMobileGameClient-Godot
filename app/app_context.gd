@@ -16,6 +16,8 @@
 ##   - _ready では他のオートロードを呼ばない。EventBus は購読の登録（connect）と、ApiClient のシグナルを
 ##     EventBus のシグナルへつなぐことだけ（EventBusBridge）。通信・遷移・Toast は呼ばない（起動順序に依存しないため）
 ## 組み立ての流れ（_ready）:
+##   0. 言語（ロケール）を確定させる（SettingsModule。ApiClient より前。以後の Accept-Language が
+##      正しい値になる。client-localization client_design.md 2-5）
 ##   1. 保存の窓口を作る（トークン = LocalAuthTokenRepository、マスター = LocalMasterStorageRepository）
 ##   2. ApiClient を 1 つ作って add_child し、configure(トークンの供給元, マスターハッシュの供給元) する
 ##      （マスターの保存実装は MasterHashProvider を兼ねるので、同じ 1 つを渡す = 状態の持ち主は 1 つ）
@@ -33,6 +35,7 @@ var storage_root: String = "user://"
 var _shared: ModuleShared
 var _event_bus_bridge: EventBusBridge
 var _api_client: ApiClient
+var _settings_module: SettingsModule
 var _core_module: CoreModule
 var _master_data_module: MasterDataModule
 var _auth_module: AuthModule
@@ -72,6 +75,10 @@ func _exit_tree() -> void:
 
 func api_client() -> ApiClient:
 	return _api_client
+
+
+func change_locale_use_case() -> ChangeLocaleUseCase:
+	return _settings_module.change_locale_use_case()
 
 
 func get_background_moon_use_case() -> GetBackgroundMoonUseCase:
@@ -287,6 +294,10 @@ func _build() -> void:
 	_shared = shared
 	shared.parent = self
 	shared.root = storage_root if storage_root.ends_with("/") else storage_root + "/"
+
+	# --- 0. 言語（ロケール）。ApiClient より前に確定させる（client-localization client_design.md 2-5） ---
+	_settings_module = SettingsModule.new()
+	_settings_module.build(shared)
 
 	# --- 1. 保存の窓口 ---
 	shared.auth_token_repository = LocalAuthTokenRepository.new(shared.root)

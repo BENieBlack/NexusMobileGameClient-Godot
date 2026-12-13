@@ -43,12 +43,20 @@ class Generation(unittest.TestCase):
                 self.assertEqual(ci.validate_svg(content), [], rel)
 
     def test_files_cover_items_fallbacks_unknown_ui_and_table(self):
-        # 前提: 生成物の一覧。期待: items 29・fallback 9+1・ui 8（stamp_check と、ホームの 7 点）・表 1 = 48 ファイル
+        # 前提: 生成物の一覧。期待: items 29・fallback 9+1・ui 9（stamp_check・ホームの 7 点・設定の歯車）・表 1 = 49 ファイル
         files = gen.expected_files()
-        self.assertEqual(len(files), 29 + 9 + 1 + 8 + 1)
+        self.assertEqual(len(files), 29 + 9 + 1 + 9 + 1)
         self.assertIn("assets/icons/fallback/unknown.svg", files)
         for name in (
-            "stamp_check", "nav_mail", "nav_info", "nav_bell", "nav_calendar", "stamina", "coin", "diamond"
+            "stamp_check",
+            "nav_mail",
+            "nav_info",
+            "nav_bell",
+            "nav_calendar",
+            "nav_settings",
+            "stamina",
+            "coin",
+            "diamond",
         ):
             self.assertIn("assets/icons/ui/%s.svg" % name, files)
         self.assertIn(gen.TABLE_PATH, files)
@@ -56,7 +64,7 @@ class Generation(unittest.TestCase):
     def test_table_lists_every_key_with_preload(self):
         # 前提: 生成した表。期待: 全キーが preload の行で並ぶ（動的な load を使わない）
         table = gen.expected_files()[gen.TABLE_PATH]
-        self.assertEqual(table.count("preload("), 47)
+        self.assertEqual(table.count("preload("), 48)
         self.assertNotIn("load(\"res://assets/icons/%s", table)
 
 

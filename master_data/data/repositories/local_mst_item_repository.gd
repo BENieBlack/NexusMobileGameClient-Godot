@@ -2,26 +2,26 @@
 ##
 ## 流れ:
 ##   1. mst_item から id の行を引く（無ければ null）
-##   2. mst_item__l10n から、構築時に渡された言語の name を引く（無ければ name は空文字）
+##   2. mst_item__l10n から、ApiConfig.language() の言語の name を引く（無ければ name は空文字）
 ## mst_item は同梱 DB に無く、配信があるときだけ更新 DB に入る（必須テーブルにしない。MASTER_DATA.md）。
 ## 無いときは MasterDatabase.select_rows が空配列を返すので、null を返すだけ（例外にしない）。
 ## mst_item__l10n は mst_item と同じ SQLite ファイルに入る（配信の仕組み）ので、
 ## select_rows には親テーブル名（mst_item）をキーとして渡して両方に届かせる。
 ## 言語の連鎖（ja が無ければ en など）は作らない。無ければ使う側のフォールバックに任せる。キャッシュは持たない。
 ## is_wallet（wallet 系のアイテムか）は列があるときだけ読む（無い版の配信ファイルでも引ける。偽になる）。
+## 言語は構築時に固定せず、get_by_id() のたびに ApiConfig.language() を読む（client-localization
+## client_design.md 0 節 e・2-8 節。設定画面での切り替えに自動で追従させるため。master_data/data は
+## core〔ApiConfig〕を参照してよい。.claude/architecture.md 2-1 節）。
 class_name LocalMstItemRepository
 extends MstItemRepository
 
 const TABLE := "mst_item"
 
 var _database: MasterDatabase
-## l10n の language 列と照合する値（ApiConfig.language() を AppContext が渡す）
-var _language: String = ""
 
 
-func _init(database: MasterDatabase, language: String) -> void:
+func _init(database: MasterDatabase) -> void:
 	_database = database
-	_language = language
 
 
 func get_by_id(id: String) -> MstItem:
@@ -34,8 +34,10 @@ func get_by_id(id: String) -> MstItem:
 		return null
 	var model := _row_to_model(rows[0])
 	# --- 2. l10n の名前（親と同じ SQLite ファイル。親名のキーで引く）---
+	# 言語はここで読む（呼び出しのたびに最新の ApiConfig.language() を見るため、保持しない）
+	var language := ApiConfig.language()
 	var l10n_sql := "SELECT name FROM mst_item__l10n WHERE mst_item_id = ? AND language = ? LIMIT 1"
-	var l10n_rows := _database.select_rows(TABLE, l10n_sql, [id, _language])
+	var l10n_rows := _database.select_rows(TABLE, l10n_sql, [id, language])
 	if not l10n_rows.is_empty():
 		var raw_name: Variant = (l10n_rows[0] as Dictionary).get("name", null)
 		model.name = "" if raw_name == null else str(raw_name)

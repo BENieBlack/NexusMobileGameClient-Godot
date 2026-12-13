@@ -180,7 +180,8 @@ if config != null:
 
 # アイテム名（mst_item と l10n の mst_item__l10n。ログインボーナスの表示用）
 # 同梱 DB には入れず、配信があるときだけ更新 DB から読む（REQUIRED_TABLES にも入れない。mst_config と同じ）。
-# 言語は ApiConfig.language()（"ja" 固定。API の Accept-Language と同じ値）を AppContext が渡す。
+# 言語は get_by_id() の呼び出しのたびに ApiConfig.language()（"ja"/"en"。API の Accept-Language と
+# 同じ値。設定画面での切り替えに自動で追従する。client-localization client_design.md 2-8）を読む。
 # mst_item に行が無い・配信が無いときは null、l10n の行（指定言語）が無いときは name が空の MstItem
 var item := AppContext.mst_item_repository().get_by_id("free_diamond")
 if item != null and item.name != "":

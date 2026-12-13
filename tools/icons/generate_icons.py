@@ -3,7 +3,7 @@
 
 目的:
   `mst_item` の全行ぶんのアイコン、フォールバック（カテゴリ別・不明）、UI 用の絵（カレンダーのスタンプ・
-  ホームの導線 4 点・最上段のスタミナ/コイン/ダイヤ）を、
+  ホームの導線 5 点・最上段のスタミナ/コイン/ダイヤ）を、
   図形のテンプレートと「ID ごとの差分の表」から機械的に作る（要件 I1・I7、client_design.md 5-1〜5-4）。
   1 つずつ描かないので、画風（フラット＋ごく控えめなグラデーション・柔らかい影・太い輪郭線なし）と
   色（夜空に合わせた限定パレット）が全アイコンで揃い、同じ入力から必ず同じ出力ができる（乱数なし）。
@@ -11,7 +11,7 @@
 使い方:
   python3 tools/icons/generate_icons.py [--root .]      （make icons）
   出力: assets/icons/items/<mst_item.id>.svg、assets/icons/fallback/*.svg、assets/icons/ui/<UI_SPECS のキー>.svg
-        （stamp_check・nav_mail・nav_info・nav_bell・nav_calendar・stamina・coin・diamond）、
+        （stamp_check・nav_mail・nav_info・nav_bell・nav_calendar・nav_settings・stamina・coin・diamond）、
         core/presentation/item_icon/item_icon_table.gd（キー → preload の表）
   Python 3.9 互換・標準ライブラリだけ。外部ファイル（フォント・画像）は読まない。
 
@@ -159,6 +159,7 @@ UI_SPECS = {
     "stamina": ("bolt", {"color": "lime"}),
     "coin": ("coin", {"color": "gold"}),
     "diamond": ("diamond", {"color": "sky"}),
+    "nav_settings": ("gear", {"color": "stone"}),
 }
 
 # 出力先（--root からの相対）
@@ -558,12 +559,27 @@ def calendar(c, color="rose", **_):
             c.rect(30 + col * 26, 58 + row * 22, 18, 14, 4, PALETTE[color][1], 0.8)
 
 
+def gear(c, color="stone", **_):
+    """導線（設定）: 歯車。本体の円の周りに歯を 8 つ（rotate で均等に配置）、中心に穴（明るい色の円で表現）。"""
+    c.shadow()
+    for i in range(8):
+        angle = i * 45
+        c.add(
+            '<rect x="56" y="8" width="16" height="22" rx="5" fill="%s" '
+            'transform="rotate(%d 64 64)"/>' % (c.paint(color), angle)
+        )
+    c.circle(64, 64, 34, color)
+    c.circle(64, 64, 25, PALETTE[color][2], 0.28)
+    c.circle(64, 64, 13, "cream", 0.9)
+
+
 TEMPLATES = {
     "envelope": envelope,
     "info": info,
     "bell": bell,
     "calendar": calendar,
     "stamp_check": stamp_check,
+    "gear": gear,
     "bottle": bottle,
     "flask": flask,
     "crystal": crystal,

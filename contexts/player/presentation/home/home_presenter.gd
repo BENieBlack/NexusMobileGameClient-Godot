@@ -29,6 +29,11 @@
 ##     reload() の中では呼ばない。マスター更新で reload() が繰り返されても通信を増やさないため）
 ##   - Ensure の badge_updated（応答後。通信中にホームが作り直されても最新のホームが受ける）と
 ##     EventBus.notification_received（トースト受信）で点を付け直す。_exit_tree で切る
+## 設定ボタン（歯車アイコン。client-localization client_design.md 1-2）: 押すと SceneRouter.goto_settings() で
+##   設定画面へ遷移する（_is_leaving を他の導線ボタンと共有。連打しても 1 回）。右の列（ログインボーナス・
+##   メール）の 3 番目に置く（設計の既定案は TopBar 右端だったが、home-player-info のレイアウトテストが
+##   最大の表示値で横幅ぴったりに収まることを検証しており、横に 1 つ足す余地が無いと実装で判明したため、
+##   設計 8 節未解決点 5 の代替案〔2×2 の列に 5 個目〕を採用した。配置そのものは人の静止画確認待ちの仮置き）。
 ## ノードの取り方: シーン内の一意名（%Name）。再配置でパスが変わっても壊れない。
 ## セーフエリア: 端末のセーフエリアを SafeAreaMargins でビューポート座標へ直し、Margin の余白に足す。
 ## 依存: UseCase と遷移（ルーター）。テストは setup で渡す。
@@ -56,6 +61,7 @@ const KEY_NAV_MAIL := "ui/nav_mail"
 const KEY_NAV_INFO := "ui/nav_info"
 const KEY_NAV_BELL := "ui/nav_bell"
 const KEY_NAV_CALENDAR := "ui/nav_calendar"
+const KEY_NAV_SETTINGS := "ui/nav_settings"
 
 var _get_home_summary: GetHomeSummaryUseCase
 var _get_stamina_display: GetStaminaDisplayUseCase
@@ -95,6 +101,7 @@ var _summary: HomeSummary = HomeSummary.new()
 @onready var _notification_button: Button = %NotificationButton
 @onready var _notification_badge: Control = %NotificationBadge
 @onready var _login_bonus_button: Button = %LoginBonusButton
+@onready var _settings_button: Button = %SettingsButton
 @onready var _timer: Timer = $StaminaTimer
 
 
@@ -134,6 +141,7 @@ func _ready() -> void:
 	_notice_button.pressed.connect(_on_notice_pressed)
 	_notification_button.pressed.connect(_on_notification_pressed)
 	_login_bonus_button.pressed.connect(_on_login_bonus_pressed)
+	_settings_button.pressed.connect(_on_settings_pressed)
 	_stamina_tap_button.pressed.connect(_on_stamina_pressed)
 	_popup_host.register(&"stamina", _popup, OverlayHost.DimType.HINT, true, POPUP_AUTO_CLOSE_SEC)
 	_timer.wait_time = 1.0
@@ -239,6 +247,7 @@ func _setup_nav_icons() -> void:
 	_notice_button.icon = ItemIconTable.texture_of(KEY_NAV_INFO)
 	_notification_button.icon = ItemIconTable.texture_of(KEY_NAV_BELL)
 	_login_bonus_button.icon = ItemIconTable.texture_of(KEY_NAV_CALENDAR)
+	_settings_button.icon = ItemIconTable.texture_of(KEY_NAV_SETTINGS)
 
 
 ## 読み上げ用の名前（画面に文字が無いので accessibility_name と tooltip_text に同じ文字を入れる）。
@@ -253,6 +262,7 @@ func _setup_accessibility() -> void:
 	_stamina_tap_button.accessibility_description = HomeText.STAMINA_TAP_DESCRIPTION
 	_set_name(_coin_label, HomeText.COIN_NAME)
 	_set_name(_diamond_label, HomeText.DIAMOND_NAME)
+	_set_name(_settings_button, HomeText.SETTINGS_NAME)
 
 
 func _set_name(control: Control, text: String) -> void:
@@ -341,6 +351,14 @@ func _on_notification_pressed() -> void:
 		return
 	_is_leaving = true
 	_router.goto_notification()
+
+
+## 「設定」ボタン。設定画面へ遷移する（_on_notice_pressed と同じ形。_is_leaving を共有する）。
+func _on_settings_pressed() -> void:
+	if _is_leaving or _router == null:
+		return
+	_is_leaving = true
+	_router.goto_settings()
 
 
 func _on_timer_timeout() -> void:

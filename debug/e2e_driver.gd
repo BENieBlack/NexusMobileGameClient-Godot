@@ -62,6 +62,11 @@
 ##                          サーバー側を受け取り済みにする（業務エラー → 取り直しの再現。値なしのフラグ）
 ##   --e2e-fail-bonus=<種別> /login_bonus/* の応答を偽の失敗にする（種別は --e2e-fail-login と同じ:
 ##                          503 / 409 / 429 / network。回数は --e2e-fail-count。FROM_HOME の list の失敗の確認）
+##   --e2e-open-settings    ホームの歯車アイコンを押して設定画面を開く（ACTION_DELAY + dwell 待つ。client-localization
+##                          client_design.md 7-4）。設定画面では、現在の言語と反対のボタン（ja なら English、それ以外なら
+##                          日本語）を dwell の後に押して ChangeLocaleUseCase → reload_current_scene() を発火させ、
+##                          再構築後に dwell 待ってから TitleLabel の文言を `E2E: 設定画面の表示 title=…` で出力し
+##                          （tr() の反映を動画と行の両方で確認できるようにする）、「戻る」を押してホームへ戻る
 ##   --e2e-timeout=<秒>     この秒数で打ち切る（既定 120。コード 1）
 ## 構成（このファイルは入口・画面の振り分け・共通の道具〔クリック・静止画・偽の失敗〕を持ち、機能ごとの操作は分けてある）:
 ##   引数の解釈 debug/e2e_args.gd（月は e2e_moon_args.gd、メール・お知らせ・通知は各 *_plan.gd）/
@@ -75,7 +80,9 @@
 ## 操作（画面ごと。シーンのパスで判定する）:
 ##   タイトル: 再試行ボタンが見えて押せるなら押す / 規約: 再試行 → 同意ボタンの順に押す
 ##   ログインボーナス（login 直後・ホームから）: ボタンの無い位置をクリック（--e2e-receive の指定があれば受け取りボタン）/
-##   ホーム: 2 秒（+ dwell + home-hold）後にホームの値を出して終了（--e2e-open-login-bonus ならボタンを押して FROM_HOME へ）
+##   ホーム: 2 秒（+ dwell + home-hold）後にホームの値を出して終了（--e2e-open-login-bonus ならボタンを押して FROM_HOME へ、
+##   --e2e-open-settings なら歯車アイコンを押して設定画面へ）/
+##   設定画面（--e2e-open-settings）: 言語切替ボタンを押して reload_current_scene() の反映を確認してから「戻る」
 ##   メール画面（--e2e-open-mailbox ほか --e2e-mailbox-*・--e2e-fail-skip）の引数は
 ##   debug/e2e_mailbox_plan.gd の冒頭、操作の流れは debug/e2e_mailbox_driver.gd。
 ##   引数が不正なら起動直後に `E2E_RESULT: FAIL bad-mailbox-arg <理由>`（コード 1）で止まる。
@@ -106,6 +113,15 @@ const TITLE_STATUS_PATH := "CenterContainer/PanelContainer/VBoxContainer/StatusL
 const AGREEMENT_RETRY_PATH := "VBoxContainer/RetryButton"
 const AGREEMENT_AGREE_PATH := "VBoxContainer/AgreeAllButton"
 const AGREEMENT_STATUS_PATH := "VBoxContainer/StatusLabel"
+
+## ホームの設定ボタン（歯車アイコン）と、設定画面（settings.tscn）の部品のパス（--e2e-open-settings。client-localization
+## client_design.md 1-1・1-2・2-3）
+const HOME_SETTINGS_BUTTON_PATH := "Margin/Root/Middle/RightNav/SettingsButton"
+const SETTINGS_TITLE_PATH := "Margin/Root/Header/HeaderRow/TitleLabel"
+const SETTINGS_BACK_PATH := "Margin/Root/Header/HeaderRow/BackButton"
+const SETTINGS_LANGUAGE_ROW := "Margin/Root/LanguageSection/LanguageColumn/LanguageRow/"
+const SETTINGS_JAPANESE_PATH := SETTINGS_LANGUAGE_ROW + "JapaneseButton"
+const SETTINGS_ENGLISH_PATH := SETTINGS_LANGUAGE_ROW + "EnglishButton"
 
 const StallDetector := preload("res://debug/e2e_stall_detector.gd")
 
@@ -155,6 +171,10 @@ var _terms: E2eTermsDriver = null
 var _probe_run: E2eProbeRun = null
 ## 「画面が進まない」の検出（_ready で引数から作る）。同じ画面で押し続けても遷移しないと FAIL にする
 var _stall: RefCounted = StallDetector.new()
+## ホームの歯車アイコンを押して設定画面を開いたか（--e2e-open-settings は 1 回だけ）
+var _settings_opened: bool = false
+## 設定画面で言語切替のボタンを押したか（reload_current_scene() の前後で 1 回だけ切り替える）
+var _settings_switched: bool = false
 
 
 func _ready() -> void:
@@ -298,6 +318,8 @@ func _process(delta: float) -> void:
 			_drive_information(scene)
 		SceneRouter.NOTIFICATION_SCENE:
 			_drive_notification(scene)
+		SceneRouter.SETTINGS_SCENE:
+			_drive_settings(scene)
 
 
 # --- ホーム・各画面の操作 ---
@@ -316,6 +338,8 @@ func _drive_home(scene: Node) -> void:
 				_scene_time = 0.0
 			return
 	if _bonus.open_from_home(scene, _scene_time):
+		return
+	if _open_settings_from_home(scene):
 		return
 	var quit_time := HOME_QUIT_DELAY + _dwell + _home_hold
 	if _stamina_popup != null:
@@ -372,6 +396,55 @@ func _drive_notification(scene: Node) -> void:
 	if _notification.drive(scene, _error_delta):
 		print(_home.result_line())
 		_quit(0)
+
+
+## ホームの歯車アイコンを押して設定画面を開く（--e2e-open-settings。1 回だけ。client-localization client_design.md 1-2）。
+## 戻り値: このフレームの操作を済ませた（ホームの呼び出し側は以降の処理をしない）なら true。
+func _open_settings_from_home(scene: Node) -> bool:
+	if not _args.has("e2e-open-settings") or _settings_opened:
+		return false
+	var button := scene.get_node_or_null(HOME_SETTINGS_BUTTON_PATH) as Button
+	if button == null:
+		# ボタンが無い（開けない）。そのまま終了へ進む
+		print("E2E: ホームに設定のボタンがありません")
+		_settings_opened = true
+		return true
+	if _scene_time < ACTION_DELAY + _dwell or _is_clicking:
+		return true
+	_settings_opened = true
+	_scene_time = 0.0
+	_click_at(button.get_global_rect().get_center())
+	return true
+
+
+## 設定画面（settings.tscn）: 現在の言語と反対のボタン（ja なら English、それ以外なら日本語）を
+## dwell の後に押して ChangeLocaleUseCase → reload_current_scene()（settings_presenter.gd 1-1 節）を
+## 発火させ、作り直し後に dwell 待ってから TitleLabel の文言を出力し（tr() の反映を動画と行の両方で
+## 確認できるようにする）、「戻る」を押してホームへ戻る（--e2e-open-settings。client-localization
+## client_design.md 7-4）。reload_current_scene() は scene_file_path を変えないため、_process の
+## 自動リセットには頼らず、押した直後にここで画面の時間を 0 に戻す。
+func _drive_settings(scene: Node) -> void:
+	var back := scene.get_node_or_null(SETTINGS_BACK_PATH) as Button
+	var title := scene.get_node_or_null(SETTINGS_TITLE_PATH) as Label
+	var japanese := scene.get_node_or_null(SETTINGS_JAPANESE_PATH) as Button
+	var english := scene.get_node_or_null(SETTINGS_ENGLISH_PATH) as Button
+	_maybe_shot(
+		"settings_after" if _settings_switched else "settings_before", SHOT_DELAY, "settings"
+	)
+	if not _settings_switched:
+		var target := english if TranslationServer.get_locale().begins_with("ja") else japanese
+		if target == null or _scene_time < ACTION_DELAY + _dwell or _is_clicking:
+			return
+		_settings_switched = true
+		_scene_time = 0.0
+		print("E2E: 設定画面で言語を切り替えます target=", target.text)
+		_click_at(target.get_global_rect().get_center())
+		return
+	if title != null and _scene_time > SHOT_DELAY:
+		print("E2E: 設定画面の表示 title=", title.text)
+	if back != null and _scene_time > ACTION_DELAY + _dwell and not _is_clicking:
+		_scene_time = 0.0
+		_click_at(back.get_global_rect().get_center())
 
 
 ## 背景の月がある画面が出たとき、UseCase が計算した直近の月の値を 1 行出す（録画の期待値の照合用）。

@@ -61,6 +61,7 @@ const TEXTURES := {
 	"ui/stamina": preload("res://assets/icons/ui/stamina.svg"),
 	"ui/coin": preload("res://assets/icons/ui/coin.svg"),
 	"ui/diamond": preload("res://assets/icons/ui/diamond.svg"),
+	"ui/nav_settings": preload("res://assets/icons/ui/nav_settings.svg"),
 }
 
 

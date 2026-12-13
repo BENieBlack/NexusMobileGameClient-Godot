@@ -1,6 +1,7 @@
 ## core の組み立て（端末の時計・背景の月。特定のコンテキストに属さない。client_design.md 2-4）。
 ##
-## 注意: 時計は他のモジュールが使うので、AppContext が最初にこのモジュールを作る（ApiClient より前）。
+## 注意: 時計は他のモジュールが使うので、AppContext は ApiClient より前にこのモジュールを作る
+##       （SettingsModule〔言語の確定〕の次。client-localization client_design.md 2-5）。
 class_name CoreModule
 extends RefCounted
 
