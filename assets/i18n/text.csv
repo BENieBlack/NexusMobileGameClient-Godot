@@ -26,3 +26,59 @@ information.invalid_url,お知らせの内容を表示できませんでした,C
 information.content_unreadable,お知らせの内容を表示できませんでした,Could not display the notice content
 agreement.invalid_url,規約の URL が正しくありません,The terms URL is invalid
 agreement.content_unreadable,規約の内容を表示できませんでした,Could not display the terms content
+mailbox.common.back,戻る,Back
+mailbox.common.close,閉じる,Close
+mailbox.common.retry,再試行,Retry
+mailbox.common.receiving,受け取り中…,Receiving…
+mailbox.common.no_content,添付なし,No attachments
+mailbox.common.no_expiry,期限なし,No expiry
+mailbox.common.expires_text,期限 %s,Expires %s
+mailbox.list.title,メール,Mail
+mailbox.list.refreshing,更新中…,Refreshing…
+mailbox.list.loading,読み込み中…,Loading…
+mailbox.list.tab_all,すべて,All
+mailbox.list.empty,メールがありません,No mail
+mailbox.list.empty_filtered,条件に合うメールがありません,No mail matches the filter
+mailbox.list.lock_label,ロック,Locked
+mailbox.list.received,受け取り済み,Received
+mailbox.list.receive_all_button,一括受け取り,Receive all
+mailbox.list.tab_label,%s（%d）,%s (%d)
+mailbox.list.unread_count,未読 %d,%d unread
+mailbox.list.more_count,ほか %d 件,%d more
+mailbox.filter.priority_all,優先度：すべて,Priority: All
+mailbox.filter.unread_only,未読のみ,Unread only
+mailbox.filter.locked_only,ロック中のみ,Locked only
+mailbox.filter.clear,絞り込みを解除,Clear filter
+mailbox.filter.priority_option,優先度：%s,Priority: %s
+mailbox.detail.attachment,添付,Attachments
+mailbox.detail.receive_button,受け取る,Receive
+mailbox.detail.already_received_notice,受け取り済みです,Already received
+mailbox.detail.no_content_notice,添付はありません,No attachments
+mailbox.detail.unreceivable_notice,このメールの添付はアプリでは受け取れません,This mail's attachment cannot be received in the app
+mailbox.detail.lock_action,ロックする,Lock
+mailbox.detail.unlock_action,ロックを解除,Unlock
+mailbox.detail.processing,処理中…,Processing…
+mailbox.detail.open_failed,既読を記録できませんでした,Could not mark as read
+mailbox.result.heading,受け取りました,Received
+mailbox.result.count_text,%d 件のメールを受け取りました,Received %d mails
+mailbox.confirm.all_categories,すべてのカテゴリ,All categories
+mailbox.confirm.bulk_filter_note,優先度・未読・ロックの絞り込みは一括受け取りには反映されません。,Priority / unread / lock filters do not apply to receiving all.
+mailbox.confirm.cancel,やめる,Cancel
+mailbox.confirm.nothing_to_receive,受け取るものがありません,Nothing to receive
+mailbox.confirm.category_target,カテゴリ「%s」,category “%s”
+mailbox.confirm.bulk_text,%sの未受け取りのメールを、\nまとめて受け取ります。,Unreceived mail in %s will be received together.
+mailbox.category.system,システム,System
+mailbox.category.battle,戦闘レポート,Battle report
+mailbox.category.alliance,アライアンス,Alliance
+mailbox.category.friend,フレンド,Friend
+mailbox.category.trade,取引,Trade
+mailbox.category.reward,報酬,Reward
+mailbox.category.personal,個人,Personal
+mailbox.priority.urgent,緊急,Urgent
+mailbox.priority.important,重要,Important
+mailbox.priority.normal,通常,Normal
+mailbox.error.not_found,メールが見つかりません,Mail not found
+mailbox.error.already_received,すでに受け取り済みです,Already received
+mailbox.error.already_deleted,このメールは削除されています,This mail has been deleted
+mailbox.error.expired,期限が切れています,This mail has expired
+mailbox.error.internal,受け取れませんでした。しばらくしてからお試しください,Could not receive it. Please try again later

@@ -69,7 +69,7 @@ layout_mode = 2
 [node name="AttachHeader" type="Label" parent="VBox"]
 layout_mode = 2
 theme_override_font_sizes/font_size = 36
-text = "添付"
+text = "mailbox.detail.attachment"
 
 [node name="AttachList" type="VBoxContainer" parent="VBox"]
 layout_mode = 2
@@ -87,13 +87,13 @@ visible = false
 custom_minimum_size = Vector2(0, 80)
 layout_mode = 2
 theme_override_font_sizes/font_size = 36
-text = "再試行"
+text = "mailbox.common.retry"
 
 [node name="ReceiveButton" type="Button" parent="VBox"]
 custom_minimum_size = Vector2(0, 120)
 layout_mode = 2
 theme_override_font_sizes/font_size = 44
-text = "受け取る"
+text = "mailbox.detail.receive_button"
 
 [node name="BottomRow" type="HBoxContainer" parent="VBox"]
 layout_mode = 2
@@ -104,11 +104,11 @@ custom_minimum_size = Vector2(0, 104)
 layout_mode = 2
 size_flags_horizontal = 3
 theme_override_font_sizes/font_size = 36
-text = "ロックする"
+text = "mailbox.detail.lock_action"
 
 [node name="CloseButton" type="Button" parent="VBox/BottomRow"]
 custom_minimum_size = Vector2(0, 104)
 layout_mode = 2
 size_flags_horizontal = 3
 theme_override_font_sizes/font_size = 36
-text = "閉じる"
+text = "mailbox.common.close"

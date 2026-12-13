@@ -61,7 +61,7 @@ visible = false
 custom_minimum_size = Vector2(0, 80)
 layout_mode = 2
 theme_override_font_sizes/font_size = 36
-text = "再試行"
+text = "mailbox.common.retry"
 
 [node name="ButtonRow" type="HBoxContainer" parent="VBox"]
 layout_mode = 2
@@ -72,11 +72,11 @@ custom_minimum_size = Vector2(0, 104)
 layout_mode = 2
 size_flags_horizontal = 3
 theme_override_font_sizes/font_size = 40
-text = "受け取る"
+text = "mailbox.detail.receive_button"
 
 [node name="CancelButton" type="Button" parent="VBox/ButtonRow"]
 custom_minimum_size = Vector2(0, 104)
 layout_mode = 2
 size_flags_horizontal = 3
 theme_override_font_sizes/font_size = 40
-text = "やめる"
+text = "mailbox.confirm.cancel"

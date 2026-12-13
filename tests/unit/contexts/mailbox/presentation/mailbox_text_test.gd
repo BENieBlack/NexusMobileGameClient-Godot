@@ -1,5 +1,19 @@
 ## MailboxText（メール画面の文言・日時・色・エラー文・再試行の可否。client_design.md 1-5・8-1）の単体テスト。
+## 翻訳移行（client-localization client_design.md 6 節 PR4）: 日本語の文字列を直接比較するのをやめ、
+## TranslationServer.translate(key) の戻り値（ja ロケール）と比較する。ロケールはテスト間で共有される
+## エンジンの状態なので、before_test で ja に固定し、after_test で元に戻す（error_messages_test.gd・2-9 節と同じ考え方）。
 extends GdUnitTestSuite
+
+var _saved_locale: String = ""
+
+
+func before_test() -> void:
+	_saved_locale = TranslationServer.get_locale()
+	TranslationServer.set_locale(LocaleCode.DEFAULT)
+
+
+func after_test() -> void:
+	TranslationServer.set_locale(_saved_locale)
 
 
 func _business(code: int) -> AppError:
@@ -10,26 +24,59 @@ func _business(code: int) -> AppError:
 
 ## 前提: カテゴリ・優先度のキー。期待: サーバーの Category::label・Priority::label と同じ固定のラベル。未知・空は空文字。
 func test_labels() -> void:
-	assert_str(MailboxText.category_label("system")).is_equal("システム")
-	assert_str(MailboxText.category_label("battle")).is_equal("戦闘レポート")
-	assert_str(MailboxText.category_label("alliance")).is_equal("アライアンス")
-	assert_str(MailboxText.category_label("friend")).is_equal("フレンド")
-	assert_str(MailboxText.category_label("trade")).is_equal("取引")
-	assert_str(MailboxText.category_label("reward")).is_equal("報酬")
-	assert_str(MailboxText.category_label("personal")).is_equal("個人")
+	assert_str(MailboxText.category_label("system")).is_equal(
+		TranslationServer.translate("mailbox.category.system")
+	)
+	assert_str(MailboxText.category_label("battle")).is_equal(
+		TranslationServer.translate("mailbox.category.battle")
+	)
+	assert_str(MailboxText.category_label("alliance")).is_equal(
+		TranslationServer.translate("mailbox.category.alliance")
+	)
+	assert_str(MailboxText.category_label("friend")).is_equal(
+		TranslationServer.translate("mailbox.category.friend")
+	)
+	assert_str(MailboxText.category_label("trade")).is_equal(
+		TranslationServer.translate("mailbox.category.trade")
+	)
+	assert_str(MailboxText.category_label("reward")).is_equal(
+		TranslationServer.translate("mailbox.category.reward")
+	)
+	assert_str(MailboxText.category_label("personal")).is_equal(
+		TranslationServer.translate("mailbox.category.personal")
+	)
 	assert_str(MailboxText.category_label("")).is_empty()
-	assert_str(MailboxText.priority_option_text("")).is_equal("優先度：すべて")
-	assert_str(MailboxText.priority_option_text("urgent")).is_equal("優先度：緊急")
-	assert_str(MailboxText.priority_option_text("important")).is_equal("優先度：重要")
-	assert_str(MailboxText.priority_option_text("normal")).is_equal("優先度：通常")
+	assert_str(MailboxText.priority_option_text("")).is_equal(MailboxText.priority_all())
+	assert_str(MailboxText.priority_option_text("urgent")).is_equal(
+		(
+			TranslationServer.translate("mailbox.filter.priority_option")
+			% TranslationServer.translate("mailbox.priority.urgent")
+		)
+	)
+	assert_str(MailboxText.priority_option_text("important")).is_equal(
+		(
+			TranslationServer.translate("mailbox.filter.priority_option")
+			% TranslationServer.translate("mailbox.priority.important")
+		)
+	)
+	assert_str(MailboxText.priority_option_text("normal")).is_equal(
+		(
+			TranslationServer.translate("mailbox.filter.priority_option")
+			% TranslationServer.translate("mailbox.priority.normal")
+		)
+	)
 	assert_str(MailboxText.category_label("unknown")).is_empty()
 
 
 ## 前提: タブの未読数。期待: 1 以上だけ「（n）」を付ける。「未読 N」は 0 で空（非表示の判定）。
 func test_tab_and_unread_text() -> void:
-	assert_str(MailboxText.tab_text("報酬", 2)).is_equal("報酬（2）")
+	assert_str(MailboxText.tab_text("報酬", 2)).is_equal(
+		TranslationServer.translate("mailbox.list.tab_label") % ["報酬", 2]
+	)
 	assert_str(MailboxText.tab_text("報酬", 0)).is_equal("報酬")
-	assert_str(MailboxText.unread_text(4)).is_equal("未読 4")
+	assert_str(MailboxText.unread_text(4)).is_equal(
+		TranslationServer.translate("mailbox.list.unread_count") % 4
+	)
 	assert_str(MailboxText.unread_text(0)).is_empty()
 
 
@@ -44,9 +91,13 @@ func test_format_datetime() -> void:
 
 ## 前提: 期限の文字列。期待: 空は「期限なし」、読めれば「期限 MM/DD HH:mm」、読めないは文字列をそのまま添える。
 func test_expires_text() -> void:
-	assert_str(MailboxText.expires_text("")).is_equal("期限なし")
-	assert_str(MailboxText.expires_text("2027-01-03 18:30:00")).is_equal("期限 01/03 18:30")
-	assert_str(MailboxText.expires_text("そのうち")).is_equal("期限 そのうち")
+	assert_str(MailboxText.expires_text("")).is_equal(MailboxText.no_expiry())
+	assert_str(MailboxText.expires_text("2027-01-03 18:30:00")).is_equal(
+		TranslationServer.translate("mailbox.common.expires_text") % "01/03 18:30"
+	)
+	assert_str(MailboxText.expires_text("そのうち")).is_equal(
+		TranslationServer.translate("mailbox.common.expires_text") % "そのうち"
+	)
 
 
 ## 前提: ラベルが一部空のメール。期待: 空の項目は区切りごと省く。送信者は sender_name、無ければ sender_type_label。
@@ -79,20 +130,32 @@ func test_priority_color() -> void:
 ## 前提: 添付の件数。期待: 最大件数を超えた分だけ「ほか N 件」。数量は桁区切り。
 func test_more_and_amount_text() -> void:
 	assert_str(MailboxText.more_text(2, 2)).is_empty()
-	assert_str(MailboxText.more_text(5, 2)).is_equal("ほか 3 件")
+	assert_str(MailboxText.more_text(5, 2)).is_equal(
+		TranslationServer.translate("mailbox.list.more_count") % 3
+	)
 	assert_str(MailboxText.amount_text(5000)).is_equal("×5,000")
-	assert_str(MailboxText.receive_all_count_text(6)).is_equal("6 件のメールを受け取りました")
+	assert_str(MailboxText.receive_all_count_text(6)).is_equal(
+		TranslationServer.translate("mailbox.result.count_text") % 6
+	)
 
 
 ## 前提: 一括受け取りの確認の対象と絞り込み。期待: すべて・カテゴリ名の文。注意文は優先度・未読・ロックのどれかが有効なときだけ。
 func test_bulk_confirm_text() -> void:
-	assert_str(MailboxText.bulk_confirm_text("")).is_equal("すべてのカテゴリの未受け取りのメールを、\nまとめて受け取ります。")
+	assert_str(MailboxText.bulk_confirm_text("")).is_equal(
+		TranslationServer.translate("mailbox.confirm.bulk_text") % MailboxText.all_categories()
+	)
 	assert_str(MailboxText.bulk_confirm_text("reward")).is_equal(
-		"カテゴリ「報酬」の未受け取りのメールを、\nまとめて受け取ります。"
+		(
+			TranslationServer.translate("mailbox.confirm.bulk_text")
+			% (
+				TranslationServer.translate("mailbox.confirm.category_target")
+				% TranslationServer.translate("mailbox.category.reward")
+			)
+		)
 	)
 	assert_str(MailboxText.bulk_confirm_note(MailFilter.new("reward"))).is_empty()
 	assert_str(MailboxText.bulk_confirm_note(MailFilter.new("", "urgent"))).is_equal(
-		"優先度・未読・ロックの絞り込みは一括受け取りには反映されません。"
+		MailboxText.bulk_filter_note()
 	)
 	assert_str(MailboxText.bulk_confirm_note(MailFilter.new("", "", true))).is_not_empty()
 	assert_str(MailboxText.bulk_confirm_note(MailFilter.new("", "", false, true))).is_not_empty()
@@ -115,16 +178,24 @@ func test_merge_views_sums_by_type_and_id() -> void:
 ## 前提: メール固有のエラーコード。期待: 5 つは専用の文。receive_all の 20001 だけ別文。20003 など他は ErrorMessages。
 func test_error_text_by_code() -> void:
 	var op := MailboxText.Op.RECEIVE
-	assert_str(MailboxText.error_text(_business(20001), op)).is_equal("メールが見つかりません")
+	assert_str(MailboxText.error_text(_business(20001), op)).is_equal(
+		TranslationServer.translate("mailbox.error.not_found")
+	)
 	assert_str(MailboxText.error_text(_business(20001), MailboxText.Op.RECEIVE_ALL)).is_equal(
-		"受け取るものがありません"
+		MailboxText.nothing_to_receive()
 	)
-	assert_str(MailboxText.error_text(_business(20002), op)).is_equal("すでに受け取り済みです")
+	assert_str(MailboxText.error_text(_business(20002), op)).is_equal(
+		TranslationServer.translate("mailbox.error.already_received")
+	)
 	assert_str(MailboxText.error_text(_business(20004), MailboxText.Op.LOCK)).is_equal(
-		"このメールは削除されています"
+		TranslationServer.translate("mailbox.error.already_deleted")
 	)
-	assert_str(MailboxText.error_text(_business(20005), op)).is_equal("期限が切れています")
-	assert_str(MailboxText.error_text(_business(99999), op)).is_equal("受け取れませんでした。しばらくしてからお試しください")
+	assert_str(MailboxText.error_text(_business(20005), op)).is_equal(
+		TranslationServer.translate("mailbox.error.expired")
+	)
+	assert_str(MailboxText.error_text(_business(99999), op)).is_equal(
+		TranslationServer.translate("mailbox.error.internal")
+	)
 	# それ以外は ErrorMessages に任せる
 	assert_str(MailboxText.error_text(_business(20003), op)).is_equal(
 		ErrorMessages.text(_business(20003))
@@ -134,7 +205,9 @@ func test_error_text_by_code() -> void:
 	# 99999 は HTTP が 500 系（SERVER_ERROR）でも同じ文（Kind を問わず error_code で分類する）
 	var server := AppError.new(AppError.Kind.SERVER_ERROR)
 	server.error_code = 99999
-	assert_str(MailboxText.error_text(server, op)).is_equal("受け取れませんでした。しばらくしてからお試しください")
+	assert_str(MailboxText.error_text(server, op)).is_equal(
+		TranslationServer.translate("mailbox.error.internal")
+	)
 
 
 ## 前提: エラー。期待: メール固有の 4 つ（20001・20002・20004・20005）は再試行なし。99999・通信断・それ以外の BUSINESS は再試行あり。
@@ -159,10 +232,10 @@ func test_show_error_controls_retry_button() -> void:
 	var label: Label = auto_free(Label.new())
 	var retry: Button = auto_free(Button.new())
 	MailboxText.show_error(label, retry, _business(20002), MailboxText.Op.RECEIVE)
-	assert_str(label.text).is_equal("すでに受け取り済みです")
+	assert_str(label.text).is_equal(TranslationServer.translate("mailbox.error.already_received"))
 	assert_bool(retry.visible).is_false()
 	MailboxText.show_error(label, retry, AppError.new(AppError.Kind.NETWORK), MailboxText.Op.LIST)
-	assert_str(label.text).is_equal("通信できませんでした。電波の良い場所でお試しください")
+	assert_str(label.text).is_equal(TranslationServer.translate("error.network"))
 	assert_bool(retry.visible).is_true()
 	MailboxText.show_error(label, retry, _business(99999), MailboxText.Op.RECEIVE)
 	assert_bool(retry.visible).is_true()
@@ -194,7 +267,9 @@ func test_show_error_announces_in_dedicated_branch() -> void:
 	assert_int(after_dedicated.size()).is_equal(1)
 	assert_object(after_dedicated[0][0]).is_same(dedicated)
 	assert_object(after_dedicated[0][1]).is_same(label)
-	assert_str(dedicated_text).is_equal("すでに受け取り済みです")
+	assert_str(dedicated_text).is_equal(
+		TranslationServer.translate("mailbox.error.already_received")
+	)
 	assert_int(after_network).is_equal(2)
 	assert_int(shown.size()).is_equal(2)
 
@@ -205,9 +280,12 @@ func test_show_error_dedicated_branch_stops_countdown() -> void:
 	var limited := AppError.new(AppError.Kind.RATE_LIMITED)
 	limited.retry_after = 1
 	var cases := [
-		[_business(20002), "すでに受け取り済みです"],
-		[_business(99999), "受け取れませんでした。しばらくしてからお試しください"],
-		[AppError.new(AppError.Kind.SESSION_EXPIRED), "ログイン情報が無効になりました。最初からやり直します"],
+		[_business(20002), TranslationServer.translate("mailbox.error.already_received")],
+		[_business(99999), TranslationServer.translate("mailbox.error.internal")],
+		[
+			AppError.new(AppError.Kind.SESSION_EXPIRED),
+			TranslationServer.translate("error.session_expired")
+		],
 	]
 	for item in cases:
 		var label: Label = auto_free(Label.new())

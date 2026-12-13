@@ -5,45 +5,15 @@
 ##   メール固有の 5 つ以外は ErrorMessages.text に任せる。サーバーの message には頼らない（本番ではマスクされる）。
 ## 注意: タブ・優先度の選択肢の文字は、サーバーの Category::label・Priority::label と同じ文字の固定値
 ##   （二重管理。MB-P6）。0 件のカテゴリもタブに出すため。
+## 翻訳: client-localization（docs/design/client-localization/client_design.md 6 節 PR4）で tr() に移行した。
+##       `*_text.gd` は `static func` だけで Node のインスタンスを持たないので、`tr()`（`Object.tr()`）ではなく
+##       `TranslationServer.translate(key)` を使う（settings_text.gd・error_messages.gd と同じ理由）。
+##       `%d`・`%s` の差し込みは、引数が 1 つだけなので `%` 演算子をそのまま使う（5-1 節の既定案）。
 class_name MailboxText
 extends RefCounted
 
 ## エラーを出した操作（20001 の文が receive_all だけ違う）
 enum Op { LIST, OPEN, RECEIVE, RECEIVE_ALL, LOCK }
-
-const BACK := "戻る"
-const TITLE := "メール"
-const REFRESHING := "更新中…"
-const LOADING := "読み込み中…"
-const TAB_ALL := "すべて"
-const PRIORITY_ALL := "優先度：すべて"
-const UNREAD_ONLY := "未読のみ"
-const LOCKED_ONLY := "ロック中のみ"
-const CLEAR_FILTER := "絞り込みを解除"
-const EMPTY := "メールがありません"
-const EMPTY_FILTERED := "条件に合うメールがありません"
-const LOCK_LABEL := "ロック"
-const NO_CONTENT := "添付なし"
-const RECEIVED := "受け取り済み"
-const NO_EXPIRY := "期限なし"
-const ATTACHMENT := "添付"
-const RECEIVE := "受け取る"
-const RECEIVING := "受け取り中…"
-const ALREADY_RECEIVED_NOTICE := "受け取り済みです"
-const NO_CONTENT_NOTICE := "添付はありません"
-const UNRECEIVABLE_NOTICE := "このメールの添付はアプリでは受け取れません"
-const LOCK_ACTION := "ロックする"
-const UNLOCK_ACTION := "ロックを解除"
-const PROCESSING := "処理中…"
-const CLOSE := "閉じる"
-const RETRY := "再試行"
-const RESULT_HEADING := "受け取りました"
-const RECEIVE_ALL_BUTTON := "一括受け取り"
-const ALL_CATEGORIES := "すべてのカテゴリ"
-const BULK_FILTER_NOTE := "優先度・未読・ロックの絞り込みは一括受け取りには反映されません。"
-const CANCEL := "やめる"
-const OPEN_FAILED := "既読を記録できませんでした"
-const NOTHING_TO_RECEIVE := "受け取るものがありません"
 
 ## 優先度の色が読めないとき（応答の priority_color が空・不正）の灰
 const FALLBACK_PRIORITY_COLOR := Color("#6C757D")
@@ -52,48 +22,197 @@ const PANEL_BG := Color(0.07, 0.11, 0.2, 0.92)
 const PANEL_BORDER := Color(0.45, 0.6, 0.85, 0.7)
 const PANEL_SELECTED_BG := Color(0.2, 0.4, 0.7, 0.95)
 
-const _CATEGORY_LABELS := {
-	"system": "システム",
-	"battle": "戦闘レポート",
-	"alliance": "アライアンス",
-	"friend": "フレンド",
-	"trade": "取引",
-	"reward": "報酬",
-	"personal": "個人",
+## カテゴリ・優先度のコード → 翻訳キー（値そのものは持たず、CSV（assets/i18n/text.csv）から引く）
+const _CATEGORY_KEYS := {
+	"system": "mailbox.category.system",
+	"battle": "mailbox.category.battle",
+	"alliance": "mailbox.category.alliance",
+	"friend": "mailbox.category.friend",
+	"trade": "mailbox.category.trade",
+	"reward": "mailbox.category.reward",
+	"personal": "mailbox.category.personal",
 }
-const _PRIORITY_LABELS := {"urgent": "緊急", "important": "重要", "normal": "通常"}
+const _PRIORITY_KEYS := {
+	"urgent": "mailbox.priority.urgent",
+	"important": "mailbox.priority.important",
+	"normal": "mailbox.priority.normal",
+}
+## メール固有のエラー文のキー（error_text が分類ごとに引く）
+const _ERROR_KEYS := {
+	"not_found": "mailbox.error.not_found",
+	"already_received": "mailbox.error.already_received",
+	"already_deleted": "mailbox.error.already_deleted",
+	"expired": "mailbox.error.expired",
+	"internal": "mailbox.error.internal",
+}
 const _META_SEPARATOR := "｜"
+
+
+static func back() -> String:
+	return TranslationServer.translate("mailbox.common.back")
+
+
+static func title() -> String:
+	return TranslationServer.translate("mailbox.list.title")
+
+
+static func refreshing() -> String:
+	return TranslationServer.translate("mailbox.list.refreshing")
+
+
+static func loading() -> String:
+	return TranslationServer.translate("mailbox.list.loading")
+
+
+static func tab_all() -> String:
+	return TranslationServer.translate("mailbox.list.tab_all")
+
+
+static func priority_all() -> String:
+	return TranslationServer.translate("mailbox.filter.priority_all")
+
+
+static func unread_only() -> String:
+	return TranslationServer.translate("mailbox.filter.unread_only")
+
+
+static func locked_only() -> String:
+	return TranslationServer.translate("mailbox.filter.locked_only")
+
+
+static func clear_filter() -> String:
+	return TranslationServer.translate("mailbox.filter.clear")
+
+
+static func empty() -> String:
+	return TranslationServer.translate("mailbox.list.empty")
+
+
+static func empty_filtered() -> String:
+	return TranslationServer.translate("mailbox.list.empty_filtered")
+
+
+static func lock_label() -> String:
+	return TranslationServer.translate("mailbox.list.lock_label")
+
+
+static func no_content() -> String:
+	return TranslationServer.translate("mailbox.common.no_content")
+
+
+static func received() -> String:
+	return TranslationServer.translate("mailbox.list.received")
+
+
+static func no_expiry() -> String:
+	return TranslationServer.translate("mailbox.common.no_expiry")
+
+
+static func attachment() -> String:
+	return TranslationServer.translate("mailbox.detail.attachment")
+
+
+static func receive() -> String:
+	return TranslationServer.translate("mailbox.detail.receive_button")
+
+
+static func receiving() -> String:
+	return TranslationServer.translate("mailbox.common.receiving")
+
+
+static func already_received_notice() -> String:
+	return TranslationServer.translate("mailbox.detail.already_received_notice")
+
+
+static func no_content_notice() -> String:
+	return TranslationServer.translate("mailbox.detail.no_content_notice")
+
+
+static func unreceivable_notice() -> String:
+	return TranslationServer.translate("mailbox.detail.unreceivable_notice")
+
+
+static func lock_action() -> String:
+	return TranslationServer.translate("mailbox.detail.lock_action")
+
+
+static func unlock_action() -> String:
+	return TranslationServer.translate("mailbox.detail.unlock_action")
+
+
+static func processing() -> String:
+	return TranslationServer.translate("mailbox.detail.processing")
+
+
+static func close() -> String:
+	return TranslationServer.translate("mailbox.common.close")
+
+
+static func retry() -> String:
+	return TranslationServer.translate("mailbox.common.retry")
+
+
+static func result_heading() -> String:
+	return TranslationServer.translate("mailbox.result.heading")
+
+
+static func receive_all_button() -> String:
+	return TranslationServer.translate("mailbox.list.receive_all_button")
+
+
+static func all_categories() -> String:
+	return TranslationServer.translate("mailbox.confirm.all_categories")
+
+
+static func bulk_filter_note() -> String:
+	return TranslationServer.translate("mailbox.confirm.bulk_filter_note")
+
+
+static func cancel() -> String:
+	return TranslationServer.translate("mailbox.confirm.cancel")
+
+
+static func open_failed() -> String:
+	return TranslationServer.translate("mailbox.detail.open_failed")
+
+
+static func nothing_to_receive() -> String:
+	return TranslationServer.translate("mailbox.confirm.nothing_to_receive")
 
 
 ## カテゴリのラベル（空・未知は空文字）。
 static func category_label(category: String) -> String:
-	return str(_CATEGORY_LABELS.get(category, ""))
+	if not _CATEGORY_KEYS.has(category):
+		return ""
+	return TranslationServer.translate(str(_CATEGORY_KEYS[category]))
 
 
 ## 優先度のラベル（空・未知は空文字）。
 static func priority_label(priority: String) -> String:
-	return str(_PRIORITY_LABELS.get(priority, ""))
+	if not _PRIORITY_KEYS.has(priority):
+		return ""
+	return TranslationServer.translate(str(_PRIORITY_KEYS[priority]))
 
 
 ## 優先度の選択肢の文字（OptionButton）。priority は空ならすべて。
 static func priority_option_text(priority: String) -> String:
 	if priority == "":
-		return PRIORITY_ALL
-	return "優先度：" + priority_label(priority)
+		return priority_all()
+	return TranslationServer.translate("mailbox.filter.priority_option") % priority_label(priority)
 
 
 ## タブの文字「<ラベル>（<未読数>）」。未読数 0 以下は数を付けない。
 static func tab_text(label: String, unread: int) -> String:
 	if unread <= 0:
 		return label
-	return "%s（%d）" % [label, unread]
+	return TranslationServer.translate("mailbox.list.tab_label") % [label, unread]
 
 
 ## ヘッダー右の「未読 N」。0 以下は空（非表示にする側の判定にも使う）。
 static func unread_text(total_unread: int) -> String:
 	if total_unread <= 0:
 		return ""
-	return "未読 %d" % total_unread
+	return TranslationServer.translate("mailbox.list.unread_count") % total_unread
 
 
 ## サーバーの日時の文字列（"2026-12-04 18:30:00"・"2026-12-04T18:30:00Z" など）を「MM/DD HH:mm」にする。
@@ -117,9 +236,12 @@ static func format_datetime(text: String) -> String:
 ## 期限の文字。受け取り済みの表示は呼び出し側。空は「期限なし」、読めない文字列はそのまま添える。
 static func expires_text(expires_at: String) -> String:
 	if expires_at == "":
-		return NO_EXPIRY
+		return no_expiry()
 	var formatted := format_datetime(expires_at)
-	return "期限 " + (formatted if formatted != "" else expires_at)
+	return (
+		TranslationServer.translate("mailbox.common.expires_text")
+		% (formatted if formatted != "" else expires_at)
+	)
 
 
 ## 一覧の 2 行目・詳細の 2 行目「カテゴリ｜優先度｜送信者｜作成日時」。null・空の項目は区切りごと省く。
@@ -145,7 +267,7 @@ static func priority_color(hex: String) -> Color:
 static func more_text(total: int, max_shown: int) -> String:
 	if total <= max_shown:
 		return ""
-	return "ほか %d 件" % (total - max_shown)
+	return TranslationServer.translate("mailbox.list.more_count") % (total - max_shown)
 
 
 ## 「×数量」（桁区切り）。
@@ -155,21 +277,24 @@ static func amount_text(amount: int) -> String:
 
 ## 一括結果の見出しの下の文「N 件のメールを受け取りました」。
 static func receive_all_count_text(total_count: int) -> String:
-	return "%d 件のメールを受け取りました" % total_count
+	return TranslationServer.translate("mailbox.result.count_text") % total_count
 
 
 ## 一括受け取りの確認の本文。category が空なら「すべてのカテゴリ」、あれば「カテゴリ「報酬」」。
 static func bulk_confirm_text(category: String) -> String:
-	var target := ALL_CATEGORIES
+	var target := all_categories()
 	if category != "":
-		target = "カテゴリ「%s」" % category_label(category)
+		target = (
+			TranslationServer.translate("mailbox.confirm.category_target")
+			% category_label(category)
+		)
 	# 「、」の後ろで改行する（幅 936 で「まとめ／て」と中途半端に折り返されるのを避ける）
-	return "%sの未受け取りのメールを、\nまとめて受け取ります。" % target
+	return TranslationServer.translate("mailbox.confirm.bulk_text") % target
 
 
 ## 一括の確認の注意文。優先度・未読のみ・ロック中のみのどれかが有効なときだけ（なければ空）。
 static func bulk_confirm_note(filter: MailFilter) -> String:
-	return BULK_FILTER_NOTE if filter.has_non_category_condition() else ""
+	return bulk_filter_note() if filter.has_non_category_condition() else ""
 
 
 ## 同じ種別・ID の添付の数量を合算する（一括の結果の表示だけ。順序は最初に出た順。MB-P4）。
@@ -201,15 +326,19 @@ static func merge_views(views: Array[MailContentView]) -> Array[MailContentView]
 static func error_text(error: AppError, op: Op) -> String:
 	match MailboxError.classify(error):
 		MailboxError.Type.NOT_FOUND:
-			return NOTHING_TO_RECEIVE if op == Op.RECEIVE_ALL else "メールが見つかりません"
+			return (
+				nothing_to_receive()
+				if op == Op.RECEIVE_ALL
+				else TranslationServer.translate(str(_ERROR_KEYS["not_found"]))
+			)
 		MailboxError.Type.ALREADY_RECEIVED:
-			return "すでに受け取り済みです"
+			return TranslationServer.translate(str(_ERROR_KEYS["already_received"]))
 		MailboxError.Type.ALREADY_DELETED:
-			return "このメールは削除されています"
+			return TranslationServer.translate(str(_ERROR_KEYS["already_deleted"]))
 		MailboxError.Type.EXPIRED:
-			return "期限が切れています"
+			return TranslationServer.translate(str(_ERROR_KEYS["expired"]))
 		MailboxError.Type.INTERNAL:
-			return "受け取れませんでした。しばらくしてからお試しください"
+			return TranslationServer.translate(str(_ERROR_KEYS["internal"]))
 	return ErrorMessages.text(error)
 
 

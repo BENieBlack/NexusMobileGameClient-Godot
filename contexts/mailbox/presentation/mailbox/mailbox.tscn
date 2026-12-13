@@ -81,7 +81,7 @@ custom_minimum_size = Vector2(160, 68)
 layout_mode = 2
 size_flags_vertical = 4
 theme_override_font_sizes/font_size = 34
-text = "戻る"
+text = "mailbox.common.back"
 
 [node name="TitleLabel" type="Label" parent="Margin/Root/Header/HeaderRow"]
 layout_mode = 2
@@ -89,7 +89,7 @@ size_flags_horizontal = 3
 size_flags_vertical = 4
 mouse_filter = 2
 theme_override_font_sizes/font_size = 46
-text = "メール"
+text = "mailbox.list.title"
 horizontal_alignment = 1
 
 [node name="UnreadLabel" type="Label" parent="Margin/Root/Header/HeaderRow"]
@@ -126,14 +126,14 @@ layout_mode = 2
 size_flags_horizontal = 3
 theme_override_font_sizes/font_size = 28
 toggle_mode = true
-text = "未読のみ"
+text = "mailbox.filter.unread_only"
 
 [node name="LockedOnlyButton" type="Button" parent="Margin/Root/FilterRow"]
 layout_mode = 2
 size_flags_horizontal = 3
 theme_override_font_sizes/font_size = 28
 toggle_mode = true
-text = "ロック中のみ"
+text = "mailbox.filter.locked_only"
 
 [node name="ListArea" type="Control" parent="Margin/Root"]
 layout_mode = 2
@@ -177,7 +177,7 @@ custom_minimum_size = Vector2(360, 96)
 layout_mode = 2
 size_flags_horizontal = 4
 theme_override_font_sizes/font_size = 40
-text = "再試行"
+text = "mailbox.common.retry"
 
 [node name="EmptyBox" type="VBoxContainer" parent="Margin/Root/ListArea"]
 visible = false
@@ -195,7 +195,7 @@ alignment = 1
 layout_mode = 2
 mouse_filter = 2
 theme_override_font_sizes/font_size = 40
-text = "メールがありません"
+text = "mailbox.list.empty"
 horizontal_alignment = 1
 autowrap_mode = 3
 
@@ -205,7 +205,7 @@ custom_minimum_size = Vector2(480, 96)
 layout_mode = 2
 size_flags_horizontal = 4
 theme_override_font_sizes/font_size = 36
-text = "絞り込みを解除"
+text = "mailbox.filter.clear"
 
 [node name="BottomBar" type="Control" parent="Margin/Root"]
 custom_minimum_size = Vector2(0, 88)
@@ -220,7 +220,7 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 theme_override_font_sizes/font_size = 34
-text = "一括受け取り"
+text = "mailbox.list.receive_all_button"
 
 [node name="Overlay" type="Control" parent="."]
 visible = false

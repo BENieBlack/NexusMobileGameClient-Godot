@@ -70,7 +70,7 @@ func update_tabs(mail_list: MailList) -> void:
 	for category in _tab_buttons:
 		var button: Button = _tab_buttons[category]
 		if category == "":
-			button.text = MailboxText.tab_text(MailboxText.TAB_ALL, mail_list.total_unread)
+			button.text = MailboxText.tab_text(MailboxText.tab_all(), mail_list.total_unread)
 		else:
 			button.text = MailboxText.tab_text(
 				MailboxText.category_label(category), mail_list.unread_count_of(category)
@@ -89,7 +89,7 @@ func _build_tabs(tabs_box: HBoxContainer) -> void:
 		button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		button.add_theme_font_size_override("font_size", 28)
 		button.text = (
-			MailboxText.TAB_ALL if category == "" else MailboxText.category_label(category)
+			MailboxText.tab_all() if category == "" else MailboxText.category_label(category)
 		)
 		MailboxText.style_toggle(button)
 		button.pressed.connect(_on_tab_pressed.bind(category))

@@ -51,7 +51,7 @@ func setup(mail: MailItem, views: Array[MailContentView]) -> void:
 	_apply_panel_style(mail.is_unread)
 	_build_contents(mail, views)
 	if mail.is_received:
-		_status_label.text = MailboxText.RECEIVED
+		_status_label.text = MailboxText.received()
 	else:
 		_status_label.text = MailboxText.expires_text(mail.expires_at)
 
@@ -83,7 +83,7 @@ func _build_contents(mail: MailItem, views: Array[MailContentView]) -> void:
 		child.queue_free()
 	_content_box.modulate.a = 0.5 if mail.is_received else 1.0
 	if views.is_empty():
-		_content_box.add_child(_make_label(MailboxText.NO_CONTENT, 30))
+		_content_box.add_child(_make_label(MailboxText.no_content(), 30))
 		return
 	for i in range(mini(views.size(), MAX_SHOWN_CONTENTS)):
 		_content_box.add_child(_make_content(views[i]))

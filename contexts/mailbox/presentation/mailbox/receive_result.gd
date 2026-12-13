@@ -31,15 +31,15 @@ func _ready() -> void:
 
 ## 結果を出す。sub_text が空でなければ見出しの下に出す（一括の件数）。views が空なら「添付はありません」。
 func show_result(sub_text: String, views: Array[MailContentView]) -> void:
-	_heading_label.text = MailboxText.RESULT_HEADING
+	_heading_label.text = MailboxText.result_heading()
 	for child in _row_list.get_children():
 		_row_list.remove_child(child)
 		child.queue_free()
 	var sub := sub_text
 	if views.is_empty() and sub == "":
-		sub = MailboxText.NO_CONTENT_NOTICE
+		sub = MailboxText.no_content_notice()
 	elif views.is_empty():
-		sub += "\n" + MailboxText.NO_CONTENT_NOTICE
+		sub += "\n" + MailboxText.no_content_notice()
 	_sub_label.text = sub
 	_sub_label.visible = sub != ""
 	for view in views:

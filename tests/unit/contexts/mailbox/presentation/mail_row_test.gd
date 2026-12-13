@@ -1,9 +1,22 @@
 ## MailRow（一覧の 1 行。client_design.md 1-3・1-7・8-1）と、メール画面のシーンの検査の単体テスト。
+## 翻訳移行（client-localization client_design.md 6 節 PR4）: ロケールはテスト間で共有されるエンジンの状態なので、
+## before_test で ja に固定し、after_test で元に戻す（error_messages_test.gd・2-9 節と同じ考え方）。
 extends GdUnitTestSuite
 
 const ROW_SCENE := "res://contexts/mailbox/presentation/mailbox/mail_row.tscn"
 const MAILBOX_SCENE := "res://contexts/mailbox/presentation/mailbox/mailbox.tscn"
 const DETAIL_SCENE := "res://contexts/mailbox/presentation/mailbox/mail_detail.tscn"
+
+var _saved_locale: String = ""
+
+
+func before_test() -> void:
+	_saved_locale = TranslationServer.get_locale()
+	TranslationServer.set_locale(LocaleCode.DEFAULT)
+
+
+func after_test() -> void:
+	TranslationServer.set_locale(_saved_locale)
 
 
 func _row(mail: MailItem, views: Array[MailContentView] = []) -> MailRow:
