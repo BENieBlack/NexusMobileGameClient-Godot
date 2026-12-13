@@ -7,10 +7,11 @@
 ##      通信断・タイムアウトは NETWORK、HTTP 200 以外は SERVER_ERROR（ApiClient が分類する）
 ##   3. 本文を UTF-8 の文字列にする。空（空白だけを含む）は PARSE の失敗
 ## 命名: 通信先が JSON API ではなく静的ファイルなので *_api_repository ではなく *_http_repository とした。
+## 翻訳: client-localization（docs/design/client-localization/client_design.md 6 節 PR3・0 節 m）で
+##       LOCAL の message を tr() 化した。RefCounted の static func から tr() は呼べないため
+##       TranslationServer.translate(key) を使う（settings_text.gd と同じ理由）。
 class_name AgreementDocumentHttpRepository
 extends AgreementDocumentRepository
-
-const INVALID_URL_MESSAGE := "規約の URL が正しくありません"
 
 var _api_client: ApiClient
 
@@ -19,12 +20,17 @@ func _init(api_client: ApiClient) -> void:
 	_api_client = api_client
 
 
+## URL が解決できない（空など）ときの失敗の文言。
+static func invalid_url_message() -> String:
+	return TranslationServer.translate("agreement.invalid_url")
+
+
 func fetch_document(url: String) -> FetchAgreementDocumentResult:
 	# --- 1. URL の解決 ---
 	var resolved := resolve_url(url, ApiConfig.api_origin())
 	if resolved == "":
 		return FetchAgreementDocumentResult.new(
-			"", AppError.new(AppError.Kind.LOCAL, INVALID_URL_MESSAGE)
+			"", AppError.new(AppError.Kind.LOCAL, invalid_url_message())
 		)
 
 	# --- 2. 取得 ---

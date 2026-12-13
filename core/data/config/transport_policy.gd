@@ -28,8 +28,11 @@ const _INSECURE_SCHEMES := ["http", "ws"]
 
 ## http / ws を許すか。debug ビルド（エディタ・debug の書き出し・ヘッドレス）で真、release で偽。
 ## 「製品は https のみ」の定義の唯一の場所（MasterBaseUrl.allow_insecure_default() もこれを呼ぶ）。
+## debug ビルドかどうかの判定そのものは core/domain/debug_build.gd の DebugBuild.is_debug()
+## （OS.is_debug_build() を返す状態なしの純粋関数）に委ね、他の層（core/presentation の
+## ErrorMessages）と同じ判定を共有する（複製しない）。
 static func allow_insecure_default() -> bool:
-	return OS.is_debug_build()
+	return DebugBuild.is_debug()
 
 
 ## url を検査する。通れば REASON_NONE、通らなければ理由コード。

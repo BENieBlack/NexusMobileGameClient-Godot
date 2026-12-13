@@ -183,13 +183,13 @@ func test_body_fetch_failure_does_not_emit_displayed() -> void:
 ## 前提: URL が不正（LOCAL の失敗）。期待: LOCAL の文がそのまま出て、既読にならない。
 func test_body_local_failure_shows_message() -> void:
 	_body_api.result = FetchInformationBodyResult.new(
-		"", AppError.new(AppError.Kind.LOCAL, InformationText.CONTENT_UNREADABLE)
+		"", AppError.new(AppError.Kind.LOCAL, InformationText.content_unreadable_message())
 	)
 	var ids: Array[int] = []
 	var body := await _open_body(ids)
 	await body.open(_entry(true).item)
 	var status := _label(body, "VBox/Panel/Content/BodyArea/StatusBox/StatusLabel")
-	assert_str(status.text).is_equal("お知らせの内容を表示できませんでした")
+	assert_str(status.text).is_equal(InformationText.content_unreadable_message())
 	assert_array(ids).is_empty()
 
 
