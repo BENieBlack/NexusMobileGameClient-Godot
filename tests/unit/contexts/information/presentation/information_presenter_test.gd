@@ -65,12 +65,21 @@ class GatedBody:
 		return result
 
 
+var _saved_locale: String = ""
+
+
 func before_test() -> void:
+	_saved_locale = TranslationServer.get_locale()
+	TranslationServer.set_locale(LocaleCode.DEFAULT)
 	_list_api = GatedList.new()
 	_body_api = GatedBody.new()
 	_memory = LocalInformationRepository.new()
 	_read = FakeInformationRepositories.FakeRead.new()
 	_router = ScreenTestDoubles.FakeRouter.new()
+
+
+func after_test() -> void:
+	TranslationServer.set_locale(_saved_locale)
 
 
 func _item(id: int, category: String = "important") -> SysInformation:

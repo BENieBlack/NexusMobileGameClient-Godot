@@ -21,10 +21,18 @@ class FakeItems:
 var _repository: LocalLoginBonusStateRepository
 var _items: FakeItems
 
+var _saved_locale: String = ""
+
 
 func before_test() -> void:
+	_saved_locale = TranslationServer.get_locale()
+	TranslationServer.set_locale(LocaleCode.DEFAULT)
 	_repository = LocalLoginBonusStateRepository.new()
 	_items = FakeItems.new()
+
+
+func after_test() -> void:
+	TranslationServer.set_locale(_saved_locale)
 
 
 func _use_case(items: MstItemRepository) -> GetLoginBonusDisplaysUseCase:

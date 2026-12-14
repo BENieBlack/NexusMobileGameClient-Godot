@@ -38,10 +38,19 @@ class SlowFetchRepository:
 		return await super()
 
 
+var _saved_locale: String = ""
+
+
 func before_test() -> void:
+	_saved_locale = TranslationServer.get_locale()
+	TranslationServer.set_locale(LocaleCode.DEFAULT)
 	_repository = FakeAgreementRepository.new()
 	_document_repository = FakeAgreementDocumentRepository.new()
 	_router = ScreenTestDoubles.FakeRouter.new()
+
+
+func after_test() -> void:
+	TranslationServer.set_locale(_saved_locale)
 
 
 ## 偽の依存で規約画面を作って載せる（_ready で取得を始める）。

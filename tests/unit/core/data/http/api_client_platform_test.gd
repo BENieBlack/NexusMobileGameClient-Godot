@@ -9,12 +9,21 @@ var _client: FakeApiClient
 var _auth: FakeApiClient.FakeAuth
 var _master_hash: FakeApiClient.FakeMasterHash
 
+## Accept-Language は ApiConfig.language()（= TranslationServer のロケール由来）なので、OS のロケールに左右されないよう ja に固定する
+var _saved_locale: String = ""
+
 
 func before_test() -> void:
+	_saved_locale = TranslationServer.get_locale()
+	TranslationServer.set_locale(LocaleCode.DEFAULT)
 	_client = auto_free(FakeApiClient.new())
 	_auth = FakeApiClient.FakeAuth.new(OLD_TOKEN, "old-refresh")
 	_master_hash = FakeApiClient.FakeMasterHash.new("")
 	_client.configure(_auth, _master_hash)
+
+
+func after_test() -> void:
+	TranslationServer.set_locale(_saved_locale)
 
 
 ## 前提: platform を Google にして configure。操作: 認証あり・なし・GET の request。
@@ -71,7 +80,7 @@ func test_download_does_not_send_x_platform() -> void:
 	assert_str(FakeApiClient.header_value(_client.calls[0]["headers"], "X-Platform")).is_empty()
 
 
-## 前提: 認証あり・なし・GET の request。期待: どれにも Accept-Language: ja が付く（言語は固定。
+## 前提: ロケールを ja に固定し、認証あり・なし・GET の request。期待: どれにも Accept-Language: ja が付く（
 ## X-Platform を空にしても付く＝付けない状態は作らない）。
 func test_request_sends_accept_language_on_every_request() -> void:
 	_client.handler = func(_m, _u, _h, _b): return FakeApiClient.response(200, {})

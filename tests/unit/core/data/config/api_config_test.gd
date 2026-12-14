@@ -210,8 +210,14 @@ func test_platform_reads_environment_then_project_setting() -> void:
 	ProjectSettings.set_setting(ApiConfig.SETTING_PLATFORM, saved)
 
 
-## 前提: 環境変数 NEXUS_LANGUAGE を設定しても。期待: language() は常に "ja"（固定。上書きしない）。
-func test_language_is_fixed_ja() -> void:
+## 前提: TranslationServer のロケールを en・ja・en 系の地域付き・未対応言語・空にして、環境変数 NEXUS_LANGUAGE は ja 以外を入れる。
+## 期待: language() は LocaleCode.normalize(現在のロケール)（"en"/"ja"、未対応・空は ja）。環境変数では上書きされない。
+func test_language_follows_translation_server_locale() -> void:
+	var saved_locale := TranslationServer.get_locale()
 	OS.set_environment("NEXUS_LANGUAGE", "en")
-	assert_str(ApiConfig.language()).is_equal("ja")
+	var expected := {"en": "en", "ja": "ja", "en_US": "en", "fr_FR": "ja", "": "ja"}
+	for locale in expected:
+		TranslationServer.set_locale(locale)
+		assert_str(ApiConfig.language()).is_equal(expected[locale])
 	OS.unset_environment("NEXUS_LANGUAGE")
+	TranslationServer.set_locale(saved_locale)
