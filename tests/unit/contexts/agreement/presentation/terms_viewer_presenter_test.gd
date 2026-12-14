@@ -12,10 +12,18 @@ var _repository: FakeAgreementDocumentRepository
 var _viewer: TermsViewerPresenter
 var _opened: Array[String] = []
 
+var _saved_locale: String = ""
+
 
 func before_test() -> void:
+	_saved_locale = TranslationServer.get_locale()
+	TranslationServer.set_locale(LocaleCode.DEFAULT)
 	_repository = FakeAgreementDocumentRepository.new()
 	_opened = []
+
+
+func after_test() -> void:
+	TranslationServer.set_locale(_saved_locale)
 
 
 ## 偽の依存で閲覧画面を作って載せる（_ready で取得を始める）。1 フレーム進めて返す。

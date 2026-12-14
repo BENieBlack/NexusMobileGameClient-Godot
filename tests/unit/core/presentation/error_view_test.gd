@@ -13,8 +13,12 @@ var _button: Button
 ## app_error_shown に接続した受け手（after_test で外す）
 var _receivers: Array[Callable] = []
 
+var _saved_locale: String = ""
+
 
 func before_test() -> void:
+	_saved_locale = TranslationServer.get_locale()
+	TranslationServer.set_locale(LocaleCode.DEFAULT)
 	_label = Label.new()
 	_button = Button.new()
 	add_child(_label)
@@ -22,6 +26,7 @@ func before_test() -> void:
 
 
 func after_test() -> void:
+	TranslationServer.set_locale(_saved_locale)
 	for receiver in _receivers:
 		EventBus.app_error_shown.disconnect(receiver)
 	_receivers.clear()

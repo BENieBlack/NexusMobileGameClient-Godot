@@ -3,6 +3,17 @@ extends GdUnitTestSuite
 
 const ROW_SCENE := "res://contexts/notification/presentation/notification/notification_row.tscn"
 
+var _saved_locale: String = ""
+
+
+func before_test() -> void:
+	_saved_locale = TranslationServer.get_locale()
+	TranslationServer.set_locale(LocaleCode.DEFAULT)
+
+
+func after_test() -> void:
+	TranslationServer.set_locale(_saved_locale)
+
 
 func _item(is_read: bool, title: String = "フレンド申請", body: String = "本文です") -> NotificationItem:
 	return NotificationItem.new(

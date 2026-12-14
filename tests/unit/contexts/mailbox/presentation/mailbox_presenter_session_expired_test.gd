@@ -12,7 +12,13 @@ const CONFIRM_BUTTON := CONFIRM + "/VBox/ButtonRow/ConfirmButton"
 ## 文を見せている間（遷移の前）を観察するための待ち秒数。タイマー切れの前後を実時間で分ける
 const NOTICE_SEC := 1.0
 
-var _expired_text: String = ErrorMessages.text(AppError.new(AppError.Kind.SESSION_EXPIRED))
+## セッション切れの文言。ロケールを固定した後（before_test）で作る（メンバ初期化では OS のロケールで翻訳されてしまう）
+var _expired_text: String = ""
+
+
+func before_test() -> void:
+	super.before_test()
+	_expired_text = ErrorMessages.text(AppError.new(AppError.Kind.SESSION_EXPIRED))
 
 
 func _expired() -> AppError:
