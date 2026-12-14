@@ -15,11 +15,9 @@
 ##   - チャンネル認証（POST /broadcasting/auth）は /api の外にあり ApiClient に通せないため、この Node が自分の
 ##     HTTPRequest で行う（architecture.md 11 節の例外。設計 Q16）。送信・応答待ち・世代の管理は ReverbChannelAuth
 ##     （_auth）。認証の組み立て・応答の解釈（成功・失敗・警告）・購読（subscribe）までの一連の処理は
-##     ReverbChannelSubscription（_subscription）に切り出した。ここ（ReverbClient）に残る同名のメソッド
-##     （_authenticate_channel・_build_auth_request・_on_auth_completed・_subscribe_channel・
-##     _on_subscription_succeeded・subscribe_guild・unsubscribe_guild・_on_guild_auth_completed・
-##     _handle_guild_notification）は _subscription への薄い委譲で、公開 API・テストからの直接呼び出し・
-##     テストが継承して _subscribe_channel を上書きする仕組み（host 経由の呼び出しで上書きを効かせる）を変えない
+##     ReverbChannelSubscription（_subscription）に切り出した。ここ（ReverbClient）に残る同名のメソッドは
+##     _subscription への薄い委譲で、公開 API・テストからの直接呼び出し・テストが継承して _subscribe_channel を
+##     上書きする仕組み（host 経由の呼び出しで上書きを効かせる）を変えない
 ##   - 製品の通信の安全（release-transport-security 設計 2-1）: 製品（allow_insecure が偽）では wss / https 以外へ
 ##     接続・認証しない。出口 3 点（接続前 _do_connect、認証の 2 送信点 = _authenticate_channel と subscribe_guild。
 ##     後者は _build_auth_request に検査を寄せる）。違反は画面に出さず、ログを 1 回（URL・app_key は出さない）
