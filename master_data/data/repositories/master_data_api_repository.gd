@@ -8,6 +8,9 @@
 ## url の解決（master-distribution の client_design.md 3-2、ADR 0008）: "/" 始まりの相対パスは、
 ##   サーバーが返した検査済みの基準 URL を優先して前置し、無ければ配信ホストの設定値（ApiConfig）を前置する。
 ##   "http" 始まりの絶対 URL はそのまま使う。それ以外と "//" 始まりは失敗。
+## 翻訳: client-localization（docs/design/client-localization/client_design.md 6 節 PR7）で
+##       SERVER_ERROR/PARSE の message を tr() 化した。RefCounted の static func から tr() は呼べないため
+##       TranslationServer.translate(key) を使う（settings_text.gd と同じ理由）。
 class_name MasterDataApiRepository
 extends MasterDataRepository
 
@@ -16,6 +19,16 @@ var _api_client: ApiClient
 
 func _init(api_client: ApiClient) -> void:
 	_api_client = api_client
+
+
+## version が 200 以外（想定外の 2xx）だったときの失敗の文言。http_status を差し込む（5-1 節: 引数 1 つは % 演算子）。
+static func unexpected_version_status_message(http_status: int) -> String:
+	return TranslationServer.translate("master_data.unexpected_version_status") % http_status
+
+
+## 配信 url が解決できない（相対パスでも絶対 URL でもない・"//" 始まりなど）ときの失敗の文言。
+static func invalid_distribution_url_message() -> String:
+	return TranslationServer.translate("master_data.invalid_distribution_url")
 
 
 ## version API を呼ぶ。
@@ -28,7 +41,7 @@ func fetch_version(deploy_id: int) -> MasterVersionResult:
 	# 200 以外の 2xx は想定外（サーバー api.md は 200）。成功扱いにせず失敗として返す
 	if api_result.http_status != 200:
 		var error := AppError.new(
-			AppError.Kind.SERVER_ERROR, "version が HTTP %d でした" % api_result.http_status
+			AppError.Kind.SERVER_ERROR, unexpected_version_status_message(api_result.http_status)
 		)
 		return MasterVersionResult.new(null, error)
 	return MasterVersionResult.new(VersionResponse.from_dict(api_result.data).to_domain())
@@ -41,7 +54,7 @@ func download_table(table: MasterTable, master_base_url: String) -> MasterTableF
 	var url := resolve_url(table.url, master_base_url)
 	if url == "":
 		return MasterTableFileResult.new(
-			PackedByteArray(), AppError.new(AppError.Kind.PARSE, "配信 URL が不正です")
+			PackedByteArray(), AppError.new(AppError.Kind.PARSE, invalid_distribution_url_message())
 		)
 	var api_result := await _api_client.download(url)
 	if not api_result.ok:
