@@ -4,11 +4,11 @@
 ##       未同意が無ければ画面を見せずにログインボーナスへ進む。失敗はスキップせず、エラー文と
 ##       「再試行」を出して止める（仮置き。設計 8 節 2）。
 ## 流れ:
-##   1. 読み込み: 「読み込み中...」を出して未同意の規約を取得する（fetch_pending_agreements_use_case）
+##   1. 読み込み: 「読み込み中…」を出して未同意の規約を取得する（fetch_pending_agreements_use_case）
 ##      - 空 → そのままログインボーナスへ（画面は見えない）
 ##      - 一覧 → 規約カードと同意ボタンを出す
 ##      - 失敗 → エラー文と再試行（再試行は取得から）。SESSION_EXPIRED はタイトルへ戻る
-##   2. 同意: ボタンを無効にし「送信中...」。規約ごとに 1 件ずつ直列に送る（consent_agreement_use_case）
+##   2. 同意: ボタンを無効にし「送信中…」。規約ごとに 1 件ずつ直列に送る（consent_agreement_use_case）
 ##      - 成功 → 次の規約へ。全件終わったらログインボーナスへ
 ##      - 24001 で一覧が古い → UseCase が取り直した一覧に差し替え、最初から送り直す
 ##      - 失敗 → エラー文と再試行（再試行は失敗した規約から。成功済みの規約は送り直さない）
@@ -96,7 +96,7 @@ func _notification(what: int) -> void:
 func _load() -> void:
 	ErrorView.hide_retry(_retry_button)
 	_agree_all_button.visible = false
-	_status_label.text = "読み込み中..."
+	_status_label.text = AgreementText.loading()
 
 	var result := await _fetch_pending.handle()
 	if not is_inside_tree():
@@ -136,7 +136,7 @@ func _add_agreement_card(agreement: SysAgreement) -> void:
 
 	var open_button := Button.new()
 	open_button.name = "OpenButton"
-	open_button.text = "確認する"
+	open_button.text = AgreementText.confirm_button()
 	open_button.pressed.connect(func() -> void: _open_terms(agreement))
 	card.add_child(open_button)
 
@@ -191,7 +191,7 @@ func _send_consents() -> void:
 		return
 	_is_sending = true
 	_agree_all_button.disabled = true
-	_status_label.text = "送信中..."
+	_status_label.text = AgreementText.sending()
 
 	while _consent_index < _pending.size():
 		var agreement := _pending[_consent_index]
@@ -220,7 +220,7 @@ func _send_consents() -> void:
 				break
 			_show_list(result.agreements)
 			_agree_all_button.disabled = true
-			_status_label.text = "送信中..."
+			_status_label.text = AgreementText.sending()
 			continue
 		_consent_index += 1
 

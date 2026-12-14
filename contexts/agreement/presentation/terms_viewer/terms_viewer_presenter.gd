@@ -5,7 +5,7 @@
 ##       「閉じる」で閉じると下の規約画面に戻る（遷移はしない）。重ねる入れ物は OverlayHost（規約画面が持つ。
 ##       FULLSCREEN）。閉じる操作は close_pressed で知らせ、閉じる後始末（解放）は close() が持つ。
 ## 流れ:
-##   1. 読み込み: 「読み込み中...」を出し、本文を取得する（fetch_agreement_document_use_case）
+##   1. 読み込み: 「読み込み中…」を出し、本文を取得する（fetch_agreement_document_use_case）
 ##      - 成功 → HtmlToBbcode で BBCode にして本文に出す（スクロールできる）
 ##      - 失敗 → エラー文と「再試行」「ブラウザで開く」（元の URL を OS.shell_open で外部ブラウザへ）
 ##   2. 再試行は取得からやり直す（押した結果をそのまま見せる。自動では繰り返さない）
@@ -80,7 +80,7 @@ func _load() -> void:
 	ErrorView.hide_retry(_retry_button)
 	_browser_button.visible = false
 	_body_label.text = ""
-	_status_label.text = "読み込み中..."
+	_status_label.text = TermsViewerText.loading()
 
 	var result := await _fetch_document.handle(_url)
 	_is_loading = false
