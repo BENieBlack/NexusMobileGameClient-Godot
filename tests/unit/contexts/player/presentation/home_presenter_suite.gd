@@ -3,6 +3,10 @@
 ## シーン・ノードのパス、時計・マスター・プレイヤーの偽の準備、ホームの組み立て・スタミナのポップアップ操作の補助。
 ## （GdUnit4 の 1 ファイルの public メソッド数の上限に収めるため、テストを複数ファイルに分けて共有する）
 ## UseCase には本物を使い、Repository と時計だけ偽物にする（時計は固定）。
+## 翻訳移行（client-localization client_design.md 6 節 PR10）: ここから先の presenter レベルのテストは、
+## HomeText が返す文言を日本語のリテラルのまま比較する（既存の方針を維持。他 PR の *_presenter_test.gd と
+## 同じ考え方）。ロケールはテスト間で共有されるエンジンの状態なので、before_test で ja に固定し、
+## after_test で元に戻す（mailbox_presenter_suite.gd と同じ考え方）。
 class_name HomePresenterSuite
 extends GdUnitTestSuite
 
@@ -34,9 +38,12 @@ var _levels: FakeMstRepositories.Level
 var _config: FakeMstRepositories.Config
 var _repository: LocalPlayerRepository
 var _loaded := Signal()
+var _saved_locale: String = ""
 
 
 func before_test() -> void:
+	_saved_locale = TranslationServer.get_locale()
+	TranslationServer.set_locale(LocaleCode.DEFAULT)
 	_clock = FakeMstRepositories.FixedClock.new()
 	_clock.now = ServerDatetime.parse_to_unix(LAST_AT)
 	_levels = FakeMstRepositories.Level.new()
@@ -44,6 +51,10 @@ func before_test() -> void:
 	_config = FakeMstRepositories.Config.new()
 	_config.put_int("stamina_recovery_interval_seconds", "300")
 	_repository = LocalPlayerRepository.new()
+
+
+func after_test() -> void:
+	TranslationServer.set_locale(_saved_locale)
 
 
 func _login(sys_player: Dictionary, lists: Dictionary, diamond: Dictionary = {}) -> void:

@@ -1,6 +1,20 @@
 ## HomeText（ホームの文字列）のテスト。通貨の頭打ち（home-player-info 10-2a・F13・N9）と、
 ## スタミナのポップアップの文（remain_text・stamina_popup_text）を確かめる。
+## 翻訳移行（client-localization client_design.md 6 節 PR10）: 日本語の文字列を直接比較するのをやめ、
+## TranslationServer.translate(key) の戻り値（ja ロケール）と比較する。ロケールはテスト間で共有される
+## エンジンの状態なので、before_test で ja に固定し、after_test で元に戻す（notification_text_test.gd と同じ考え方）。
 extends GdUnitTestSuite
+
+var _saved_locale: String = ""
+
+
+func before_test() -> void:
+	_saved_locale = TranslationServer.get_locale()
+	TranslationServer.set_locale(LocaleCode.DEFAULT)
+
+
+func after_test() -> void:
+	TranslationServer.set_locale(_saved_locale)
 
 
 func _summary(coin: int, diamond: int, logged_in: bool = true) -> HomeSummary:
@@ -55,9 +69,11 @@ func test_stamina_text_three_digits() -> void:
 
 ## remain_text: 回復中は「次の回復まで mm:ss」、1 時間以上は h:mm:ss、出さないときは空文字。
 func test_remain_text() -> void:
-	assert_str(HomeText.remain_text(StaminaDisplay.new(42, 50, 200, true))).is_equal("次の回復まで 03:20")
+	assert_str(HomeText.remain_text(StaminaDisplay.new(42, 50, 200, true))).is_equal(
+		TranslationServer.translate("player.home.remain_text") % "03:20"
+	)
 	assert_str(HomeText.remain_text(StaminaDisplay.new(1, 50, 3725, true))).is_equal(
-		"次の回復まで 1:02:05"
+		TranslationServer.translate("player.home.remain_text") % "1:02:05"
 	)
 	assert_str(HomeText.remain_text(StaminaDisplay.new(50, 50, -1, true))).is_equal("")
 
@@ -65,20 +81,54 @@ func test_remain_text() -> void:
 ## stamina_popup_text: 回復中・満タン・最大値超過・時間が出せない・行なし。
 func test_stamina_popup_text() -> void:
 	assert_str(HomeText.stamina_popup_text(StaminaDisplay.new(42, 50, 200, true))).is_equal(
-		"次の回復まで 03:20"
+		TranslationServer.translate("player.home.remain_text") % "03:20"
 	)
 	assert_str(HomeText.stamina_popup_text(StaminaDisplay.new(50, 50, -1, true))).is_equal(
-		"スタミナは満タンです"
+		TranslationServer.translate("player.home.stamina_full_text")
 	)
 	assert_str(HomeText.stamina_popup_text(StaminaDisplay.new(55, 50, -1, true))).is_equal(
-		"スタミナは満タンです"
+		TranslationServer.translate("player.home.stamina_full_text")
 	)
 	# 最大値が不明・回復間隔が不明（現在値は最大値未満だが残り時間が出せない）
 	assert_str(HomeText.stamina_popup_text(StaminaDisplay.new(42, -1, -1, true))).is_equal(
-		"回復までの時間は表示できません"
+		TranslationServer.translate("player.home.stamina_unknown_text")
 	)
 	assert_str(HomeText.stamina_popup_text(StaminaDisplay.new(42, 50, -1, true))).is_equal(
-		"回復までの時間は表示できません"
+		TranslationServer.translate("player.home.stamina_unknown_text")
 	)
 	# スタミナの行が無い: 空文字（開かない）
 	assert_str(HomeText.stamina_popup_text(StaminaDisplay.new())).is_equal("")
+
+
+## 読み上げ用の名前・設定ボタンの名前・スタミナのタップ領域の説明（固定文言）が、正しいキーを引くことを確かめる
+## （.tscn 側は値を持たず、presenter が HomeText 経由で accessibility_name・tooltip_text に設定する）。
+func test_static_screen_texts() -> void:
+	assert_str(HomeText.mail_name()).is_equal(TranslationServer.translate("player.home.mail_name"))
+	assert_str(HomeText.notice_name()).is_equal(
+		TranslationServer.translate("player.home.notice_name")
+	)
+	assert_str(HomeText.notice_unread_name()).is_equal(
+		TranslationServer.translate("player.home.notice_unread_name")
+	)
+	assert_str(HomeText.notification_name()).is_equal(
+		TranslationServer.translate("player.home.notification_name")
+	)
+	assert_str(HomeText.notification_unread_name()).is_equal(
+		TranslationServer.translate("player.home.notification_unread_name")
+	)
+	assert_str(HomeText.login_bonus_name()).is_equal(
+		TranslationServer.translate("player.home.login_bonus_name")
+	)
+	assert_str(HomeText.stamina_name()).is_equal(
+		TranslationServer.translate("player.home.stamina_name")
+	)
+	assert_str(HomeText.coin_name()).is_equal(TranslationServer.translate("player.home.coin_name"))
+	assert_str(HomeText.diamond_name()).is_equal(
+		TranslationServer.translate("player.home.diamond_name")
+	)
+	assert_str(HomeText.settings_name()).is_equal(
+		TranslationServer.translate("player.home.settings_name")
+	)
+	assert_str(HomeText.stamina_tap_description()).is_equal(
+		TranslationServer.translate("player.home.stamina_tap_description")
+	)

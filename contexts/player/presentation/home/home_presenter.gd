@@ -200,7 +200,7 @@ func reload() -> void:
 		_notice_badge.visible = _has_unread_information.handle()
 		_set_name(
 			_notice_button,
-			HomeText.NOTICE_UNREAD_NAME if _notice_badge.visible else HomeText.NOTICE_NAME
+			HomeText.notice_unread_name() if _notice_badge.visible else HomeText.notice_name()
 		)
 	_refresh_notification_badge()
 	refresh_stamina()
@@ -214,9 +214,9 @@ func _refresh_notification_badge() -> void:
 	_set_name(
 		_notification_button,
 		(
-			HomeText.NOTIFICATION_UNREAD_NAME
+			HomeText.notification_unread_name()
 			if _notification_badge.visible
-			else HomeText.NOTIFICATION_NAME
+			else HomeText.notification_name()
 		)
 	)
 
@@ -253,16 +253,16 @@ func _setup_nav_icons() -> void:
 ## 読み上げ用の名前（画面に文字が無いので accessibility_name と tooltip_text に同じ文字を入れる）。
 ## お知らせ・通知の「未読あり」への切り替えは、未読の点を出し入れする側（reload）が行う。
 func _setup_accessibility() -> void:
-	_set_name(_mail_button, HomeText.MAIL_NAME)
-	_set_name(_notice_button, HomeText.NOTICE_NAME)
-	_set_name(_notification_button, HomeText.NOTIFICATION_NAME)
-	_set_name(_login_bonus_button, HomeText.LOGIN_BONUS_NAME)
+	_set_name(_mail_button, HomeText.mail_name())
+	_set_name(_notice_button, HomeText.notice_name())
+	_set_name(_notification_button, HomeText.notification_name())
+	_set_name(_login_bonus_button, HomeText.login_bonus_name())
 	# スタミナは押せる部品に付け、押せることを説明に含める（見た目では見せない。H-U14）
-	_set_name(_stamina_tap_button, HomeText.STAMINA_NAME)
-	_stamina_tap_button.accessibility_description = HomeText.STAMINA_TAP_DESCRIPTION
-	_set_name(_coin_label, HomeText.COIN_NAME)
-	_set_name(_diamond_label, HomeText.DIAMOND_NAME)
-	_set_name(_settings_button, HomeText.SETTINGS_NAME)
+	_set_name(_stamina_tap_button, HomeText.stamina_name())
+	_stamina_tap_button.accessibility_description = HomeText.stamina_tap_description()
+	_set_name(_coin_label, HomeText.coin_name())
+	_set_name(_diamond_label, HomeText.diamond_name())
+	_set_name(_settings_button, HomeText.settings_name())
 
 
 func _set_name(control: Control, text: String) -> void:
