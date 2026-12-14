@@ -22,6 +22,28 @@ func test_summarize_average_and_max() -> void:
 	assert_float(summary["nodes"]["max"]).is_equal_approx(30.0, 0.001)
 
 
+## 前提: fps・memory_static_mb を含む 2 フレームぶんの指標（評価後対応 CA1）。期待: 他のキーと同じく平均・最大が出る。
+func test_summarize_includes_fps_and_memory() -> void:
+	var samples: Array[Dictionary] = [
+		{"fps": 58.0, "memory_static_mb": 100.0},
+		{"fps": 60.0, "memory_static_mb": 102.0},
+	]
+	var summary: Dictionary = load(PROBE).summarize(samples)
+	assert_float(summary["fps"]["avg"]).is_equal_approx(59.0, 0.001)
+	assert_float(summary["fps"]["max"]).is_equal_approx(60.0, 0.001)
+	assert_float(summary["memory_static_mb"]["avg"]).is_equal_approx(101.0, 0.001)
+	assert_float(summary["memory_static_mb"]["max"]).is_equal_approx(102.0, 0.001)
+
+
+## 前提: 実行中のエンジンから 1 回分の指標を取る（sample_now は static で実行環境の Performance を読む）。
+## 期待: fps・memory_static_mb のキーがあり、メモリは 0 より大きい（常駐メモリが必ずあるため）。
+func test_sample_now_has_fps_and_memory_keys() -> void:
+	var sample: Dictionary = load(PROBE).sample_now()
+	assert_bool(sample.has("fps")).is_true()
+	assert_bool(sample.has("memory_static_mb")).is_true()
+	assert_float(sample["memory_static_mb"]).is_greater(0.0)
+
+
 ## 前提: 1 フレームも無い。期待: 0 除算にならず、全キーが 0。
 func test_summarize_empty() -> void:
 	var empty: Array[Dictionary] = []
@@ -41,15 +63,25 @@ func test_advance_finishes_after_duration() -> void:
 	assert_dict(probe.result()).contains_keys(["process_ms", "draw_calls", "objects", "nodes"])
 
 
-## 前提: 出力の 1 行。期待: ラベル・フレーム数・各指標が入り、ヘッドレスのときだけ「取れない」の印が付く。
+## 前提: 出力の 1 行。期待: ラベル・フレーム数・各指標（fps・memory_static_mb を含む）が入り、
+## ヘッドレスのときだけ「取れない」の印が付く（fps・メモリはヘッドレスでも取れるので、印は描画統計のみに付く）。
 func test_format_line() -> void:
 	var samples: Array[Dictionary] = [
-		{"process_ms": 2.0, "draw_calls": 12, "objects": 80, "nodes": 29}
+		{
+			"process_ms": 2.0,
+			"draw_calls": 12,
+			"objects": 80,
+			"nodes": 29,
+			"fps": 60.0,
+			"memory_static_mb": 100.0
+		}
 	]
 	var summary: Dictionary = load(PROBE).summarize(samples)
 	var line: String = load(PROBE).format_line("home", 1, summary, false)
 	assert_str(line).starts_with("E2E_PROBE: label=home frames=1 ")
 	assert_str(line).contains("draw_calls=avg 12.00/max 12.00")
+	assert_str(line).contains("fps=avg 60.00/max 60.00")
+	assert_str(line).contains("memory_static_mb=avg 100.00/max 100.00")
 	assert_str(line).not_contains("unavailable")
 	assert_str(load(PROBE).format_line("home", 1, summary, true)).contains(
 		"render=unavailable(headless)"

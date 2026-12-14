@@ -3,18 +3,25 @@
 ## 目的: 60fps（フレーム 16.6ms）の判断材料を、端末に依らない指標で取る（client_design.md 7 節）。
 ##       実機（iPhone X）は書き出しテンプレートが無く測れないので、ドロー呼び出し数・オブジェクト数・
 ##       ノード数（どれも端末に依らない）と、処理時間（TIME_PROCESS。開発機の値なので絶対値では使わず比で見る）を
-##       「変更前後の比」で比べる。
+##       「変更前後の比」で比べる。fps（TIME_FPS）とメモリ（MEMORY_STATIC）は、開発機での 1 回の実測値を
+##       docs/ASSETS.md に残す目的で追加した（評価後対応 CA1。ヘッドレス・描画の有無に関わらず取れる）。
 ## 流れ（E2EDriver が --e2e-frame-probe=<秒> のときだけ使う）:
 ##   1. 画面が出たフレームで FrameProbe.new(秒) を作る
 ##   2. 毎フレーム advance(delta) を呼ぶ。1 フレームぶんの指標を溜め、指定秒に達したら true を返す
 ##   3. true になったら format_line で 1 行にして出力する（平均・最大）
 ## 注意: Performance の描画統計（ドロー呼び出し・オブジェクト数）は、ヘッドレス（描画しない）では 0 になる。
-##       is_headless() が真のときは、出力に「取れない」と書く（0 を本当の値と取り違えないため）。
+##       is_headless() が真のときは、出力に「取れない」と書く（0 を本当の値と取り違えないため）。fps・メモリ・
+##       ノード数は描画そのものではないので、ヘッドレスでも実際の値が出る（上の「取れない」の対象外）。
 ##       また --write-movie（Movie Maker）は固定フレームで時間が歪むので併用しない。
 extends RefCounted
 
-## 集計する指標の名前（出力の順）。値の出どころは sample_now
-const KEYS: Array[String] = ["process_ms", "draw_calls", "objects", "nodes"]
+## 集計する指標の名前（出力の順）。値の出どころは sample_now。
+## fps は Performance.TIME_FPS（1 秒ごとに更新される値を毎フレーム読むので、同じ値が続くことがある）、
+## memory_static_mb は Performance.MEMORY_STATIC をメビバイトに換算した値（常駐メモリの目安。
+## Godot 4 は Godot 3 の MEMORY_DYNAMIC に相当する監視項目を持たないため、MEMORY_STATIC だけを使う）
+const KEYS: Array[String] = [
+	"process_ms", "draw_calls", "objects", "nodes", "fps", "memory_static_mb"
+]
 
 ## 記録する秒数と、これまでに進んだ秒数
 var duration: float = 2.0
@@ -48,12 +55,16 @@ func result() -> Dictionary:
 ## process_ms: 直前のフレームの処理時間（ミリ秒。Performance は秒で返すので 1000 倍する）
 ## draw_calls / objects: 直前のフレームの描画の呼び出し数・描いたオブジェクト数（ヘッドレスでは 0）
 ## nodes: シーンツリーにあるノードの数
+## fps: 直近 1 秒の平均フレームレート（Performance.TIME_FPS）
+## memory_static_mb: 常駐メモリ（Performance.MEMORY_STATIC。バイトをメビバイトに換算）
 static func sample_now() -> Dictionary:
 	return {
 		"process_ms": Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0,
 		"draw_calls": Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME),
 		"objects": Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME),
 		"nodes": Performance.get_monitor(Performance.OBJECT_NODE_COUNT),
+		"fps": Performance.get_monitor(Performance.TIME_FPS),
+		"memory_static_mb": Performance.get_monitor(Performance.MEMORY_STATIC) / (1024.0 * 1024.0),
 	}
 
 
