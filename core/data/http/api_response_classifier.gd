@@ -5,6 +5,9 @@
 ##       単体テストは応答の辞書を渡すだけで書ける。
 ## 使い方: ApiResponseClassifier.classify(response, use_auth, allow_empty_body)。response は
 ##       ApiClient._send_http の戻り値と同じ辞書 {"result", "status", "headers", "body"}。
+## 構成: classify() 本体は「本文のパース」と「ステータスごとの振り分け呼び出し」だけにし、
+##       各ステータスの判定（401・429・503・409・299・422・その他非 2xx・2xx 成功時のパース判定）は
+##       それぞれ `_classify_*` の private な static 関数に分けている（1 関数 1 判定）。
 class_name ApiResponseClassifier
 extends RefCounted
 
@@ -24,6 +27,7 @@ const KEY_TRANSPORT_REJECTED := "transport_rejected"
 static func classify(
 	response: Dictionary, use_auth: bool, allow_empty_body: bool = false
 ) -> ApiResult:
+	# --- 1. 通信自体の失敗 ---
 	# 送信前の検査で止めた（通信していない）。端末内の設定の誤りなので LOCAL
 	if response.get(KEY_TRANSPORT_REJECTED, false):
 		return transport_rejected_result()
@@ -35,6 +39,7 @@ static func classify(
 	var headers: PackedStringArray = response.get("headers", PackedStringArray())
 	var body: PackedByteArray = response.get("body", PackedByteArray())
 
+	# --- 2. 本文のパース ---
 	# 本文は 1 度だけ読む。読めない・Dictionary でないときは parsed = false（失敗系では空の辞書で続ける）
 	var json := JSON.new()
 	var text := body.get_string_from_utf8()
@@ -57,36 +62,29 @@ static func classify(
 	var data: Dictionary = json.data if json.data is Dictionary and parsed else {}
 	var server_message := str(data.get("message", ""))
 
+	# --- 3. ステータスごとの振り分け呼び出し ---
+	# 299 は error_code を読むため、本文が読めなければここで PARSE として打ち切る（業務エラーの判定の手前）
+	if status == HTTP_BUSINESS_ERROR and not parsed:
+		return ApiResult.make_error(AppError.Kind.PARSE, status)
+	# 299 以外の 2xx は成功系で data・headers を自分で持つため、ここで直接返す
+	if status >= 200 and status < 300 and status != HTTP_BUSINESS_ERROR:
+		return _classify_success(status, data, headers, parsed)
+
 	var result: ApiResult
 	if status == 401:
-		# 認証付き: トークン期限切れ（refresh の対象）。認証なし: sign_up の署名不正（本文の error で文言を分ける）
-		if use_auth:
-			result = ApiResult.make_error(AppError.Kind.SESSION_EXPIRED, status, server_message)
-		else:
-			result = ApiResult.make_error(AppError.Kind.SIGNATURE, status, server_message)
-			result.error_name = str(data.get("error", ""))
+		result = _classify_unauthorized(status, data, server_message, use_auth)
 	elif status == 429:
-		result = ApiResult.make_error(AppError.Kind.RATE_LIMITED, status, server_message)
-		result.retry_after = int(data.get("retry_after", 0))
+		result = _classify_rate_limited(status, data, server_message)
 	elif status == 503:
 		result = _classify_service_unavailable(data, server_message)
 	elif status == 409:
-		result = ApiResult.make_error(AppError.Kind.CONFLICT, status, server_message)
+		result = _classify_conflict(status, server_message)
 	elif status == HTTP_BUSINESS_ERROR:
-		if not parsed:
-			return ApiResult.make_error(AppError.Kind.PARSE, status)
-		result = ApiResult.make_error(AppError.Kind.BUSINESS, status, server_message)
-		result.error_code = int(data.get("error_code", -1))
+		result = _classify_business_error(status, data, server_message)
 	elif status == 422:
-		result = ApiResult.make_error(AppError.Kind.VALIDATION, status, server_message)
-	elif status < 200 or status >= 300:
-		result = ApiResult.make_error(AppError.Kind.SERVER_ERROR, status, server_message)
-		if data.has("error_code"):
-			result.error_code = int(data["error_code"])
-	elif not parsed:
-		return ApiResult.make_error(AppError.Kind.PARSE, status)
+		result = _classify_validation_error(status, server_message)
 	else:
-		return ApiResult.make_ok(status, data, headers)
+		result = _classify_server_error(status, data, server_message)
 
 	result.data = data
 	result.headers = headers
@@ -100,6 +98,27 @@ static func transport_rejected_result() -> ApiResult:
 	return ApiResult.make_error(
 		AppError.Kind.LOCAL, 0, TransportPolicy.message_for(TransportPolicy.REASON_INSECURE_SCHEME)
 	)
+
+
+## 401: 認証付き（use_auth）はトークン期限切れ（refresh の対象）。認証なしは sign_up の署名不正で、
+## 本文の error（error_name）で文言を分ける。
+static func _classify_unauthorized(
+	status: int, data: Dictionary, server_message: String, use_auth: bool
+) -> ApiResult:
+	if use_auth:
+		return ApiResult.make_error(AppError.Kind.SESSION_EXPIRED, status, server_message)
+	var result := ApiResult.make_error(AppError.Kind.SIGNATURE, status, server_message)
+	result.error_name = str(data.get("error", ""))
+	return result
+
+
+## 429: レート制限。待つ秒数（retry_after）を本文から読む
+static func _classify_rate_limited(
+	status: int, data: Dictionary, server_message: String
+) -> ApiResult:
+	var result := ApiResult.make_error(AppError.Kind.RATE_LIMITED, status, server_message)
+	result.retry_after = int(data.get("retry_after", 0))
+	return result
 
 
 ## 503 を、ロック基盤の不達（error_code = 50300 → SERVER_BUSY）とメンテナンス（error_code 無し）に分ける。
@@ -116,3 +135,44 @@ static func _classify_service_unavailable(data: Dictionary, server_message: Stri
 		"end_at": data.get("end_at", null),
 	}
 	return maintenance
+
+
+## 409: 競合
+static func _classify_conflict(status: int, server_message: String) -> ApiResult:
+	return ApiResult.make_error(AppError.Kind.CONFLICT, status, server_message)
+
+
+## 299: サーバー独自の業務エラー（HTTP は 2xx 扱い）。本文が読めない場合は classify() 側で先に
+## PARSE として打ち切るため、ここに来るのは本文（error_code）が読めたときだけ。
+static func _classify_business_error(
+	status: int, data: Dictionary, server_message: String
+) -> ApiResult:
+	var result := ApiResult.make_error(AppError.Kind.BUSINESS, status, server_message)
+	result.error_code = int(data.get("error_code", -1))
+	return result
+
+
+## 422: 入力検証エラー
+static func _classify_validation_error(status: int, server_message: String) -> ApiResult:
+	return ApiResult.make_error(AppError.Kind.VALIDATION, status, server_message)
+
+
+## 401・429・503・409・299・422 のどれでもない非 2xx（5xx の一般形・404 など）。
+## error_code を持つ本文があれば ApiResult に乗せる（無い応答もあるため has で確かめる）
+static func _classify_server_error(
+	status: int, data: Dictionary, server_message: String
+) -> ApiResult:
+	var result := ApiResult.make_error(AppError.Kind.SERVER_ERROR, status, server_message)
+	if data.has("error_code"):
+		result.error_code = int(data["error_code"])
+	return result
+
+
+## 299 を除く 2xx の成功判定。本文が JSON(Dictionary) として読めていなければ PARSE、
+## 読めていれば ApiResult.make_ok で成功を返す（data・headers はここで持つ）。
+static func _classify_success(
+	status: int, data: Dictionary, headers: PackedStringArray, parsed: bool
+) -> ApiResult:
+	if not parsed:
+		return ApiResult.make_error(AppError.Kind.PARSE, status)
+	return ApiResult.make_ok(status, data, headers)

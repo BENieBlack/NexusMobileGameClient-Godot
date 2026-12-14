@@ -14,7 +14,12 @@
 ## 注意:
 ##   - チャンネル認証（POST /broadcasting/auth）は /api の外にあり ApiClient に通せないため、この Node が自分の
 ##     HTTPRequest で行う（architecture.md 11 節の例外。設計 Q16）。送信・応答待ち・世代の管理は ReverbChannelAuth
-##     （_auth）。応答の解釈（成功・失敗・警告・購読）はここに残す
+##     （_auth）。認証の組み立て・応答の解釈（成功・失敗・警告）・購読（subscribe）までの一連の処理は
+##     ReverbChannelSubscription（_subscription）に切り出した。ここ（ReverbClient）に残る同名のメソッド
+##     （_authenticate_channel・_build_auth_request・_on_auth_completed・_subscribe_channel・
+##     _on_subscription_succeeded・subscribe_guild・unsubscribe_guild・_on_guild_auth_completed・
+##     _handle_guild_notification）は _subscription への薄い委譲で、公開 API・テストからの直接呼び出し・
+##     テストが継承して _subscribe_channel を上書きする仕組み（host 経由の呼び出しで上書きを効かせる）を変えない
 ##   - 製品の通信の安全（release-transport-security 設計 2-1）: 製品（allow_insecure が偽）では wss / https 以外へ
 ##     接続・認証しない。出口 3 点（接続前 _do_connect、認証の 2 送信点 = _authenticate_channel と subscribe_guild。
 ##     後者は _build_auth_request に検査を寄せる）。違反は画面に出さず、ログを 1 回（URL・app_key は出さない）
@@ -73,6 +78,10 @@ var _transport_error_logged: bool = false
 ## 世代は stop()・切断・接続のやり直しで進み、旧い接続への応答（socket_id が違い、auth は使えない）や
 ## stop() 後の応答（_ws が null のまま送ってしまう）を、購読を送らず捨てる
 var _auth := ReverbChannelAuth.new(self)
+
+## 認証成立後の購読まわり（個人・ギルドチャンネルの認証の組み立て・応答の解釈・subscribe 送信）。
+## 状態は持たず、ここ（host）の _ws・_socket_id・_auth などを読み書きする
+var _subscription := ReverbChannelSubscription.new(self)
 
 # start で受け取った、チャンネル認証に使うプレイヤー ID とアクセストークン、接続先と認証先
 var _endpoint: ReverbEndpoint = null
@@ -156,33 +165,14 @@ func stop() -> void:
 	print("[Reverb] WebSocket を切断しました")
 
 
-## ギルドに加入したときに呼び出す（presence-guild.{guild_id} を購読する）
+## ギルドに加入したときに呼び出す（presence-guild.{guild_id} を購読する）。実体は _subscription
 func subscribe_guild(guild_id: int) -> void:
-	if _socket_id == "" or _access_token == "":
-		push_warning("[Reverb] 接続の識別子またはトークンが未設定のため guild チャンネル購読できません")
-		return
-
-	var channel_name := ReverbProtocol.guild_channel(guild_id)
-	var request := _build_auth_request(channel_name)
-	if request.is_empty():
-		return  # 製品で認証 URL が https でない（送らない）
-	print("[Reverb] ギルドチャンネル認証リクエスト送信")
-
-	# presence チャンネルも認証が必要なため HTTPRequest で auth を取得する
-	_auth.send_guild(channel_name, request, auth_post_sender, _on_guild_auth_completed)
+	_subscription.subscribe_guild(guild_id)
 
 
-## ギルドから脱退したときに呼び出す（presence-guild.{guild_id} の購読を解除する）
+## ギルドから脱退したときに呼び出す（presence-guild.{guild_id} の購読を解除する）。実体は _subscription
 func unsubscribe_guild(guild_id: int) -> void:
-	# 応答待ちの購読があれば、脱退後に届いて購読し直さないよう捨てる
-	_auth.discard_guild(ReverbProtocol.guild_channel(guild_id))
-	if _ws == null or _ws.get_ready_state() != WebSocketPeer.STATE_OPEN:
-		push_warning("[Reverb] WebSocket 未接続のためギルドチャンネル購読解除できません")
-		return
-
-	var channel_name := ReverbProtocol.guild_channel(guild_id)
-	_ws.send_text(ReverbProtocol.unsubscribe_message(channel_name))
-	print("[Reverb] ギルドチャンネル購読解除")
+	_subscription.unsubscribe_guild(guild_id)
 
 
 func _do_connect() -> void:
@@ -284,73 +274,30 @@ func _on_connection_established(msg: Dictionary) -> void:
 
 
 func _authenticate_channel() -> void:
-	if _user_id == "":
-		push_error("[Reverb] プレイヤー ID が未設定のため認証できません")  # 呼び出し側のバグ
-		return
-	if _socket_id == "":
-		push_warning("[Reverb] 接続の識別子が未設定のため認証できません")  # 接続確立前などタイミング次第
-		return
-
-	var channel_name := ReverbProtocol.personal_channel(_user_id)
-
-	var request := _build_auth_request(channel_name)
-	if request.is_empty():
-		return  # 製品で認証 URL が https でない（送らない）
-
-	print("[Reverb] チャンネル認証リクエスト送信")
-	_auth.send_personal(channel_name, request, auth_post_sender, _on_auth_completed)
+	_subscription.authenticate_channel()
 
 
-## チャンネル認証の POST の組み立て（送信はしない）。url は endpoint の auth_url、
-## ヘッダーはアクセストークンの Bearer、本文は socket_id とチャンネル名。
-## 認証 URL を TransportPolicy で検査し、製品で https 以外なら**空の辞書**を返す（2 つの送信点が送らない。
-## ログは 1 回。URL・トークンは出さない）。
+## チャンネル認証の POST の組み立て（送信はしない）。実体は _subscription（url・ヘッダー・本文の組み立てと、
+## 製品での https 検査を持つ）
 func _build_auth_request(channel_name: String) -> Dictionary:
-	if not _passes_transport_policy(_endpoint.auth_url):
-		return {}
-	return {
-		"url": _endpoint.auth_url,
-		"headers": ReverbProtocol.auth_headers(_access_token),
-		"body": ReverbProtocol.auth_body(_socket_id, channel_name),
-	}
+	return _subscription.build_auth_request(channel_name)
 
 
 func _on_auth_completed(
 	result: int, code: int, body: PackedByteArray, channel_name: String
 ) -> void:
-	_auth.release_personal()
-
-	if result != HTTPRequest.RESULT_SUCCESS or code != 200:
-		push_warning("[Reverb] チャンネル認証失敗: result=%d code=%d" % [result, code])
-		_reconnect.mark_subscribe_failed(_ws != null)
-		return
-
-	var parsed := ReverbProtocol.parse_auth_response(body)
-	if parsed["error"] == ReverbProtocol.AUTH_ERROR_PARSE:
-		push_warning("[Reverb] 認証レスポンスのパースに失敗しました")
-		_reconnect.mark_subscribe_failed(_ws != null)
-		return
-	if parsed["error"] == ReverbProtocol.AUTH_ERROR_EMPTY:
-		push_warning("[Reverb] 認証レスポンスの auth が空です")
-		_reconnect.mark_subscribe_failed(_ws != null)
-		return
-
-	print("[Reverb] チャンネル認証成功。subscribe 送信")
-	_subscribe_channel(channel_name, parsed["auth"])
+	_subscription.on_auth_completed(result, code, body, channel_name)
 
 
+## 認証済みの auth で、WebSocket へ pusher:subscribe を送る。実体は _subscription。
+## テストがこのメソッドを継承で上書きして、送信の記録に差し替える（_subscription 側はここ（host）を
+## 経由して呼ぶので、上書きが効く）
 func _subscribe_channel(channel_name: String, auth_str: String) -> void:
-	if _ws == null:
-		# 切断・stop() との競合（世代で捨てきれなかった分）。送る相手がいない
-		push_warning("[Reverb] WebSocket が無いため購読を送れません")
-		return
-	_ws.send_text(ReverbProtocol.subscribe_message(channel_name, auth_str))
+	_subscription.subscribe_channel(channel_name, auth_str)
 
 
 func _on_subscription_succeeded(_msg: Dictionary) -> void:
-	_is_subscribed = true
-	_reconnect.mark_subscribed()
-	print("[Reverb] チャンネル購読成功")
+	_subscription.on_subscription_succeeded(_msg)
 
 
 func _send_pong() -> void:
@@ -369,32 +316,13 @@ func _on_notification_created(msg: Dictionary) -> void:
 	notification_arrived.emit(fields["title"], fields["body"], fields["type"])
 
 
-# ギルドチャンネル認証完了時の処理
+# ギルドチャンネル認証完了時の処理。実体は _subscription
 func _on_guild_auth_completed(
 	result: int, code: int, body: PackedByteArray, channel_name: String, auth_http: HTTPRequest
 ) -> void:
-	auth_http.queue_free()
-
-	if result != HTTPRequest.RESULT_SUCCESS or code != 200:
-		push_warning("[Reverb] ギルドチャンネル認証失敗: result=%d code=%d" % [result, code])
-		return
-
-	var parsed := ReverbProtocol.parse_auth_response(body)
-	if parsed["error"] == ReverbProtocol.AUTH_ERROR_PARSE:
-		push_warning("[Reverb] ギルドチャンネル認証レスポンスのパースに失敗しました")
-		return
-	if parsed["error"] == ReverbProtocol.AUTH_ERROR_EMPTY:
-		push_warning("[Reverb] ギルドチャンネル認証レスポンスの auth が空です")
-		return
-
-	print("[Reverb] ギルドチャンネル認証成功。subscribe 送信")
-	_subscribe_channel(channel_name, parsed["auth"])
+	_subscription.on_guild_auth_completed(result, code, body, channel_name, auth_http)
 
 
-# guild.notification イベントを受信したときの処理
+# guild.notification イベントを受信したときの処理。実体は _subscription
 func _handle_guild_notification(msg: Dictionary) -> void:
-	var default_title := TranslationServer.translate("notification.realtime.default_guild_title")
-	var fields := ReverbProtocol.notification_fields(ReverbProtocol.decode_data(msg), default_title)
-
-	print("[Reverb] ギルド通知受信")
-	guild_notification_arrived.emit(fields["title"], fields["body"], fields["type"])
+	_subscription.handle_guild_notification(msg)
