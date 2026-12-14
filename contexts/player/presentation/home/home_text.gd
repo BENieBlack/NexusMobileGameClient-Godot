@@ -13,7 +13,7 @@ extends RefCounted
 const DASH := "-"
 
 ## 表示の最大値。超えた値は「+」を付けて頭打ちで出す（10-2a の桁あふれ・F13・N9。表示だけで、HomeSummary の値は変えない）
-const COIN_DISPLAY_MAX := 999999999
+const COIN_DISPLAY_MAX := 99999999
 const DIAMOND_DISPLAY_MAX := 999999
 
 
@@ -52,6 +52,19 @@ static func coin_name() -> String:
 
 static func diamond_name() -> String:
 	return TranslationServer.translate("player.home.diamond_name")
+
+
+## 最上段の「+」ボタンの読み上げ名（10-2。仮置き）。押しても何も起きない（残件 R1 で遷移を足すまで）
+static func stamina_plus_name() -> String:
+	return TranslationServer.translate("player.home.stamina_plus_name")
+
+
+static func diamond_plus_name() -> String:
+	return TranslationServer.translate("player.home.diamond_plus_name")
+
+
+static func coin_plus_name() -> String:
+	return TranslationServer.translate("player.home.coin_plus_name")
 
 
 ## 設定ボタン（client-localization client_design.md 1-2）

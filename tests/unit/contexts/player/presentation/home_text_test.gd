@@ -25,12 +25,12 @@ func _summary(coin: int, diamond: int, logged_in: bool = true) -> HomeSummary:
 	return summary
 
 
-## コインの表示の最大値は 999,999,999。ちょうど最大値は「+」なし、超えたら「999,999,999+」。
+## コインの表示の最大値は 99,999,999（8 桁。2026-12-14 に 9 桁から変更）。ちょうど最大値は「+」なし、超えたら「99,999,999+」。
 func test_coin_is_capped_with_plus() -> void:
-	assert_str(HomeText.coin_text(_summary(999_999_998, 0))).is_equal("999,999,998")
-	assert_str(HomeText.coin_text(_summary(999_999_999, 0))).is_equal("999,999,999")
-	assert_str(HomeText.coin_text(_summary(1_000_000_000, 0))).is_equal("999,999,999+")
-	assert_str(HomeText.coin_text(_summary(9_000_000_000_000, 0))).is_equal("999,999,999+")
+	assert_str(HomeText.coin_text(_summary(99_999_998, 0))).is_equal("99,999,998")
+	assert_str(HomeText.coin_text(_summary(99_999_999, 0))).is_equal("99,999,999")
+	assert_str(HomeText.coin_text(_summary(100_000_000, 0))).is_equal("99,999,999+")
+	assert_str(HomeText.coin_text(_summary(9_000_000_000_000, 0))).is_equal("99,999,999+")
 
 
 ## ダイヤの表示の最大値は 999,999。ちょうど最大値は「+」なし、超えたら「999,999+」。
@@ -132,3 +132,10 @@ func test_static_screen_texts() -> void:
 	assert_str(HomeText.stamina_tap_description()).is_equal(
 		TranslationServer.translate("player.home.stamina_tap_description")
 	)
+
+
+## 「+」ボタンの読み上げ名は翻訳キーから引く（日本語は「…を増やす」。10-2 の仮置き）。
+func test_plus_button_names() -> void:
+	assert_str(HomeText.stamina_plus_name()).is_equal("スタミナを増やす")
+	assert_str(HomeText.diamond_plus_name()).is_equal("ダイヤを増やす")
+	assert_str(HomeText.coin_plus_name()).is_equal("コインを増やす")

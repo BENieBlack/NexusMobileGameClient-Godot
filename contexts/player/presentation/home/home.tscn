@@ -1,4 +1,4 @@
-[gd_scene load_steps=17 format=3 uid="uid://c3x7y9k2n5h8p"]
+[gd_scene load_steps=22 format=3 uid="uid://c3x7y9k2n5h8p"]
 
 [ext_resource type="Script" path="res://contexts/player/presentation/home/home_presenter.gd" id="1_home"]
 [ext_resource type="Theme" path="res://assets/ui/casual_theme.tres" id="2_theme"]
@@ -6,6 +6,7 @@
 [ext_resource type="PackedScene" path="res://core/presentation/item_icon/item_icon.tscn" id="5_icon"]
 [ext_resource type="PackedScene" path="res://core/presentation/background_moon/background_moon.tscn" id="moon_scene"]
 [ext_resource type="Script" path="res://core/presentation/overlay_host.gd" id="overlay_host"]
+[ext_resource type="Script" path="res://contexts/player/presentation/home/home_plus_button.gd" id="plus_button"]
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_topbar"]
 bg_color = Color(0.07, 0.11, 0.2, 0.92)
@@ -18,9 +19,9 @@ border_width_top = 3
 border_width_right = 3
 border_width_bottom = 3
 border_color = Color(0.45, 0.6, 0.85, 0.7)
-content_margin_left = 24.0
+content_margin_left = 12.0
 content_margin_top = 12.0
-content_margin_right = 24.0
+content_margin_right = 12.0
 content_margin_bottom = 12.0
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_nav"]
@@ -128,8 +129,10 @@ border_width_bottom = 4
 border_color = Color(1, 1, 1, 0.9)
 
 [sub_resource type="StyleBoxEmpty" id="StyleBoxEmpty_stamina_box"]
-content_margin_left = 8.0
-content_margin_right = 8.0
+content_margin_left = 0.0
+content_margin_right = 0.0
+content_margin_top = 0.0
+content_margin_bottom = 0.0
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_popup"]
 bg_color = Color(0.07, 0.11, 0.2, 0.96)
@@ -146,6 +149,66 @@ content_margin_left = 20.0
 content_margin_top = 12.0
 content_margin_right = 20.0
 content_margin_bottom = 12.0
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_plus"]
+bg_color = Color(0.12, 0.18, 0.32, 0.95)
+corner_radius_top_left = 20
+corner_radius_top_right = 20
+corner_radius_bottom_right = 20
+corner_radius_bottom_left = 20
+border_width_left = 3
+border_width_top = 3
+border_width_right = 3
+border_width_bottom = 3
+border_color = Color(0.6, 0.75, 1.0, 0.85)
+content_margin_left = 0.0
+content_margin_top = 0.0
+content_margin_right = 0.0
+content_margin_bottom = 0.0
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_plus_hover"]
+bg_color = Color(0.16, 0.24, 0.4, 0.97)
+corner_radius_top_left = 20
+corner_radius_top_right = 20
+corner_radius_bottom_right = 20
+corner_radius_bottom_left = 20
+border_width_left = 3
+border_width_top = 3
+border_width_right = 3
+border_width_bottom = 3
+border_color = Color(0.7, 0.82, 1.0, 0.9)
+content_margin_left = 0.0
+content_margin_top = 0.0
+content_margin_right = 0.0
+content_margin_bottom = 0.0
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_plus_pressed"]
+bg_color = Color(0.22, 0.33, 0.55, 0.98)
+corner_radius_top_left = 20
+corner_radius_top_right = 20
+corner_radius_bottom_right = 20
+corner_radius_bottom_left = 20
+border_width_left = 3
+border_width_top = 3
+border_width_right = 3
+border_width_bottom = 3
+border_color = Color(0.85, 0.92, 1.0, 1.0)
+content_margin_left = 0.0
+content_margin_top = 0.0
+content_margin_right = 0.0
+content_margin_bottom = 0.0
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_plus_focus"]
+bg_color = Color(0, 0, 0, 0)
+corner_radius_top_left = 20
+corner_radius_top_right = 20
+corner_radius_bottom_right = 20
+corner_radius_bottom_left = 20
+border_width_left = 3
+border_width_top = 3
+border_width_right = 3
+border_width_bottom = 3
+border_color = Color(1, 1, 1, 0.9)
 
 [node name="Home" type="Control"]
 layout_mode = 3
@@ -181,9 +244,9 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-theme_override_constants/margin_left = 48
+theme_override_constants/margin_left = 24
 theme_override_constants/margin_top = 96
-theme_override_constants/margin_right = 48
+theme_override_constants/margin_right = 24
 theme_override_constants/margin_bottom = 96
 
 [node name="Root" type="VBoxContainer" parent="Margin"]
@@ -196,7 +259,7 @@ theme_override_styles/panel = SubResource("StyleBoxFlat_topbar")
 
 [node name="Row" type="HBoxContainer" parent="Margin/Root/TopBar"]
 layout_mode = 2
-theme_override_constants/separation = 12
+theme_override_constants/separation = 8
 
 [node name="LevelLabel" type="Label" parent="Margin/Root/TopBar/Row"]
 unique_name_in_owner = true
@@ -206,33 +269,59 @@ size_flags_vertical = 4
 theme_override_font_sizes/font_size = 32
 text = "Lv.-"
 
-[node name="StaminaBox" type="PanelContainer" parent="Margin/Root/TopBar/Row"]
+[node name="StaminaBox" type="HBoxContainer" parent="Margin/Root/TopBar/Row"]
 unique_name_in_owner = true
+layout_mode = 2
+size_flags_vertical = 4
+theme_override_constants/separation = 8
+
+[node name="StaminaIconArea" type="PanelContainer" parent="Margin/Root/TopBar/Row/StaminaBox"]
 layout_mode = 2
 size_flags_vertical = 4
 theme_override_styles/panel = SubResource("StyleBoxEmpty_stamina_box")
 
-[node name="ValueRow" type="HBoxContainer" parent="Margin/Root/TopBar/Row/StaminaBox"]
-layout_mode = 2
-mouse_filter = 2
-theme_override_constants/separation = 8
-
-[node name="StaminaIcon" parent="Margin/Root/TopBar/Row/StaminaBox/ValueRow" instance=ExtResource("5_icon")]
+[node name="StaminaIcon" parent="Margin/Root/TopBar/Row/StaminaBox/StaminaIconArea" instance=ExtResource("5_icon")]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_vertical = 4
 
-[node name="StaminaValueLabel" type="Label" parent="Margin/Root/TopBar/Row/StaminaBox/ValueRow"]
+[node name="StaminaIconTapButton" type="Button" parent="Margin/Root/TopBar/Row/StaminaBox/StaminaIconArea"]
 unique_name_in_owner = true
 layout_mode = 2
+flat = true
+
+[node name="StaminaPlusButton" type="Button" parent="Margin/Root/TopBar/Row/StaminaBox"]
+unique_name_in_owner = true
+layout_mode = 2
+custom_minimum_size = Vector2(40, 40)
+size_flags_vertical = 4
+theme_override_colors/font_color = Color(0.85, 0.92, 1, 1)
+theme_override_font_sizes/font_size = 28
+theme_override_styles/focus = SubResource("StyleBoxFlat_plus_focus")
+theme_override_styles/hover = SubResource("StyleBoxFlat_plus_hover")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_plus_pressed")
+theme_override_styles/normal = SubResource("StyleBoxFlat_plus")
+text = "+"
+script = ExtResource("plus_button")
+
+[node name="StaminaValueArea" type="PanelContainer" parent="Margin/Root/TopBar/Row/StaminaBox"]
+layout_mode = 2
+size_flags_vertical = 4
+theme_override_styles/panel = SubResource("StyleBoxEmpty_stamina_box")
+
+[node name="StaminaValueLabel" type="Label" parent="Margin/Root/TopBar/Row/StaminaBox/StaminaValueArea"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
 custom_minimum_size = Vector2(140, 0)
 size_flags_vertical = 4
 theme_override_font_sizes/font_size = 32
 text = "-"
 
-[node name="StaminaTapButton" type="Button" parent="Margin/Root/TopBar/Row/StaminaBox"]
+[node name="StaminaTapButton" type="Button" parent="Margin/Root/TopBar/Row/StaminaBox/StaminaValueArea"]
 unique_name_in_owner = true
 layout_mode = 2
+focus_mode = 0
 flat = true
 
 [node name="Spacer" type="Control" parent="Margin/Root/TopBar/Row"]
@@ -249,6 +338,20 @@ theme_override_constants/separation = 8
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_vertical = 4
+
+[node name="CoinPlusButton" type="Button" parent="Margin/Root/TopBar/Row/CoinBox"]
+unique_name_in_owner = true
+layout_mode = 2
+custom_minimum_size = Vector2(40, 40)
+size_flags_vertical = 4
+theme_override_colors/font_color = Color(0.85, 0.92, 1, 1)
+theme_override_font_sizes/font_size = 28
+theme_override_styles/focus = SubResource("StyleBoxFlat_plus_focus")
+theme_override_styles/hover = SubResource("StyleBoxFlat_plus_hover")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_plus_pressed")
+theme_override_styles/normal = SubResource("StyleBoxFlat_plus")
+text = "+"
+script = ExtResource("plus_button")
 
 [node name="CoinValueLabel" type="Label" parent="Margin/Root/TopBar/Row/CoinBox"]
 unique_name_in_owner = true
@@ -267,6 +370,20 @@ theme_override_constants/separation = 8
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_vertical = 4
+
+[node name="DiamondPlusButton" type="Button" parent="Margin/Root/TopBar/Row/DiamondBox"]
+unique_name_in_owner = true
+layout_mode = 2
+custom_minimum_size = Vector2(40, 40)
+size_flags_vertical = 4
+theme_override_colors/font_color = Color(0.85, 0.92, 1, 1)
+theme_override_font_sizes/font_size = 28
+theme_override_styles/focus = SubResource("StyleBoxFlat_plus_focus")
+theme_override_styles/hover = SubResource("StyleBoxFlat_plus_hover")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_plus_pressed")
+theme_override_styles/normal = SubResource("StyleBoxFlat_plus")
+text = "+"
+script = ExtResource("plus_button")
 
 [node name="DiamondValueLabel" type="Label" parent="Margin/Root/TopBar/Row/DiamondBox"]
 unique_name_in_owner = true

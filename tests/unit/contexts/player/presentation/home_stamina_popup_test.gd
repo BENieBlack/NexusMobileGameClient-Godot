@@ -11,7 +11,9 @@ const HOME_SCENE := "res://contexts/player/presentation/home/home.tscn"
 const LAST_AT := "2027-01-15 08:00:00"
 const TOP := "Margin/Root/TopBar/Row/"
 const STAMINA_BOX := TOP + "StaminaBox"
-const TAP := STAMINA_BOX + "/StaminaTapButton"
+const TAP := STAMINA_BOX + "/StaminaValueArea/StaminaTapButton"
+const ICON_TAP := STAMINA_BOX + "/StaminaIconArea/StaminaIconTapButton"
+const PLUS := STAMINA_BOX + "/StaminaPlusButton"
 const LAYER := "StaminaPopupLayer"
 const POPUP := LAYER + "/StaminaPopup"
 const REMAIN := POPUP + "/StaminaRemainLabel"
@@ -98,7 +100,7 @@ func _popup_visible(screen: Node) -> bool:
 	return (screen.get_node(LAYER) as Control).visible
 
 
-## ポップアップを StaminaTapButton の押下で開き、その文を返す。
+## ポップアップを値側 StaminaTapButton の押下で開き、その文を返す。
 func _open_popup(screen: Node) -> String:
 	(screen.get_node(TAP) as Button).pressed.emit()
 	return _text(screen, REMAIN)
@@ -244,7 +246,8 @@ func test_popup_closes_on_auto_timer() -> void:
 	assert_bool(_popup_visible(screen)).is_false()
 
 
-## 前提: 開いている。期待: 開いている間は StaminaTapButton の押下（_on_stamina_pressed）を呼んでも何も起きない（開く専用。閉じない）。
+## 前提: 開いている。期待: 開いている間は StaminaTapButton・StaminaIconTapButton の押下
+## （_on_stamina_pressed）を呼んでも何も起きない（開く専用。閉じない）。
 func test_stamina_pressed_is_open_only() -> void:
 	_clock.now += 100
 	_login({"my_id": "a", "level": 1}, _stamina(42))
@@ -348,3 +351,16 @@ func test_popup_does_not_open_while_leaving() -> void:
 	(screen.get_node(MAIL_BUTTON) as Button).pressed.emit()
 	_open_popup(screen)
 	assert_bool(_popup_visible(screen)).is_false()
+
+
+## 前提: 回復中（42 / 50）。期待: アイコン側（StaminaIconTapButton）の押下でも値側と同じ文で開く。
+## 「+」（StaminaPlusButton）は押しても（pressed を出しても）開かない。
+func test_icon_side_opens_popup_but_plus_does_not() -> void:
+	_clock.now += 100
+	_login({"my_id": "a", "level": 1}, _stamina(42))
+	var screen := await _show_home()
+	(screen.get_node(PLUS) as Button).pressed.emit()
+	assert_bool(_popup_visible(screen)).is_false()
+	(screen.get_node(ICON_TAP) as Button).pressed.emit()
+	assert_bool(_popup_visible(screen)).is_true()
+	assert_str(_text(screen, REMAIN)).is_equal("次の回復まで 03:20")
