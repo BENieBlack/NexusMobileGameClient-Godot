@@ -26,6 +26,8 @@ information.invalid_url,お知らせの内容を表示できませんでした,C
 information.content_unreadable,お知らせの内容を表示できませんでした,Could not display the notice content
 agreement.invalid_url,規約の URL が正しくありません,The terms URL is invalid
 agreement.content_unreadable,規約の内容を表示できませんでした,Could not display the terms content
+master_data.unexpected_version_status,version が HTTP %d でした,The version request returned HTTP %d
+master_data.invalid_distribution_url,配信 URL が不正です,The distribution URL is invalid
 mailbox.common.back,戻る,Back
 mailbox.common.close,閉じる,Close
 mailbox.common.retry,再試行,Retry
