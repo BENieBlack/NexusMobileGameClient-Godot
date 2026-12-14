@@ -1,6 +1,10 @@
 ## LoginBonusReceiveFlow（受け取りボタンの置き場と押したあとの流れ。client_design.md 3-2・3-4）の単体テスト。
 ## 画面（presenter）を作らず、本物のノード 3 つ・本物の UseCase・偽の API（ScriptedCalendar）で確かめる。
 ## 画面全体の振る舞いは login_bonus_receive_test・login_bonus_receive_result_test。
+## 翻訳移行（client-localization client_design.md 6 節 PR6）: ボタンの文言を直接比較するのをやめ、
+## LoginBonusText（TranslationServer.translate(key) の戻り値。ja ロケール）と比較する。ロケールはテスト間で
+## 共有されるエンジンの状態なので、before_test で ja に固定し、after_test で元に戻す
+## （mailbox_text_test.gd・2-9 節と同じ考え方）。
 extends GdUnitTestSuite
 
 const FX := preload("res://tests/unit/contexts/login/presentation/login_bonus_screen_fixtures.gd")
@@ -15,9 +19,12 @@ var _leaving: bool = false
 var _title_calls: int = 0
 var _succeeded: Array[ReceiveVipLoginBonusResult] = []
 var _refreshed: Array[LoginBonusStageMasters] = []
+var _saved_locale: String = ""
 
 
 func before_test() -> void:
+	_saved_locale = TranslationServer.get_locale()
+	TranslationServer.set_locale(LocaleCode.DEFAULT)
 	_calendar = LoginBonusScreenFixtures.ScriptedCalendar.new()
 	_leaving = false
 	_title_calls = 0
@@ -53,6 +60,10 @@ func before_test() -> void:
 	_flow.refreshed.connect(func(m: LoginBonusStageMasters) -> void: _refreshed.append(m))
 
 
+func after_test() -> void:
+	TranslationServer.set_locale(_saved_locale)
+
+
 func _go_title() -> void:
 	_title_calls += 1
 
@@ -75,7 +86,7 @@ func test_hidden_offer_shows_nothing_and_does_not_send() -> void:
 func test_offer_shows_button_and_loading_hides_slot() -> void:
 	_flow.show_offer(ReceiveOffer.new(true, "v1"))
 	assert_bool(_button.visible).is_true()
-	assert_str(_button.text).is_equal(LoginBonusReceiveFlow.RECEIVE_LABEL)
+	assert_str(_button.text).is_equal(LoginBonusText.receive())
 	_flow.hide_for_loading()
 	assert_bool(_slot.visible).is_false()
 
@@ -177,7 +188,7 @@ func test_press_while_receiving_sends_once() -> void:
 	_flow.show_offer(ReceiveOffer.new(true, "v1"))
 	_button.pressed.emit()
 	assert_bool(_flow.is_receiving).is_true()
-	assert_str(_button.text).is_equal(LoginBonusReceiveFlow.RECEIVING_LABEL)
+	assert_str(_button.text).is_equal(LoginBonusText.receiving())
 	_button.pressed.emit()
 	assert_int(_calendar.receive_calls.size()).is_equal(1)
 	gate.opened.emit()

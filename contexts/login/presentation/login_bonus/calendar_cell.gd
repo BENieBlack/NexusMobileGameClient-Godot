@@ -68,7 +68,7 @@ func setup(view: CalendarCellView, icon_size: int) -> void:
 	_quantity_label.text = "" if view.is_empty else CalendarText.quantity_text(view.quantity)
 	_extra_label.text = "" if view.extra_count <= 0 else CalendarText.extra_text(view.extra_count)
 	_extra_label.visible = view.extra_count > 0
-	_today_badge.text = CalendarText.TODAY_BADGE
+	_today_badge.text = CalendarText.today_badge()
 	# 高さは中身から決める（絵が通常 80・VIP 72 で変わるため。上下の余白 6×2 を足す）
 	custom_minimum_size.y = _content.get_combined_minimum_size().y + 12.0
 

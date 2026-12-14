@@ -47,7 +47,6 @@ const NORMAL_ICON_SIZE := 80
 const VIP_ICON_SIZE := 72
 ## 再受け取りの押印の開始の遅れ（秒）。応答を受けた瞬間にスタンプを外し、0.3 秒後に押す（6 節。着地 0.7・終了 0.8 秒）
 const RE_RECEIVE_DELAY := 0.3
-const REFRESHED_TOAST := "状態を更新しました"
 ## SESSION_EXPIRED の文を見せてからタイトルへ戻るまでの秒数の既定（agreement と同じ）
 const SESSION_NOTICE_SEC := 2.0
 const REWARD_ROW_SCENE := preload("res://contexts/login/presentation/login_bonus/reward_row.tscn")
@@ -120,7 +119,7 @@ func _ready() -> void:
 			AppContext.receive_vip_login_bonus_use_case(),
 			Toast
 		)
-	_tap_label.text = "タップして続ける"
+	_tap_label.text = LoginBonusText.tap_hint()
 	_tap_catcher.gui_input.connect(_on_tap_catcher_input)
 	_retry_button.pressed.connect(_on_retry_pressed)
 	_stamp_player = StampPlayer.new(self)
@@ -188,7 +187,7 @@ func render(screen: LoginBonusScreen, vip_delay: float = StampPlayer.VIP_DELAY) 
 
 ## 「読み込み中…」。カレンダー・行・文字の画面・受け取りボタンは隠す（背景動画・タイトル・タップの案内は出す）。
 func _show_loading() -> void:
-	_status_label.text = CalendarText.LOADING
+	_status_label.text = CalendarText.loading()
 	_status_label.visible = true
 	ErrorView.hide_retry(_retry_button)
 	_receive.hide_for_loading()
@@ -209,7 +208,7 @@ func _render_text_fallback(screen: LoginBonusScreen) -> void:
 ## カレンダー表示。段・再表示の旨・報酬の行を出し、今日のマスのスタンプを始める。
 func _render_calendar(screen: LoginBonusScreen, vip_delay: float) -> void:
 	# --- 再表示の旨（いずれかの段が今日の段で、どの段も今日配ったばかりでないとき。T3） ---
-	_notice_label.text = CalendarText.RECEIVED_NOTICE
+	_notice_label.text = CalendarText.received_notice()
 	_notice_label.visible = screen.show_received_notice
 	# --- 段（null の段は出さない。T4） ---
 	_setup_section(_normal_section, screen.normal, NORMAL_ICON_SIZE)
@@ -229,7 +228,7 @@ func _setup_section(section: CalendarSection, stage: CalendarStageView, icon_siz
 
 func _render_rewards(rewards: Array[LoginBonusDisplay]) -> void:
 	var has_rewards := not rewards.is_empty()
-	_rewards_header.text = CalendarText.REWARDS_HEADER
+	_rewards_header.text = CalendarText.rewards_header()
 	_rewards_header.visible = has_rewards
 	_rewards_list.visible = has_rewards
 	# 再描画で行が重複しないよう、前の行を外して解放する（remove_child で数をすぐ減らす）
@@ -293,7 +292,7 @@ func _on_receive_refreshed(masters: LoginBonusStageMasters) -> void:
 	_stamp_player.kill_all()
 	render(_get_screen.handle(_masters, entry == Entry.FROM_LOGIN, false))
 	if _toast != null:
-		_toast.show_toast(REFRESHED_TOAST, "")
+		_toast.show_toast(LoginBonusText.refreshed_toast(), "")
 
 
 ## 端末の安全領域を Margin の余白に足す（モバイルのみ。デスクトップは基本の余白だけ）。

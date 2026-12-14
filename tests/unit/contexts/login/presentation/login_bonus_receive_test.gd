@@ -5,6 +5,9 @@
 ##   - 受け取りボタンの表示条件（can_re_receive のときだけ。両方の入口）・受け取り中・二重送信防止・受け取り中は閉じない
 ##   - 表示されるラベル・ボタンが幅 0 に潰れていない（V3b の教訓。新しい状態ごと）
 ## 方法: 本物の LoginBonusPresenter・UseCase を使い、API（ScriptedCalendar）・マスターの窓口・遷移・Toast だけ偽物にする。
+## 翻訳移行（client-localization client_design.md 6 節 PR6）: 固定文字の比較は CalendarText・LoginBonusText
+## （TranslationServer.translate(key) の戻り値。ja ロケール）経由にする。ロケールはテスト間で共有される
+## エンジンの状態なので、before_test で ja に固定し、after_test で元に戻す（2-9 節）。
 extends GdUnitTestSuite
 
 const FX := preload("res://tests/unit/contexts/login/presentation/login_bonus_screen_fixtures.gd")
@@ -14,13 +17,20 @@ var _router: ScreenTestDoubles.FakeRouter
 var _toast: ScreenTestDoubles.FakeToast
 var _repository: LocalLoginBonusStateRepository
 var _calendar: LoginBonusScreenFixtures.ScriptedCalendar
+var _saved_locale: String = ""
 
 
 func before_test() -> void:
+	_saved_locale = TranslationServer.get_locale()
+	TranslationServer.set_locale(LocaleCode.DEFAULT)
 	_router = ScreenTestDoubles.FakeRouter.new()
 	_toast = ScreenTestDoubles.FakeToast.new()
 	_repository = LocalLoginBonusStateRepository.new()
 	_calendar = LoginBonusScreenFixtures.ScriptedCalendar.new()
+
+
+func after_test() -> void:
+	TranslationServer.set_locale(_saved_locale)
 
 
 ## 画面を作って描画まで進める。戻り値: [presenter, player_repository]。
@@ -78,7 +88,7 @@ func test_from_home_shows_loading_then_calendar() -> void:
 	await get_tree().process_frame
 	var status := _node(p, "StatusLabel") as Label
 	_assert_visible_and_not_collapsed(status)
-	assert_str(status.text).is_equal("読み込み中…")
+	assert_str(status.text).is_equal(CalendarText.loading())
 	assert_bool((_node(p, "NormalSection") as Control).visible).is_false()
 	gate.opened.emit()
 	await get_tree().process_frame
@@ -171,7 +181,7 @@ func test_button_visible_only_when_can_re_receive_from_login() -> void:
 	var made := await _open(false)
 	var button := _button(made[0])
 	_assert_visible_and_not_collapsed(button)
-	assert_str(button.text).is_equal("受け取る")
+	assert_str(button.text).is_equal(LoginBonusText.receive())
 	assert_bool(button.disabled).is_false()
 	assert_bool((_node(made[0], "ReceiveSlot") as Control).visible).is_true()
 
@@ -223,7 +233,7 @@ func test_receiving_disables_button_and_blocks_double_send_and_close() -> void:
 	await get_tree().process_frame
 	assert_int(_calendar.receive_calls.size()).is_equal(1)
 	assert_bool(button.disabled).is_true()
-	assert_str(button.text).is_equal("受け取り中…")
+	assert_str(button.text).is_equal(LoginBonusText.receiving())
 	_assert_visible_and_not_collapsed(button)
 	_tap(p)
 	assert_array(_router.calls).is_empty()
