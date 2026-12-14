@@ -145,6 +145,12 @@ C4 の読み上げの名前（ホーム）: ログインボーナス・メール
 | S5 | release で書き出した製品は、接続先を http にすると拒否される（否定側。release で書き出せている確認にもなる） | `[nexus]` の `api_base_url` を http にした複製を書き出して起動する（検査用に `make verify-product` を通さずに作る。製品として配らない） | ログイン前に「接続先の設定が正しくありません」が出て、サーバーにリクエストが届かない。**debug テンプレートで書き出すと通ってしまう**ので、通ったら書き出しが debug である | release-transport-security 設計 2-4 | | | 未 |
 | S6 | `make verify-product` が、接続先を http にした複製で不合格になる（実機不要） | `build/release-product` の `[nexus]` の `api_base_url` を http に書き換えて `make verify-product` を実行する | 終了コード 6（make 経由では verify-product が 6 をそのまま返さず 2 になる）。理由コードだけが出て、値は出ない | release-transport-security 設計 3 節 | | | 未 |
 
+## 11. エラー報告ダイアログ（error-report-to-slack）
+
+| ID | 確認すること | 手順 | 期待結果 | 出どころ | 担当 | 日付 | 結果 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| E1 | 報告ダイアログでの Android の戻る操作（案 A） | QA の複製を入れた Android 端末で、報告ダイアログを出し（QA の複製の作り方は error-report-to-slack 設計 9-2 の V-1、ダイアログの出し方は `--qa-report-trigger`〔同 8-3〕）、端末の戻る（ジェスチャーとボタンの両方）を操作する。投稿中（送信ボタンを押した直後）にも操作する。背面が「戻る」のある画面と、タイトル画面の両方で行う | 投稿中以外はダイアログだけが閉じ、背面の画面は戻らない（続けて画面が戻らない）。投稿中は何も起きない。タイトル画面でもダイアログが戻る操作で閉じる。**背面の画面も同じ戻る操作で戻ってしまったら結果に NG と書き、設計の H-14 で案 B を再検討する** | error-report-to-slack 設計 2-2 規則 6・9-2 V-8・H-14 | | | 未 |
+
 ## 出どころの一覧
 
 PR は [NexusMobileGameClient-Godot](https://github.com/BENieBlack/NexusMobileGameClient-Godot) の番号。台帳は Nexus の `docs/progress/<機能>/`。
@@ -159,6 +165,7 @@ PR は [NexusMobileGameClient-Godot](https://github.com/BENieBlack/NexusMobileGa
 | ログインボーナス | Client #3・#6・#9・#10、Nexus の login-bonus-calendar issues R3 |
 | 背景の月 | Client #14〜#16、Nexus の background-moon-phase retro |
 | 鍵・配信 | Client #18〜#21、Nexus の client-secret-protection issues R1 |
+| エラー報告 | error-report-to-slack 設計 2-2 規則 6・9-2 V-8・H-14（戻る操作。案 A） |
 
 ## この手順書に載せていないもの
 

@@ -44,11 +44,11 @@
 
 | # | 決めること | 決定 |
 | --- | --- | --- |
-| 1 | 生成ファイルの形式と置き場、読み込み方（**仮置き。8 節 U1**） | **git に入れる「空の鍵の置き場」ファイル（GDScript の定数 1 個）を、複製の中だけで上書きする**。読み込みは `preload`（静的参照）。ファイルの有無を実行時に探さない（3 節） |
+| 1 | 生成ファイルの形式と置き場、読み込み方（**実装済み（コードと一致）。人の確認待ち。8 節 U1**。実装: `embedded_client_secret.gd`・`tools/prepare_release_project.py` の `SECRET_STUB`。書き出したアプリで読めるかは未確認〔U10〕） | **git に入れる「空の鍵の置き場」ファイル（GDScript の定数 1 個）を、複製の中だけで上書きする**。読み込みは `preload`（静的参照）。ファイルの有無を実行時に探さない（3 節） |
 | 2 | 鍵を読む入口の層と置き場 | **`contexts/auth/data/api/` に新しい小さなクラス `ClientSecretSource`**。`ApiConfig`（core）には足さない（4 節） |
 | 3 | テストの鍵の持ち方（Q8） | `compute_signature` / `create_headers` の鍵を**必須の引数**にし、`AuthApiRepository` に鍵の読み手（`Callable`）を注入できるようにする（5 節） |
 | 4 | M1 と `res://` ガード | ガードは**鍵を埋め込む前**に走らせる。鍵なしの複製でも落ちない（6 節） |
-| 5 | 鍵なし／製品用の区別（N3） | **別の make ターゲットと別の出力先**。製品用は `--embed-secret-env <環境変数名>` を付けたときだけ鍵必須。書き出す前に `--verify-embedded`（`make verify-product`）で鍵入りを確かめるのを必須にする（6 節）。**仮置き（8 節 U1・U2・U7・U8・U11）** |
+| 5 | 鍵なし／製品用の区別（N3） | **別の make ターゲットと別の出力先**。製品用は `--embed-secret-env <環境変数名>` を付けたときだけ鍵必須。書き出す前に `--verify-embedded`（`make verify-product`）で鍵入りを確かめるのを必須にする（6 節）。**実装済み（コードと一致）。人の確認待ち（8 節 U1・U2・U7・U8・U11。実装: `Makefile` の `release-product`・`verify-product`）。書き出したアプリでの確認は未〔U10〕** |
 | 6 | 鍵が無いときの失敗 | `AppError.Kind.LOCAL`。sign_up を送らない。ログは `push_warning`（値なし）（5 節） |
 | 7 | 旧版が 401 のとき（Q4b・N9） | **画面は変えない**（仮置き。8 節 U4）。ただし overview の「`needs_update` が止める」は**事実と違う**（7 節。overview の訂正が要る） |
 | 8 | 録画（e2e） | recording.md に鍵の渡し方と映り込みの確認を足す（9 節） |
