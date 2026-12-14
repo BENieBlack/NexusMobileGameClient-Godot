@@ -31,7 +31,7 @@ func test_transport_rejected() -> void:
 	var result := ApiResponseClassifier.classify(response, true)
 	assert_int(result.kind).is_equal(AppError.Kind.LOCAL)
 	assert_int(result.http_status).is_equal(0)
-	assert_str(result.message).is_equal(TransportPolicy.MESSAGE_HTTPS_REQUIRED)
+	assert_str(result.message).is_equal(TranslationServer.translate("error.insecure_transport"))
 
 
 ## 前提: 401。期待: 認証付きは SESSION_EXPIRED、認証なしは SIGNATURE で error_name を持つ。

@@ -44,11 +44,12 @@ func test_release_http_request_is_not_sent() -> void:
 	var result := await _client.request("GET", "/x")
 	assert_bool(result.ok).is_false()
 	assert_int(result.kind).is_equal(AppError.Kind.LOCAL)
-	assert_str(result.message).is_equal(TransportPolicy.MESSAGE_HTTPS_REQUIRED)
+	var expected_message := TranslationServer.translate("error.insecure_transport")
+	assert_str(result.message).is_equal(expected_message)
 	assert_bool("example.com" in result.message).is_false()
 	assert_array(_client.transmitted).is_empty()
 	# ErrorView の経路: AppError の message がそのまま渡る
-	assert_str(result.to_app_error().message).is_equal(TransportPolicy.MESSAGE_HTTPS_REQUIRED)
+	assert_str(result.to_app_error().message).is_equal(expected_message)
 
 
 ## 前提: 製品相当で https。期待: 従来どおり送る。

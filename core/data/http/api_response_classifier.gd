@@ -94,8 +94,12 @@ static func classify(
 
 
 ## 送信前の検査で止めたときの失敗（Kind.LOCAL。文言は TransportPolicy。URL の値は入れない）。
+## 具体的な理由コードは ApiClient 側で保持していない（rejected の真偽だけ）ため、
+## message_for は理由によらず同じ文言を返す前提で REASON_INSECURE_SCHEME を渡す。
 static func transport_rejected_result() -> ApiResult:
-	return ApiResult.make_error(AppError.Kind.LOCAL, 0, TransportPolicy.MESSAGE_HTTPS_REQUIRED)
+	return ApiResult.make_error(
+		AppError.Kind.LOCAL, 0, TransportPolicy.message_for(TransportPolicy.REASON_INSECURE_SCHEME)
+	)
 
 
 ## 503 を、ロック基盤の不達（error_code = 50300 → SERVER_BUSY）とメンテナンス（error_code 無し）に分ける。
