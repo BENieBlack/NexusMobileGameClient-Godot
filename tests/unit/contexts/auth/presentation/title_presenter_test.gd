@@ -1,8 +1,12 @@
+# gdlint: disable=max-public-methods
 ## TitlePresenter（タイトル画面）の画面状態のテスト（client_design.md 1-2・3-2）。
+## 先頭の gdlint の指定は公開メソッド数の上限（20）を外すもの（画面のケースが多い）。
 ##
 ## 偽の Repository を載せた本物の UseCase と、偽の遷移・通知を presenter に渡し、シーンを実際に生成して
 ## 段階（MASTER → AUTH → LOGIN → 完了）の進行、エラー表示と再試行（失敗した段階から）、冪等キーの扱いを確かめる。
 ## SceneRouter・Toast のオートロードは呼ばない（テスト中に本当に画面が切り替わらないように）。
+## 翻訳移行（client-localization client_design.md 6 節 PR9・2-9 節）: ここでの日本語の直接比較は、
+## before_test で ja ロケールに固定しているため成り立つ（notification_presenter_test.gd と同じ考え方）。
 extends GdUnitTestSuite
 
 const TITLE_SCENE := "res://contexts/auth/presentation/title/title.tscn"
@@ -19,6 +23,7 @@ var _tokens: FakeApiClient.FakeAuth
 var _title: TitlePresenter
 ## マスター更新失敗の通知を出しておく秒数。既定は 0（待たない）。文を確かめるテストだけ長くする
 var _master_notice_sec: float = 0.0
+var _saved_locale: String = ""
 
 
 ## login API の偽物。results を先頭から消費し、渡された冪等キーを記録する。
@@ -37,6 +42,8 @@ class SequencedLogin:
 
 
 func before_test() -> void:
+	_saved_locale = TranslationServer.get_locale()
+	TranslationServer.set_locale(LocaleCode.DEFAULT)
 	_master_notice_sec = 0.0
 	_remote = FakeMasterRepositories.FakeRemote.new()
 	_remote.version = FakeMasterRepositories.make_version(false)
@@ -47,6 +54,10 @@ func before_test() -> void:
 	_toast = ScreenTestDoubles.FakeToast.new()
 	_realtime = ScreenTestDoubles.FakeStartRealtime.new()
 	_tokens = FakeApiClient.FakeAuth.new()
+
+
+func after_test() -> void:
+	TranslationServer.set_locale(_saved_locale)
 
 
 ## 偽の依存でタイトルを作って画面に載せる（_ready で自動開始する）。待ち時間は 0 にする。

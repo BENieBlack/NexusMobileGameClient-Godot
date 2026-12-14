@@ -22,6 +22,26 @@ error.server_code,サーバーでエラーが発生しました (コード: %d),
 error.server_generic,サーバーでエラーが発生しました,A server error occurred
 auth.missing_secret,鍵が設定されていません（環境変数 NEXUS_CLIENT_SECRET）,The signing key is not set (environment variable NEXUS_CLIENT_SECRET)
 auth.token_missing,token が応答にありません,The response is missing a token
+auth.title.loading,ロード中...,Loading…
+auth.title.retry,再試行,Retry
+auth.title.checking_master,マスターデータを確認中...,Checking for a master data update…
+auth.title.master_toast_title,マスターデータ,Master data
+auth.title.signing_up,新規登録中...,Signing up…
+auth.title.signing_in,ログイン中...,Logging in…
+auth.title.fetching_game_data,ゲームデータを取得中...,Fetching game data…
+auth.title.login_success,ログイン成功!,Login successful!
+auth.title.downloading_progress,マスターデータを更新中 (%d/%d),Updating master data (%d/%d)
+auth.title.continue_suffix,保存済みのデータで続行します,Continuing with the saved data
+auth.title.master_failure_version_unavailable_label,マスターデータの更新を確認できませんでした。,Could not check for a master data update.
+auth.title.master_failure_version_unavailable_toast,更新を確認できませんでした。,Could not check for an update.
+auth.title.master_failure_invalid_distribution_label,マスターデータの配信内容が正しくありません。,The master data distribution content is invalid.
+auth.title.master_failure_invalid_distribution_toast,配信内容が正しくありません。,The distribution content is invalid.
+auth.title.master_failure_download_failed_label,マスターデータを取得できませんでした。,Could not download the master data.
+auth.title.master_failure_download_failed_toast,取得できませんでした。,Could not download it.
+auth.title.master_failure_local_failed_label,マスターデータを保存できませんでした。,Could not save the master data.
+auth.title.master_failure_local_failed_toast,保存できませんでした。,Could not save it.
+auth.title.master_failure_unknown_label,マスターデータを更新できませんでした。,Could not update the master data.
+auth.title.master_failure_unknown_toast,更新できませんでした。,Could not update it.
 information.invalid_url,お知らせの内容を表示できませんでした,Could not display the notice content
 information.content_unreadable,お知らせの内容を表示できませんでした,Could not display the notice content
 information.common.back,戻る,Back

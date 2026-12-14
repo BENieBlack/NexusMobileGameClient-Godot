@@ -80,7 +80,7 @@ func _ready() -> void:
 			Toast
 		)
 	_retry_button.pressed.connect(_on_retry_pressed)
-	_status_label.text = "ロード中..."
+	_status_label.text = TitleText.loading()
 	ErrorView.hide_retry(_retry_button)
 
 	# タイトルを少し見せてから始める（演出）
@@ -135,7 +135,7 @@ func _run() -> void:
 
 ## MASTER 段階。失敗しても止めず、通知だけ出して続ける（設計 5 節 D8）。
 func _run_master_stage() -> void:
-	_status_label.text = "マスターデータを確認中..."
+	_status_label.text = TitleText.checking_master()
 	# 進捗の表示は、この呼び出しの間だけ受ける（UseCase は長生きなので、つなぎっぱなしにしない）
 	_check_master_data.download_progress.connect(_on_download_progress)
 	var result := await _check_master_data.handle()
@@ -148,54 +148,34 @@ func _run_master_stage() -> void:
 		return
 	var texts := master_failure_texts(result.failure_reason)
 	_status_label.text = texts["label"]
-	_toast.show_toast("マスターデータ", texts["toast"])
+	_toast.show_toast(TitleText.master_toast_title(), texts["toast"])
 	if master_notice_sec > 0.0:
 		await get_tree().create_timer(master_notice_sec).timeout
 
 
 ## マスター更新失敗の原因ごとの文（設計 5 節の表）。原因 → status_label の文と Toast の短い文。
-## 未知の値・NONE は従来文に落とす。文の対応はここ 1 か所に置く。
+## 未知の値・NONE は従来文に落とす。文の組み立ては TitleText（label・toast のキー引きと続行の文の連結）に任せ、
+## ここは Dictionary にまとめるだけ（呼び出し側の形を変えないため）。
 static func master_failure_texts(reason: int) -> Dictionary:
-	const CONTINUE := "保存済みのデータで続行します"
-	match reason:
-		CheckMasterDataResult.FailureReason.VERSION_UNAVAILABLE:
-			return {
-				"label": "マスターデータの更新を確認できませんでした。" + CONTINUE,
-				"toast": "更新を確認できませんでした。" + CONTINUE,
-			}
-		CheckMasterDataResult.FailureReason.INVALID_DISTRIBUTION:
-			return {
-				"label": "マスターデータの配信内容が正しくありません。" + CONTINUE,
-				"toast": "配信内容が正しくありません。" + CONTINUE,
-			}
-		CheckMasterDataResult.FailureReason.DOWNLOAD_FAILED:
-			return {
-				"label": "マスターデータを取得できませんでした。" + CONTINUE,
-				"toast": "取得できませんでした。" + CONTINUE,
-			}
-		CheckMasterDataResult.FailureReason.LOCAL_FAILED:
-			return {
-				"label": "マスターデータを保存できませんでした。" + CONTINUE,
-				"toast": "保存できませんでした。" + CONTINUE,
-			}
-		_:
-			return {
-				"label": "マスターデータを更新できませんでした。" + CONTINUE,
-				"toast": "更新できませんでした。" + CONTINUE,
-			}
+	return {
+		"label": TitleText.master_failure_label(reason),
+		"toast": TitleText.master_failure_toast(reason),
+	}
 
 
 ## AUTH 段階。成功なら null、失敗なら AppError を返す。
 func _run_auth_stage() -> AppError:
 	# 新規か既存かで文言を分ける（UseCase が handle の中で決めるのと同じ判定）
-	_status_label.text = "新規登録中..." if _authenticate.is_new_user() else "ログイン中..."
+	_status_label.text = (
+		TitleText.signing_up() if _authenticate.is_new_user() else TitleText.signing_in()
+	)
 	var result := await _authenticate.handle()
 	return null if result.ok else result.error
 
 
 ## LOGIN 段階。成功なら null、失敗なら AppError を返す。
 func _run_login_stage() -> AppError:
-	_status_label.text = "ゲームデータを取得中..."
+	_status_label.text = TitleText.fetching_game_data()
 	# 冪等キーは LOGIN 段階に入るときに作る。再試行で同じ段階から再開するときは、残っていれば使い回す
 	if _login_key == "":
 		_login_key = IdempotencyKey.generate()
@@ -214,7 +194,7 @@ func _finish() -> void:
 	# リアルタイム通知（Reverb）は対象外の機能だが、旧実装と同じくここで始める。
 	# 接続できなくても画面の進行には影響しない（ReverbClient が再接続を試みるだけ）
 	_start_realtime.handle()
-	_status_label.text = "ログイン成功!"
+	_status_label.text = TitleText.login_success()
 	if success_hold_sec > 0.0:
 		await get_tree().create_timer(success_hold_sec).timeout
 		if not _is_alive():
@@ -264,4 +244,4 @@ func _on_retry_pressed() -> void:
 
 ## マスターの更新の進捗を表示する（「マスターデータを更新中 (n/m)」）。バーは作らない。
 func _on_download_progress(current: int, total: int, _table_name: String) -> void:
-	_status_label.text = "マスターデータを更新中 (%d/%d)" % [current, total]
+	_status_label.text = TitleText.downloading_progress(current, total)
