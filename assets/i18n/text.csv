@@ -2,6 +2,7 @@ keys,ja,en
 settings.title,設定,Settings
 settings.language_label,言語,Language
 settings.back,戻る,Back
+settings.language_japanese_label,日本語,日本語
 error.generic,エラーが発生しました,An error occurred
 error.network,通信できませんでした。電波の良い場所でお試しください,Could not connect. Please try again in a location with better signal
 error.server_busy,しばらくしてからお試しください,Please try again later
@@ -16,6 +17,7 @@ error.parse_failed,サーバーの応答を読めませんでした,Could not re
 error.signature_time_skew,端末の時刻を確認してください,Please check your device's clock
 error.signature_generic,端末の確認に失敗しました,Device verification failed
 error.local_generic,エラーが発生しました,An error occurred
+error.insecure_transport,接続先の設定が正しくありません（https が必要です）,The destination setting is invalid (https is required)
 error.maintenance_default,ただいまメンテナンス中です,Currently under maintenance
 error.maintenance_end_at,終了予定: %s,Scheduled end: %s
 error.server_code,サーバーでエラーが発生しました (コード: %d),A server error occurred (code: %d)

@@ -19,9 +19,6 @@ const REASON_INSECURE_SCHEME := "insecure_scheme"
 ## スキームが https / wss（debug は http / ws も）のどれでもない、ホストが空、など
 const REASON_INVALID_URL := "invalid_url"
 
-## 画面に出す文言（仮置き。設計 10 節 Q4。ErrorView は AppError.message をそのまま出す）
-const MESSAGE_HTTPS_REQUIRED := "接続先の設定が正しくありません（https が必要です）"
-
 const _SECURE_SCHEMES := ["https", "wss"]
 const _INSECURE_SCHEMES := ["http", "ws"]
 
@@ -63,8 +60,11 @@ static func is_allowed(url: String, allow_insecure: bool) -> bool:
 
 
 ## 利用者に出す文言（理由によらず同じ。URL の値は含めない）。
+## 翻訳: client-localization（client_design.md 6 節 PR12）で tr() に移行した。この static func から
+## `tr()`（`Object.tr()`）は呼べない（settings_text.gd の docstring 参照）ため、他の data 層の静的な
+## 文言（master_data_api_repository.gd）と同じく `TranslationServer.translate(key)` を使う。
 static func message_for(_reason: String) -> String:
-	return MESSAGE_HTTPS_REQUIRED
+	return TranslationServer.translate("error.insecure_transport")
 
 
 ## authority（ユーザー情報・ポートを含む）に、空でないホストがあるか。

@@ -61,7 +61,7 @@ custom_minimum_size = Vector2(160, 68)
 layout_mode = 2
 size_flags_vertical = 4
 theme_override_font_sizes/font_size = 34
-text = "戻る"
+text = "settings.back"
 
 [node name="TitleLabel" type="Label" parent="Margin/Root/Header/HeaderRow"]
 unique_name_in_owner = true
@@ -70,7 +70,7 @@ size_flags_horizontal = 3
 size_flags_vertical = 4
 mouse_filter = 2
 theme_override_font_sizes/font_size = 46
-text = "設定"
+text = "settings.title"
 horizontal_alignment = 1
 
 [node name="LanguageSection" type="PanelContainer" parent="Margin/Root"]
@@ -85,7 +85,7 @@ theme_override_constants/separation = 16
 unique_name_in_owner = true
 layout_mode = 2
 theme_override_font_sizes/font_size = 32
-text = "言語"
+text = "settings.language_label"
 
 [node name="LanguageRow" type="HBoxContainer" parent="Margin/Root/LanguageSection/LanguageColumn"]
 layout_mode = 2
@@ -96,7 +96,7 @@ unique_name_in_owner = true
 custom_minimum_size = Vector2(220, 80)
 layout_mode = 2
 theme_override_font_sizes/font_size = 32
-text = "日本語"
+text = "settings.language_japanese_label"
 
 [node name="EnglishButton" type="Button" parent="Margin/Root/LanguageSection/LanguageColumn/LanguageRow"]
 unique_name_in_owner = true

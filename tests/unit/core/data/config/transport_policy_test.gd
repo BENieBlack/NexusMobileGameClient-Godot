@@ -98,7 +98,7 @@ func test_reason_and_message_do_not_contain_url() -> void:
 	var message := TransportPolicy.message_for(reason)
 	assert_bool("secret-host" in reason or "abc" in reason).is_false()
 	assert_bool("secret-host" in message or "abc" in message).is_false()
-	assert_str(message).is_equal(TransportPolicy.MESSAGE_HTTPS_REQUIRED)
+	assert_str(message).is_equal(TranslationServer.translate("error.insecure_transport"))
 
 
 ## MasterBaseUrl.allow_insecure_default() は TransportPolicy と同じ（定義は 1 つ）。
