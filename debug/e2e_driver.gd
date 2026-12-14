@@ -96,6 +96,10 @@
 ##       （画面が進まない。コード 1。last_api_error は直近の API 失敗。無ければ none）か `E2E_RESULT: TIMEOUT ...`（コード 1）。
 ##       `E2E_RESULT: OK` の末尾に、ログインボーナス画面の最後の状態（bonus_login=… bonus_home=… receive=…。形は
 ##       E2eBonusFormat.format_bonus_state。マスの状態の並び・受け取りボタンの有無）を足す。
+##       ホームへ最初に入ったフレームで `E2E_STARTUP: seconds=…`（評価後対応 CA1）を 1 回出す。seconds は _elapsed
+##       （このドライバーの _process が動き始めてからの積算秒）で、OS のプロセス起動・エンジンの初期化・
+##       プロジェクトの読み込みにかかる時間は含まない（_ready が呼ばれた後から数える）ため、実際の
+##       「起動 → ホーム」の体感時間より短く出る近似値である旨に注意（docs/ASSETS.md に記録する際に明記する）。
 ##       トークン・秘密鍵・device_id は出さない。
 extends Node
 
@@ -175,6 +179,8 @@ var _stall: RefCounted = StallDetector.new()
 var _settings_opened: bool = false
 ## 設定画面で言語切替のボタンを押したか（reload_current_scene() の前後で 1 回だけ切り替える）
 var _settings_switched: bool = false
+## 起動時間（E2E_STARTUP）を出したか（ホームへの最初の進入で 1 回だけ。評価後対応 CA1）
+var _startup_logged: bool = false
 
 
 func _ready() -> void:
@@ -328,6 +334,10 @@ func _process(delta: float) -> void:
 ## ホーム: 写真を撮り、--e2e-open-login-bonus なら「ログインボーナス」ボタンを押して FROM_HOME へ進む（1 回だけ）。
 ## それ以外（または FROM_HOME から戻った後）は、従来どおり一定時間後にホームの値を出して終了する。
 func _drive_home(scene: Node) -> void:
+	if not _startup_logged:
+		# 起動（このドライバーの _process が動き始めてから）→ ホーム画面へ最初に入るまでの秒数（評価後対応 CA1）
+		_startup_logged = true
+		print("E2E_STARTUP: seconds=%.3f" % _elapsed)
 	_home.record_open()
 	_maybe_shot("home_after_bonus" if _bonus.has_opened() else "home", SHOT_DELAY, "home")
 	# 各画面のドライバーが、ホームから自分の画面を開く（開く指定があるものが先に動く。1 回で 1 つだけ）
