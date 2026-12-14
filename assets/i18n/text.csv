@@ -178,6 +178,9 @@ player.home.stamina_name,スタミナ,Stamina
 player.home.coin_name,コイン,Coin
 player.home.diamond_name,ダイヤ,Diamond
 player.home.settings_name,設定,Settings
+player.home.stamina_plus_name,スタミナを増やす,Add stamina
+player.home.diamond_plus_name,ダイヤを増やす,Add diamonds
+player.home.coin_plus_name,コインを増やす,Add coins
 player.home.stamina_tap_description,タップすると次の回復までの時間を表示します,Tap to show the time until the next recovery
 player.home.stamina_full_text,スタミナは満タンです,Stamina is full
 player.home.stamina_unknown_text,回復までの時間は表示できません,The time until recovery cannot be shown

@@ -9,14 +9,15 @@
 ##   2. スタミナの更新: StaminaTimer（1 秒）の tick と、バックグラウンドからの復帰
 ##      （NOTIFICATION_APPLICATION_RESUMED / FOCUS_IN）で GetStaminaDisplayUseCase を呼び、スタミナのラベルだけ更新する。
 ##      表示値は毎回「その時点の now」から求めるので、タイマーが遅れても積み上がらない
-##   2b. スタミナのポップアップ（回復タイマー。10-2a）: 回復タイマーはデフォルト非表示。スタミナ（StaminaTapButton）を
+##   2b. スタミナのポップアップ（回復タイマー。10-2a）: 回復タイマーはデフォルト非表示。スタミナ（アイコン側・値側の 2 つの Button）を
 ##       押すと、スタミナの箱の下に自前のパネル（StaminaPopup）を出す。重ね表示は共通部品 OverlayHost（StaminaPopupLayer。
 ##       DimType.HINT）に載せる。閉じるのは、全面のレイヤーが受けたタップ（マウス左とタッチ。背面には通さない）と、
 ##       5 秒の自動（OverlayHost の auto_close_sec）。戻る操作は処理しない。開いている間の毎秒の更新は StaminaTimer の
 ##       refresh_stamina() が、見えているときだけ文を差し替える（新しいタイマーは足さない）
 ##   3. 残り時間が無い（最大値・計算不能・行なし）ときはタイマーを止める。状態が変われば（復帰・マスター更新）再開する
 ##   4. ホームを離れるとき（_exit_tree）はタイマーを止め、シグナルを切る
-## 値の横のアイコン: スタミナ・コイン・ダイヤの値ラベルの左に ItemIcon（48）を置く。絵は ui/ のキー（ItemIcon.setup_key）。
+## 値の横のアイコン: スタミナ・コイン・ダイヤの値ラベルの左に ItemIcon（40）を置く。絵は ui/ のキー（ItemIcon.setup_key）。
+## 最上段の「+」ボタン 3 つ: 見た目だけ（pressed は接続しない。残件 R1 で接続）。設定は HomePlusButtons（10-2・H-U21〜H-U23）。
 ## 導線ボタン（アイコンだけ。文字なし。読み上げ用に accessibility_name を付ける）: 右の列は上からログインボーナス・メール、
 ##   左の列は上からお知らせ・通知。ログインボーナス・メール・お知らせは押すとそれぞれの画面へ遷移する
 ##   （SceneRouter。_is_leaving を共有するので連打しても 1 回）。通知（NotificationButton）も同じ形で通知画面へ遷移する。
@@ -41,7 +42,7 @@ class_name HomePresenter
 extends Control
 
 ## Margin の基本の余白（ビューポート座標）。セーフエリアの分をこれに足す
-const BASE_MARGIN_SIDE := 48
+const BASE_MARGIN_SIDE := 24
 const BASE_MARGIN_VERTICAL := 96
 
 ## ポップアップの位置: スタミナの箱の下端からの間隔
@@ -50,7 +51,7 @@ const POPUP_GAP := 8
 const POPUP_AUTO_CLOSE_SEC := 5.0
 
 ## 値の横のアイコンの一辺（ビューポート単位。要件 I10 のホームの大きさ）
-const ICON_SIZE := 48
+const ICON_SIZE := 40
 
 ## 値の横のアイコンの表のキー（assets/icons/ui/。報酬の items/ の絵とは別。home-player-info 10-3）
 const KEY_STAMINA := "ui/stamina"
@@ -86,7 +87,6 @@ var _summary: HomeSummary = HomeSummary.new()
 @onready var _level_label: Label = %LevelLabel
 @onready var _stamina_value_label: Label = %StaminaValueLabel
 @onready var _stamina_box: Control = %StaminaBox
-@onready var _stamina_tap_button: Button = %StaminaTapButton
 @onready var _popup_host: OverlayHost = %StaminaPopupLayer
 @onready var _popup: Control = %StaminaPopup
 @onready var _stamina_remain_label: Label = %StaminaRemainLabel
@@ -142,7 +142,7 @@ func _ready() -> void:
 	_notification_button.pressed.connect(_on_notification_pressed)
 	_login_bonus_button.pressed.connect(_on_login_bonus_pressed)
 	_settings_button.pressed.connect(_on_settings_pressed)
-	_stamina_tap_button.pressed.connect(_on_stamina_pressed)
+	HomeStaminaTap.setup(self, _on_stamina_pressed)
 	_popup_host.register(&"stamina", _popup, OverlayHost.DimType.HINT, true, POPUP_AUTO_CLOSE_SEC)
 	_timer.wait_time = 1.0
 	_timer.one_shot = false
@@ -153,6 +153,7 @@ func _ready() -> void:
 	_setup_icons()
 	_setup_nav_icons()
 	_setup_accessibility()
+	HomePlusButtons.setup(self)
 	# 通知の点の付け直し（応答後とトースト受信）。AppContext の購読が先に接続済みなので、メモリは更新済みで届く
 	if _ensure_notification_badge != null:
 		_ensure_notification_badge.badge_updated.connect(_on_notification_badge_updated)
@@ -257,9 +258,7 @@ func _setup_accessibility() -> void:
 	_set_name(_notice_button, HomeText.notice_name())
 	_set_name(_notification_button, HomeText.notification_name())
 	_set_name(_login_bonus_button, HomeText.login_bonus_name())
-	# スタミナは押せる部品に付け、押せることを説明に含める（見た目では見せない。H-U14）
-	_set_name(_stamina_tap_button, HomeText.stamina_name())
-	_stamina_tap_button.accessibility_description = HomeText.stamina_tap_description()
+	# スタミナ（押せる部品の名前・説明）は HomeStaminaTap.setup が付ける（H-U14）
 	_set_name(_coin_label, HomeText.coin_name())
 	_set_name(_diamond_label, HomeText.diamond_name())
 	_set_name(_settings_button, HomeText.settings_name())
@@ -288,7 +287,7 @@ func refresh_stamina() -> void:
 		_timer.start()
 
 
-## スタミナのポップアップを開く専用（押下は StaminaTapButton.pressed。開いている間は全面のレイヤーが先にタップを受けるので
+## スタミナのポップアップを開く専用（押下は 2 つの Button の pressed。開いている間は全面のレイヤーが先にタップを受けるので
 ## ここへは来ないが、念のため開いているなら何もしない）。スタミナの行が無いとき・遷移中（_is_leaving）は開かない。
 ## 開くたびに 5 秒から数え直す（OverlayHost が開くたびにタイマーを始める）。閉じるのは OverlayHost（タップ・5 秒の自動）。
 func _on_stamina_pressed() -> void:

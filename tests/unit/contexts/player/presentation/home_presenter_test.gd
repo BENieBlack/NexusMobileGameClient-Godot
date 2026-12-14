@@ -130,7 +130,7 @@ func test_resume_recalculates_immediately() -> void:
 	assert_str(_text(screen, STAMINA)).is_equal("44 / 50")
 
 
-## 前提: 通貨が表示の最大値を超える。期待: 画面は「999,999,999+」「999,999+」（頭打ち）。値の合算は変わらない
+## 前提: 通貨が表示の最大値を超える。期待: 画面は「99,999,999+」「999,999+」（頭打ち）。値の合算は変わらない
 ## （HomeSummary は実際の値のまま。表示だけ頭打ち）。
 func test_currency_is_capped_on_screen() -> void:
 	var lists := _stamina(50)
@@ -138,7 +138,7 @@ func test_currency_is_capped_on_screen() -> void:
 	lists["trx_item_list"] = [{"mst_item_id": "free_diamond", "free_amount": 2_000_000}]
 	_login({"my_id": "a", "level": 1}, lists)
 	var screen := await _show_home()
-	assert_str(_text(screen, COIN)).is_equal("999,999,999+")
+	assert_str(_text(screen, COIN)).is_equal("99,999,999+")
 	assert_str(_text(screen, DIAMOND)).is_equal("999,999+")
 	var summary := GetHomeSummaryUseCase.new(_repository, _levels, _config).handle()
 	assert_int(summary.coin).is_equal(1_500_000_000)

@@ -115,7 +115,7 @@ func test_coin_and_diamond_positions_do_not_shift_with_digits() -> void:
 	var cases := {
 		"%LevelLabel": ["Lv.1", "Lv.50", "Lv.100"],
 		"%StaminaValueLabel": ["0/0", "50/100", "999/999"],
-		"%CoinValueLabel": ["0", "12,345", "999,999,999+"],
+		"%CoinValueLabel": ["0", "12,345", "99,999,999+"],
 		"%DiamondValueLabel": ["0", "123", "999,999+"],
 	}
 	for label_name: String in cases:

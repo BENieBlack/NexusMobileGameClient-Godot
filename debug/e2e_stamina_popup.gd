@@ -3,7 +3,8 @@
 ## 目的: E2EDriver が大きくなりすぎないよう、ポップアップの引数の解釈と操作の流れをここへ分ける。
 ##       クリックの送り方は E2EDriver のものを Callable で受ける（実際のマウス操作に近い送り方）。
 ## 引数: `--e2e-stamina-popup[=auto|outside|toggle|repeat]`（値なしは auto。--e2e-home-hold と併用できる）
-##   auto     ホームが落ち着いた後（ACTION_DELAY + dwell 後）に StaminaTapButton の中心をクリックして開き、
+##   auto     ホームが落ち着いた後（ACTION_DELAY + dwell 後）に値側の StaminaTapButton の中心を
+##            クリックして開き、
 ##            何もせず 5 秒の自動（OverlayHost のタイマー）で閉じるのを待つ
 ##   outside  開いている間に、背景（画面の中央。ボタンのない位置）をクリックして閉じる
 ##   toggle   開いている間に、スタミナの位置をもう一度クリックして閉じる（この 2 回目のクリックは StaminaTapButton
@@ -31,7 +32,7 @@ const REOPEN_AFTER := 0.5
 const OPEN_WAIT := 1.0
 
 ## ホーム（home.tscn）の部品のパス
-const TAP_PATH := "Margin/Root/TopBar/Row/StaminaBox/StaminaTapButton"
+const TAP_PATH := "Margin/Root/TopBar/Row/StaminaBox/StaminaValueArea/StaminaTapButton"
 const LAYER_PATH := "StaminaPopupLayer"
 const LABEL_PATH := "StaminaPopupLayer/StaminaPopup/StaminaRemainLabel"
 
