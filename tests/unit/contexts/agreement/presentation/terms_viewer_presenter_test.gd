@@ -47,13 +47,13 @@ func _browser() -> Button:
 	return _viewer.get_node("VBoxContainer/BrowserButton") as Button
 
 
-## 前提: 取得に 3 フレームかかる。期待: その間は「読み込み中...」で本文は空、ボタンは「閉じる」だけ。
+## 前提: 取得に 3 フレームかかる。期待: その間は「読み込み中…」で本文は空、ボタンは「閉じる」だけ。
 ## 取得が終わると状態表示が消え、HTML が BBCode にされて本文に出る（タイトルは規約名）。
 func test_loading_then_shown() -> void:
 	_repository.wait_frames = 3
 	_repository.results = [FakeAgreementDocumentRepository.ok("<h1>見出し</h1><p>本文 [x]</p>")]
 	await _start()
-	assert_str(_status().text).is_equal("読み込み中...")
+	assert_str(_status().text).is_equal("読み込み中…")
 	assert_str(_body().text).is_equal("")
 	assert_bool(_retry().visible).is_false()
 	assert_bool(_browser().visible).is_false()
