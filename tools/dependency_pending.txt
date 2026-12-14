@@ -33,9 +33,6 @@ J1	contexts/login/presentation/login_bonus/login_bonus.tscn	4	移行中: PR6（l
 J1	contexts/login/presentation/login_bonus/login_bonus_presenter.gd	2	移行中: PR6（login） で tr() に移行
 J1	contexts/login/presentation/login_bonus/login_bonus_receive_flow.gd	2	移行中: PR6（login） で tr() に移行
 J1	contexts/login/presentation/login_bonus/login_bonus_text.gd	8	移行中: PR6（login） で tr() に移行
-J1	contexts/notification/data/realtime/reverb_client.gd	2	移行中: PR5（notification。default_title の「通知」「ギルド通知」。0 節 l） で tr() に移行
-J1	contexts/notification/presentation/notification/notification.tscn	7	移行中: PR5（notification） で tr() に移行
-J1	contexts/notification/presentation/notification/notification_text.gd	16	移行中: PR5（notification） で tr() に移行
 J1	contexts/player/presentation/home/home_text.gd	14	移行中: PR10（player） で tr() に移行
 J1	contexts/settings/presentation/settings/settings.tscn	4	移行中: settings 画面のプレースホルダ文言（settings_presenter.gd の _render_text() が実行時にSettingsText 経由の tr() 済みの文言で上書きするため画面には出ないが、エディタ上の値も翻訳キー表記に揃える移行の対象として残す。6 節の PR 表には無い新規画面のため仮置き） で tr() に移行
 J1	contexts/settings/presentation/settings/settings_text.gd	1	恒久: 言語名のラベル「日本語」は翻訳しない（client_design.md 1-1・5-1 節の決定）

@@ -234,9 +234,14 @@ func _render() -> void:
 	_list_scroll.visible = _view == View.LIST
 	_status_box.visible = _view == View.LOADING or _view == View.ERROR
 	_empty_box.visible = _view == View.EMPTY
+	if _view == View.EMPTY:
+		# .tscn の既定値は翻訳キーのまま（エンジンの自動翻訳は描画時だけに効き、text プロパティ自体は
+		# 読み直しても元の値のまま変わらない）。空の文言だけはテストで内容を確かめたいので明示的に設定する
+		# （client-localization client_design.md 8 節 未解決点 2 の代替案。loading()・refreshing() と同じ形）
+		_empty_label.text = NotificationText.empty()
 	match _view:
 		View.LOADING:
-			_status_label.text = NotificationText.LOADING
+			_status_label.text = NotificationText.loading()
 			ErrorView.hide_retry(_retry_button)
 		View.ERROR:
 			# 「…ください」の 1 文字だけが 2 行目に落ちないよう、「。」のあとで改行して 2 行にする（人の指示。共通の文言は変えない）。
@@ -247,7 +252,7 @@ func _render() -> void:
 	if banner_on:
 		_show_error_text(_banner_label, _banner_retry_button, _banner_error)
 	_unread_label.text = NotificationText.unread_text(_unread_count)
-	_refresh_label.text = NotificationText.REFRESHING if _busy else ""
+	_refresh_label.text = NotificationText.refreshing() if _busy else ""
 	_read_all_button.disabled = not _can_read_all()
 
 
