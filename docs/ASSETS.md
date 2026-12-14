@@ -10,7 +10,7 @@
 
 ## アイコン（自作）
 
-`assets/icons/` のアイコン（SVG）は自作で、外部の素材・フォント・画像は使っていない（クライアントは公開リポジトリなので、ライセンスの問題を避ける）。`THIRD_PARTY_NOTICES.md` は変えない。要件・設計は Nexus の `docs/requirements/login-bonus-calendar.md`（I1〜I12）と、この機能の `docs/design/login-bonus-calendar/client_design.md` の 5 節。
+`assets/icons/` のアイコン（SVG）は自作で、**アイコンには**外部の素材・フォント・画像を使っていない（アイコンの SVG に文字・ラスター画像を含めない。クライアントは公開リポジトリなので、ライセンスの問題を避ける）。画面の文字に使うフォントは外部のもので、次の「フォント」の節に書いた。`THIRD_PARTY_NOTICES.md` は変えない。要件・設計は Nexus の `docs/requirements/login-bonus-calendar.md`（I1〜I12）と、この機能の `docs/design/login-bonus-calendar/client_design.md` の 5 節。
 
 ### 置き場と規格
 
@@ -48,6 +48,32 @@
 | 全 47 点（`items` 29・`fallback` 10・`ui` 8。ホームのアイコン 7 点を追加） | 47,453 B | 未計測 | 未計測 |
 
 背景動画 `bg_loop.ogv` は 1,869,429 B（月を外して作り直した値。旧版は 2,028,637 B）。アイコン全体は 1MB を大きく下回り、動画の約 9% で、基準を満たす。(c) は pck の差で、実機の APK / IPA の容量そのものではない（実機の書き出しは未確認。CLAUDE.md の「未確認」）。
+
+## フォント（外部。M PLUS Rounded 1c）
+
+画面の文字に使うフォントは外部のもの（`assets/fonts/`。名前・配布元・ライセンスの経緯は同じ場所の `README.md`）。
+
+| 項目 | 内容 |
+| --- | --- |
+| ファイル | `MPLUSRounded1c-Regular.ttf` 3,380,464 B・`MPLUSRounded1c-Bold.ttf` 3,532,960 B（合計 6,913,424 B） |
+| ライセンス | SIL Open Font License 1.1（`assets/fonts/OFL.txt`） |
+| 文字の数 | 2 ファイルとも cmap の文字 8,201・glyph 8,532（fontTools で数えた） |
+| 参照 | `assets/ui/casual_theme.tres`（Regular が既定のフォント、Bold が `Label` と `Button`）。Regular はほかに、メール・お知らせ・通知の行のスクリプト（`mail_row.gd`・`information_row.gd`・`notification_row.gd`）が `preload` する。参照されないファイルは無い |
+
+### 使っている文字と欠ける文字
+
+- 画面で使う文字は 932 種。このうち 14 種（絵文字）はこのフォントに無く、`allow_system_fallback` による端末のフォントに頼る。**実機では未確認**（DEVICE_CHECKS の C9）
+
+### サイズ削減の候補（未実施・人の決定が要る）
+
+どれも**候補であって未実施**。やるかどうか・どれにするかは人が決める。
+
+| 候補 | 内容 | リスク |
+| --- | --- | --- |
+| 使用文字 + ASCII へのサブセット化 | 使う文字だけを残す（約 -88%。**見込み**で、作って測ってはいない） | サーバーのマスターや利用者の名前など、リポジトリの外から来る文字が欠ける。見た目の判断が要る |
+| Bold を外して擬似太字にする | `Label` と `Button` の Bold をやめ、Regular の擬似太字にする | 見た目が変わる。見た目の判断が要る |
+
+- pck の中の大きさ: デバッグ込みの複製での 1 回の試算で、フォントの `.fontdata` が合計約 4 MB だった。**製品（release）の値ではない**。
 
 ## 開発機でのパフォーマンス計測（参考値。評価後対応 CA1）
 
