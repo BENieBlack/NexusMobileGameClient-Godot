@@ -24,6 +24,19 @@ auth.missing_secret,鍵が設定されていません（環境変数 NEXUS_CLIEN
 auth.token_missing,token が応答にありません,The response is missing a token
 information.invalid_url,お知らせの内容を表示できませんでした,Could not display the notice content
 information.content_unreadable,お知らせの内容を表示できませんでした,Could not display the notice content
+information.common.back,戻る,Back
+information.common.retry,再試行,Retry
+information.list.title,お知らせ,Notices
+information.list.refreshing,更新中…,Refreshing…
+information.list.empty,お知らせはありません,No notices
+information.list.empty_category,このカテゴリのお知らせはありません,No notices in this category
+information.list.no_title,（タイトルなし）,(No title)
+information.body.loading,読み込み中…,Loading…
+information.category.unknown,お知らせ,Notice
+information.category.important,重要,Important
+information.category.event,イベント,Event
+information.category.maintenance,メンテナンス,Maintenance
+information.category.bug,不具合,Bug
 agreement.invalid_url,規約の URL が正しくありません,The terms URL is invalid
 agreement.content_unreadable,規約の内容を表示できませんでした,Could not display the terms content
 master_data.unexpected_version_status,version が HTTP %d でした,The version request returned HTTP %d
