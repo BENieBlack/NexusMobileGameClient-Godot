@@ -2,6 +2,9 @@
 ## スタミナのポップアップ（home-player-info 10-2a・H-U13）のテスト。重ね表示は OverlayHost（HINT）に載っている。
 ## UseCase には本物を使い、Repository と時計だけ偽物にする（時計は固定）。
 ## 先頭の gdlint の指定は公開メソッド数の上限（20）を外すもの。
+## 翻訳移行（client-localization client_design.md 6 節 PR10）: HomeText が返す文言を日本語のリテラルのまま
+## 比較する（presenter レベルのテストの既存方針を維持）。ロケールはテスト間で共有されるエンジンの状態なので、
+## before_test で ja に固定し、after_test で元に戻す（home_presenter_suite.gd と同じ考え方）。
 extends GdUnitTestSuite
 
 const HOME_SCENE := "res://contexts/player/presentation/home/home.tscn"
@@ -19,9 +22,12 @@ var _clock: FakeMstRepositories.FixedClock
 var _levels: FakeMstRepositories.Level
 var _config: FakeMstRepositories.Config
 var _repository: LocalPlayerRepository
+var _saved_locale: String = ""
 
 
 func before_test() -> void:
+	_saved_locale = TranslationServer.get_locale()
+	TranslationServer.set_locale(LocaleCode.DEFAULT)
 	_clock = FakeMstRepositories.FixedClock.new()
 	_clock.now = ServerDatetime.parse_to_unix(LAST_AT)
 	_levels = FakeMstRepositories.Level.new()
@@ -29,6 +35,10 @@ func before_test() -> void:
 	_config = FakeMstRepositories.Config.new()
 	_config.put_int("stamina_recovery_interval_seconds", "300")
 	_repository = LocalPlayerRepository.new()
+
+
+func after_test() -> void:
+	TranslationServer.set_locale(_saved_locale)
 
 
 func _login(sys_player: Dictionary, lists: Dictionary) -> void:
