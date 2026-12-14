@@ -95,7 +95,7 @@ func _load() -> void:
 	_body_label.text = ""
 	_body_scroll.visible = false
 	_status_box.visible = true
-	_status_label.text = InformationText.LOADING
+	_status_label.text = InformationText.loading()
 	ErrorView.hide_retry(_retry_button)
 
 	# --- 2. 取得する ---

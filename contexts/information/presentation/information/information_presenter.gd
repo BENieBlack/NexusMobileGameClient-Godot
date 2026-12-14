@@ -166,7 +166,7 @@ func _on_retry_pressed() -> void:
 
 
 func _update_refresh_label() -> void:
-	_refresh_label.text = InformationText.REFRESHING if _is_fetching else ""
+	_refresh_label.text = InformationText.refreshing() if _is_fetching else ""
 
 
 # --- 一覧の描画 ---
@@ -196,7 +196,7 @@ func _render_state(is_shown_empty: bool) -> void:
 		_view = View.EMPTY
 		# 一覧全体が 0 件なら「お知らせはありません」、選んだカテゴリだけが 0 件なら「このカテゴリの…」
 		_empty_label.text = (
-			InformationText.EMPTY if no_entries else InformationText.EMPTY_CATEGORY
+			InformationText.empty() if no_entries else InformationText.empty_category()
 		)
 	else:
 		_view = View.LIST

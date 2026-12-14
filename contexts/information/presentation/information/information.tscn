@@ -61,7 +61,7 @@ custom_minimum_size = Vector2(160, 68)
 layout_mode = 2
 size_flags_vertical = 4
 theme_override_font_sizes/font_size = 34
-text = "戻る"
+text = "information.common.back"
 
 [node name="TitleLabel" type="Label" parent="Margin/Root/Header/HeaderRow"]
 layout_mode = 2
@@ -69,7 +69,7 @@ size_flags_horizontal = 3
 size_flags_vertical = 4
 mouse_filter = 2
 theme_override_font_sizes/font_size = 46
-text = "お知らせ"
+text = "information.list.title"
 horizontal_alignment = 1
 
 [node name="RefreshLabel" type="Label" parent="Margin/Root/Header/HeaderRow"]
@@ -112,7 +112,7 @@ custom_minimum_size = Vector2(200, 56)
 layout_mode = 2
 size_flags_vertical = 4
 theme_override_font_sizes/font_size = 30
-text = "再試行"
+text = "information.common.retry"
 
 [node name="ListArea" type="Control" parent="Margin/Root"]
 layout_mode = 2
@@ -157,7 +157,7 @@ custom_minimum_size = Vector2(360, 96)
 layout_mode = 2
 size_flags_horizontal = 4
 theme_override_font_sizes/font_size = 40
-text = "再試行"
+text = "information.common.retry"
 
 [node name="EmptyBox" type="VBoxContainer" parent="Margin/Root/ListArea"]
 visible = false
@@ -175,7 +175,7 @@ alignment = 1
 layout_mode = 2
 mouse_filter = 2
 theme_override_font_sizes/font_size = 40
-text = "お知らせはありません"
+text = "information.list.empty"
 horizontal_alignment = 1
 autowrap_mode = 3
 
