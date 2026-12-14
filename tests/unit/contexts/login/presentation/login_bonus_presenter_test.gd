@@ -3,6 +3,9 @@
 ## 確かめること: 段・報酬の行・再表示の旨の表示切り替え、文字の画面（今の build_text。受け取り済みの文・グレード・
 ## 名前の規則）、「読み込み中…」、TapCatcher のタップ（ホームへ 1 回・アニメーション中は飛ぶだけ）、
 ## 受け取りの枠、マスターを引く窓口へ進捗を渡すこと。
+## 翻訳移行（client-localization client_design.md 6 節 PR6）: 固定文字の比較は CalendarText・LoginBonusText
+## （TranslationServer.translate(key) の戻り値。ja ロケール）経由にする。ロケールはテスト間で共有される
+## エンジンの状態なので、before_test で ja に固定し、after_test で元に戻す（2-9 節）。
 extends GdUnitTestSuite
 
 const FX := preload("res://tests/unit/contexts/login/presentation/login_bonus_screen_fixtures.gd")
@@ -10,11 +13,18 @@ const VBOX := "Margin/Center/Panel/VBox/"
 
 var _router: ScreenTestDoubles.FakeRouter
 var _repository: LocalLoginBonusStateRepository
+var _saved_locale: String = ""
 
 
 func before_test() -> void:
+	_saved_locale = TranslationServer.get_locale()
+	TranslationServer.set_locale(LocaleCode.DEFAULT)
 	_router = ScreenTestDoubles.FakeRouter.new()
 	_repository = LocalLoginBonusStateRepository.new()
+
+
+func after_test() -> void:
+	TranslationServer.set_locale(_saved_locale)
 
 
 ## 画面を作り、描画（_ready の await 後）まで進める。
@@ -52,8 +62,12 @@ func test_calendar_shows_both_stages_and_rewards() -> void:
 	assert_bool(vip.visible).is_true()
 	assert_int(normal.cells.size()).is_equal(7)
 	assert_int(vip.cells.size()).is_equal(7)
-	assert_str((normal.get_node("HeaderLabel") as Label).text).is_equal("ログインボーナス")
-	assert_str((vip.get_node("HeaderLabel") as Label).text).is_equal("VIP ボーナス　VIP 3")
+	assert_str((normal.get_node("HeaderLabel") as Label).text).is_equal(
+		CalendarText.stage_header(false, 0)
+	)
+	assert_str((vip.get_node("HeaderLabel") as Label).text).is_equal(
+		CalendarText.stage_header(true, 3)
+	)
 	assert_bool((_node(p, "NoticeLabel") as Label).visible).is_false()
 	assert_bool((_node(p, "BonusBg") as Control).visible).is_false()
 	assert_bool((_node(p, "RewardsHeader") as Label).visible).is_true()
@@ -80,7 +94,7 @@ func test_redisplay_shows_notice_and_stamped_today() -> void:
 	var p := await _show()
 	var notice := _node(p, "NoticeLabel") as Label
 	assert_bool(notice.visible).is_true()
-	assert_str(notice.text).is_equal("本日のログインボーナスは受け取り済みです")
+	assert_str(notice.text).is_equal(CalendarText.received_notice())
 	assert_bool((_node(p, "RewardsHeader") as Label).visible).is_false()
 	var today := (_node(p, "NormalSection") as CalendarSection).cells[3]
 	assert_bool(today.is_stamp_visible()).is_true()
@@ -111,7 +125,7 @@ func test_receive_slot_shows_button_when_offered() -> void:
 	assert_bool((_node(p, "ReceiveSlot") as Control).visible).is_true()
 	var button := _node(p, "ReceiveSlot/ReceiveButton") as Button
 	assert_bool(button.visible).is_true()
-	assert_str(button.text).is_equal("受け取る")
+	assert_str(button.text).is_equal(LoginBonusText.receive())
 
 
 ## 前提: 画面を開く。期待: マスターを引く窓口（Prepare）の handle() を 1 回だけ呼ぶ（進捗は窓口が読む。presenter は渡さない）。
@@ -134,7 +148,7 @@ func test_loading_label_while_master_is_prepared() -> void:
 	await get_tree().process_frame
 	var status := _node(p, "StatusLabel") as Label
 	assert_bool(status.visible).is_true()
-	assert_str(status.text).is_equal("読み込み中…")
+	assert_str(status.text).is_equal(CalendarText.loading())
 	assert_bool((_node(p, "NormalSection") as Control).visible).is_false()
 	release.opened.emit()
 	await get_tree().process_frame
@@ -164,7 +178,7 @@ func test_render_twice_does_not_duplicate_children() -> void:
 func test_text_fallback_when_no_stage_empty() -> void:
 	var p := await _show()
 	var label := _node(p, "BonusBg/BonusLabel") as Label
-	assert_str(label.text).contains("受け取り済みです")
+	assert_str(label.text).is_equal(LoginBonusText.build_text([]))
 	assert_bool((_node(p, "BonusBg") as Control).visible).is_true()
 	assert_bool((_node(p, "NormalSection") as Control).visible).is_false()
 	assert_bool(p.current_screen.use_text_fallback).is_true()
@@ -190,9 +204,13 @@ func test_text_shows_items_and_grade_only_when_present() -> void:
 	_repository.replace(bonuses)
 	var p := await _show()
 	var text := (_node(p, "BonusBg/BonusLabel") as Label).text
-	assert_str(text).contains("ゴールド (ID:gold) x100")
-	assert_str(text).contains("ユニット (ID:7) グレード3 x1")
-	assert_str(text).not_contains("グレード1")
+	assert_str(text).contains(LoginBonusText.build_row_text(LoginBonusDisplay.new(bonuses[0])))
+	assert_str(text).contains(LoginBonusText.build_row_text(LoginBonusDisplay.new(bonuses[1])))
+	# グレード無しの行（bonuses[0]）に、もしグレード 1 が付いていたらどう見えるかと比べて、
+	# 付いていないことを確かめる
+	var gold_with_grade_1 := LoginBonus.new("u1", "gold", "gold", 100, "", {"grade": 1})
+	var gold_grade_1_display := LoginBonusDisplay.new(gold_with_grade_1)
+	assert_str(text).not_contains(LoginBonusText.build_row_text(gold_grade_1_display))
 
 
 # ------------------------------------------------ タップ（閉じる操作） ----

@@ -11,6 +11,10 @@
 ##         それ以外（通信断・409・503・429 など）はエラー文を出してボタンを戻す。再送は同じキー
 ##   二重送信の防止: is_receiving の間は押しても何もしない
 ## 画面の破棄: await から戻ったとき、presenter が解放済み・ツリーの外・離れる途中なら何も触らない（1-5 の 4）。
+## 翻訳: client-localization（docs/design/client-localization/client_design.md 6 節 PR6）でボタンの文言
+##       （「受け取る」「受け取り中…」）を tr() に移行した。この部品は RefCounted のインスタンスメソッドだが、
+##       文言は呼び出し元 presenter と同じく常に LoginBonusText 経由で引く（mailbox_overlay_flow.gd が
+##       MailboxText 経由で引くのと同じ形。文言の持ち場を 1 か所〔*_text.gd〕に揃えるため）。
 class_name LoginBonusReceiveFlow
 extends RefCounted
 
@@ -18,9 +22,6 @@ extends RefCounted
 signal succeeded(result: ReceiveVipLoginBonusResult)
 ## 業務エラーのあと、状態とマスターを取り直せた。presenter がアニメーションなしで画面を作り直し、Toast を出す
 signal refreshed(masters: LoginBonusStageMasters)
-
-const RECEIVE_LABEL := "受け取る"
-const RECEIVING_LABEL := "受け取り中…"
 
 ## 受け取り中か（二重送信の防止。応答が戻るまで立つ。presenter はこの間タップで閉じない）
 var is_receiving: bool = false
@@ -83,7 +84,7 @@ func hide_for_loading() -> void:
 func render_slot() -> void:
 	_button.visible = _offer.visible
 	_button.disabled = is_receiving
-	_button.text = RECEIVING_LABEL if is_receiving else RECEIVE_LABEL
+	_button.text = LoginBonusText.receiving() if is_receiving else LoginBonusText.receive()
 	_slot.visible = _offer.visible or _message.visible
 
 

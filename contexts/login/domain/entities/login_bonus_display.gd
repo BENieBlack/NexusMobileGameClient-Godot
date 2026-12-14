@@ -8,7 +8,8 @@
 ##   is_wallet  引けた mst_item.is_wallet。引けなければ偽
 ##   icon_type  ItemIcon.setup に渡す type。login_bonus_list の wallet 系の行は type が gold・coin など
 ##              （サーバーの ResourceType）で来るが、絵は mst_item の id で引くので item に読み替えた値（空なら bonus.type）
-## 名前が空のときの代替の文字は presenter が LoginBonus の定数から決める（ここは値だけ持つ）。
+## 名前が空のときの代替の文字（無償ダイヤの既定名など）は、呼び出し元の presentation 層（LoginBonusText）が
+## 翻訳キーから決める（ここは値だけ持つ。client-localization client_design.md 6 節 PR6）。
 class_name LoginBonusDisplay
 extends RefCounted
 

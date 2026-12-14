@@ -26,13 +26,6 @@ J1	contexts/auth/presentation/title/title_presenter.gd	18	移行中: PR9（auth�
 J1	contexts/information/presentation/information/information.tscn	5	移行中: PR8（information） で tr() に移行
 J1	contexts/information/presentation/information/information_body.tscn	2	移行中: PR8（information） で tr() に移行
 J1	contexts/information/presentation/information/information_text.gd	13	移行中: PR8（information） で tr() に移行（CONTENT_UNREADABLE は PR3 で移行済み）
-J1	contexts/login/domain/entities/login_bonus.gd	1	移行中: PR6（login。free-diamond-item の既定名） で tr() に移行
-J1	contexts/login/presentation/login_bonus/calendar_cell.tscn	1	移行中: PR6（login） で tr() に移行
-J1	contexts/login/presentation/login_bonus/calendar_text.gd	7	移行中: PR6（login） で tr() に移行
-J1	contexts/login/presentation/login_bonus/login_bonus.tscn	4	移行中: PR6（login） で tr() に移行
-J1	contexts/login/presentation/login_bonus/login_bonus_presenter.gd	2	移行中: PR6（login） で tr() に移行
-J1	contexts/login/presentation/login_bonus/login_bonus_receive_flow.gd	2	移行中: PR6（login） で tr() に移行
-J1	contexts/login/presentation/login_bonus/login_bonus_text.gd	8	移行中: PR6（login） で tr() に移行
 J1	contexts/player/presentation/home/home_text.gd	14	移行中: PR10（player） で tr() に移行
 J1	contexts/settings/presentation/settings/settings.tscn	4	移行中: settings 画面のプレースホルダ文言（settings_presenter.gd の _render_text() が実行時にSettingsText 経由の tr() 済みの文言で上書きするため画面には出ないが、エディタ上の値も翻訳キー表記に揃える移行の対象として残す。6 節の PR 表には無い新規画面のため仮置き） で tr() に移行
 J1	contexts/settings/presentation/settings/settings_text.gd	1	恒久: 言語名のラベル「日本語」は翻訳しない（client_design.md 1-1・5-1 節の決定）

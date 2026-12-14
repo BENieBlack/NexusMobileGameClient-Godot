@@ -1,9 +1,23 @@
 ## CalendarCell（カレンダーの 1 マス）のテスト（client_design.md 1-3・6・9）。
 ##
 ## 状態（TODAY・RECEIVED・FUTURE・NEUTRAL）ごとの、スタンプ・「今日」の印・暗さ、play の真偽、文字（N 日目・数量・＋n）を確かめる。
+## 翻訳移行（client-localization client_design.md 6 節 PR6）: 「今日」の印は CalendarText
+## （TranslationServer.translate(key) の戻り値。ja ロケール）経由で比較する。ロケールはテスト間で共有される
+## エンジンの状態なので、before_test で ja に固定し、after_test で元に戻す（2-9 節）。
 extends GdUnitTestSuite
 
 const CELL_SCENE := "res://contexts/login/presentation/login_bonus/calendar_cell.tscn"
+
+var _saved_locale: String = ""
+
+
+func before_test() -> void:
+	_saved_locale = TranslationServer.get_locale()
+	TranslationServer.set_locale(LocaleCode.DEFAULT)
+
+
+func after_test() -> void:
+	TranslationServer.set_locale(_saved_locale)
 
 
 func _cell(view: CalendarCellView = null) -> CalendarCell:
@@ -32,7 +46,9 @@ func _badge(cell: Node) -> Label:
 ## 前提: 数量 1500・追加 2 件の日。期待: 「3 日目」「x1,500」「＋2」が出る。
 func test_texts() -> void:
 	var cell := _cell(_view(3, 1500, 2))
-	assert_str((cell.get_node("Content/DayRow/DayLabel") as Label).text).is_equal("3 日目")
+	assert_str((cell.get_node("Content/DayRow/DayLabel") as Label).text).is_equal(
+		CalendarText.day_text(3)
+	)
 	assert_str((cell.get_node("Content/AmountRow/QuantityLabel") as Label).text).is_equal("x1,500")
 	var extra := cell.get_node("Content/AmountRow/ExtraLabel") as Label
 	assert_str(extra.text).is_equal("＋2")
@@ -58,7 +74,7 @@ func test_today_without_play_is_stamped_immediately() -> void:
 	assert_bool(cell.is_stamp_visible()).is_true()
 	assert_bool(cell.is_waiting_stamp).is_false()
 	assert_bool(_badge(cell).visible).is_true()
-	assert_str(_badge(cell).text).is_equal("今日")
+	assert_str(_badge(cell).text).is_equal(CalendarText.today_badge())
 
 
 ## 前提: TODAY を play = true。期待: スタンプはまだ出ず（押される前）、再生待ち。「今日」の印は出ている。

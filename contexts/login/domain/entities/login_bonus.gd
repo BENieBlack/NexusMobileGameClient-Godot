@@ -18,8 +18,6 @@ const TYPE_ITEM := "item"
 ## 無償ダイヤのアイテム ID（サーバーの mst_item.id。player の PlayerResourceIds とは別に持つ二重管理。
 ## login コンテキストの中で閉じるため、player の定数には依存しない）
 const FREE_DIAMOND_ID := "free_diamond"
-## 名前が引けないときの無償ダイヤの表示名（人の決定 Q-C1。presenter が使う）
-const FREE_DIAMOND_FALLBACK_NAME := "無償ダイヤ"
 
 var unique_id: String = ""
 var type: String = ""
@@ -51,6 +49,7 @@ func has_grade() -> bool:
 
 
 ## 無償ダイヤの受取か（type が item かつ id が free_diamond。id だけでは判定しない）。
-## 名前がマスターから引けないときに、固定の「無償ダイヤ」を出すかの判定に使う。
+## 名前がマスターから引けないときに、無償ダイヤの既定の表示名（LoginBonusText が翻訳キーから引く。
+## client-localization client_design.md 6 節 PR6）を出すかの判定に使う。
 func is_free_diamond() -> bool:
 	return type == TYPE_ITEM and id == FREE_DIAMOND_ID

@@ -6,6 +6,9 @@
 ##   - 失敗: 業務エラー（26001〜）はコードで分岐せず取り直す（「状態を更新しました」・新しい冪等キー）、通信断は同じキーで再送
 ##   - 表示されるラベル・ボタンが幅 0 に潰れていない（V3b の教訓。新しい状態ごと）
 ## 方法: 本物の LoginBonusPresenter・UseCase を使い、API（ScriptedCalendar）・マスターの窓口・遷移・Toast だけ偽物にする。
+## 翻訳移行（client-localization client_design.md 6 節 PR6）: ボタン・Toast の文言を直接比較するのをやめ、
+## LoginBonusText（TranslationServer.translate(key) の戻り値。ja ロケール）と比較する。ロケールはテスト間で
+## 共有されるエンジンの状態なので、before_test で ja に固定し、after_test で元に戻す（2-9 節）。
 extends GdUnitTestSuite
 
 const FX := preload("res://tests/unit/contexts/login/presentation/login_bonus_screen_fixtures.gd")
@@ -15,13 +18,20 @@ var _router: ScreenTestDoubles.FakeRouter
 var _toast: ScreenTestDoubles.FakeToast
 var _repository: LocalLoginBonusStateRepository
 var _calendar: LoginBonusScreenFixtures.ScriptedCalendar
+var _saved_locale: String = ""
 
 
 func before_test() -> void:
+	_saved_locale = TranslationServer.get_locale()
+	TranslationServer.set_locale(LocaleCode.DEFAULT)
 	_router = ScreenTestDoubles.FakeRouter.new()
 	_toast = ScreenTestDoubles.FakeToast.new()
 	_repository = LocalLoginBonusStateRepository.new()
 	_calendar = LoginBonusScreenFixtures.ScriptedCalendar.new()
+
+
+func after_test() -> void:
+	TranslationServer.set_locale(_saved_locale)
 
 
 ## 画面を作って描画まで進める。戻り値: [presenter, player_repository]。
@@ -195,7 +205,7 @@ func test_business_error_refreshes_and_hides_button() -> void:
 	await get_tree().process_frame
 	assert_int(_calendar.fetch_count).is_equal(1)
 	assert_bool(_button(p).visible).is_false()
-	assert_array(_toast.toasts).is_equal(["状態を更新しました"])
+	assert_array(_toast.toasts).is_equal([LoginBonusText.refreshed_toast()])
 	assert_bool(_vip_cell(p).is_waiting_stamp).is_false()
 	assert_bool(_vip_cell(p).is_stamp_visible()).is_true()
 	# 画面を閉じられる（受け取り中のままにならない）
@@ -276,7 +286,7 @@ func test_network_error_keeps_key_and_resend_succeeds() -> void:
 	assert_str(message.text).is_equal(ErrorMessages.text(AppError.new(AppError.Kind.NETWORK)))
 	assert_bool(_button(p).visible).is_true()
 	assert_bool(_button(p).disabled).is_false()
-	assert_str(_button(p).text).is_equal("受け取る")
+	assert_str(_button(p).text).is_equal(LoginBonusText.receive())
 	_button(p).pressed.emit()
 	await get_tree().process_frame
 	await get_tree().process_frame

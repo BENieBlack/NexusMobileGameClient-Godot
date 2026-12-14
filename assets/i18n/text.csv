@@ -100,3 +100,25 @@ notification.category.mailbox,メール,Mail
 notification.category.system,お知らせ,Announcements
 notification.realtime.default_title,通知,Notification
 notification.realtime.default_guild_title,ギルド通知,Guild notification
+login.bonus.title,ログインボーナス！,Login Bonus!
+login.bonus.retry,再試行,Retry
+login.bonus.receive,受け取る,Receive
+login.bonus.receiving,受け取り中…,Receiving…
+login.bonus.tap_hint,タップして続ける,Tap to continue
+login.bonus.refreshed_toast,状態を更新しました,Status updated
+login.bonus.fallback_header,ログインボーナス!,Login bonus!
+login.bonus.fallback_received,本日のログインボーナス\nは受け取り済みです,Today's login bonus\nhas already been received
+login.bonus.grade_row,%s グレード%d x%d,%s Grade %d x%d
+login.bonus.resource_type_gold,ゴールド,Gold
+login.bonus.resource_type_stamina,スタミナ,Stamina
+login.bonus.resource_type_unit,ユニット,Unit
+login.bonus.resource_type_equipment,装備,Equipment
+login.bonus.resource_type_item,アイテム,Item
+login.bonus.free_diamond_fallback_name,無償ダイヤ,Free Diamond
+login.calendar.normal_header,ログインボーナス,Login Bonus
+login.calendar.vip_header,VIP ボーナス,VIP Bonus
+login.calendar.received_notice,本日のログインボーナスは受け取り済みです,Today's login bonus has already been received
+login.calendar.rewards_header,今日配られた報酬,Today's rewards
+login.calendar.loading,読み込み中…,Loading…
+login.calendar.today_badge,今日,Today
+login.calendar.day_text,%d 日目,Day %d
