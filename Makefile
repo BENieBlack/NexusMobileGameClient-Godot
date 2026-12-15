@@ -1,7 +1,8 @@
 # クライアントの開発コマンド集。使い方は `make help`。
 #
 # 検査の流れ（make check = CI と同じ。順に実行し、1 つでも失敗したらそこで止まる）:
-#   check-deps（依存方向チェックと、その単体テスト）
+#   check-private-info（追跡ファイル全体の個人情報の検査。CI の「個人情報の検査」のファイルの検査と同じ --all --ci）
+#     → check-deps（依存方向チェックと、その単体テスト）
 #     → check-icons（アイコンの規格と、生成スクリプトの出力との一致）
 #     → lint（gdlint）→ format-check（gdformat --check）→ test（GdUnit4）
 #     → check-release（製品用の複製を作り、ヘッドレスで起動して確かめる）
@@ -13,7 +14,7 @@
 #   - Godot は PATH 上の godot。別の場所なら `GODOT_BIN=/path/to/godot make ...`
 #   - lint / format-check / format は .venv-tools が無いと失敗する（setup-tools を先に）
 
-.PHONY: help setup-tools setup-gdunit4 check-deps lint format-check format import test test-quiet check check-quiet clean-reports release-project release-product verify-product export-android export-ios check-release check-release-quiet icons check-icons
+.PHONY: help setup-tools setup-gdunit4 check-deps lint format-check format import test test-quiet check-private-info check check-quiet clean-reports release-project release-product verify-product export-android export-ios check-release check-release-quiet icons check-icons
 
 # Godot 本体。環境変数 GODOT_BIN で上書きできる（GdUnit4 の runtest.sh と同じ変数名）。
 # 未指定なら PATH 上の godot を使う。
@@ -205,10 +206,15 @@ check-release-quiet: ## check-release。結果だけ表示（エージェント�
 	$(call run_quiet,check-release,$(MAKE) --no-print-directory check-release)
 
 # CI と同じ検査をローカルで回す。依存の並び順がそのまま実行順（make は左から順に実行し、失敗で止まる）
-check: check-deps check-icons lint format-check test check-release ## CI と同じ検査（依存方向 → アイコン → lint → format → テスト → 製品用の複製の起動）
+check-private-info: ## 個人情報の検査（追跡ファイル全体。CI の「個人情報の検査」のファイルの検査と同じ範囲。コミットと git の user 設定は見ない）
+	@[ -n "$$CI" ] || [ -f .private-denylist ] || echo "警告: 拒否リスト（.private-denylist）が無い。個人名・会社名は検査されない（作り方は CLAUDE.md の個人情報の行）" >&2
+	bash scripts/check-private-info.sh --all --ci
+
+check: check-private-info check-deps check-icons lint format-check test check-release ## CI と同じ検査（個人情報 → 依存方向 → アイコン → lint → format → テスト → 製品用の複製の起動）
 
 # 実行順は check と同じ。各段のログは .make-logs/<段>.log。どの段で落ちたかは "NG <段>" で分かる
 check-quiet: ## check と同じ検査。結果だけを表示（エージェント向け）
+	$(call run_quiet,check-private-info,$(MAKE) --no-print-directory check-private-info)
 	$(call run_quiet,check-deps-test,$(PYTHON) -m unittest discover -s tools/tests)
 	$(call run_quiet,check-deps,$(PYTHON) tools/check_dependencies.py)
 	$(call run_quiet,check-icons,$(PYTHON) tools/icons/check_icons.py)
