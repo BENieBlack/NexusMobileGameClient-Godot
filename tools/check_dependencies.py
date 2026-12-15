@@ -69,7 +69,7 @@
   H1  presentation は HTTPRequest・WebSocketPeer・FileAccess・DirAccess を使わない（D2 の presentation 版）
   V1  可変の static var を書かない（RegEx のキャッシュ `static var _名前: RegEx` は可）
   V2  型なし var を書かない
-  F1  presenter・app/・core/presentation/・qa/ と F1_EXTRA_FILES（reverb_client.gd）のファイルは 400 行を超えない（超える分は増やさない）
+  F1  presenter・app/・core/presentation/・qa/ と F1_EXTRA_FILES（reverb_client.gd と api_client.gd）のファイルは 500 行（上限は 500 で固定。これ以上緩めない）を超えない（超える分は増やさない）
   J1  日本語のハードコードを増やさない（client-localization の tr() 移行。下の「J1」）
   PL1 許可リスト自体の不整合（形式の誤り・重複・未知の規則・既存規則への使用）
   （O1 は旧構成の参照を検出するルールだった。旧構成の削除に伴い廃止。ID は欠番のまま詰めない）
@@ -92,7 +92,7 @@
   2. 許可リストに無い違反、または件数より多い違反は失敗（新しい違反を足さない）
   3. 許可リストの件数より違反が少なければ失敗（解消した分だけ件数を減らす・0 なら行を消す。リストが縮む）
   F1 だけは件数が「ファイルの行数」。増えても減っても失敗（減ったら件数を実際の行数に直す）。
-  400 行以下になったら失敗（行の削除を促す）。段の都合で増やすときは理由つきで更新してレビューする。
+  500 行以下になったら失敗（行の削除を促す）。段の都合で増やすときは理由つきで更新してレビューする。
   許可リストを使えるのは上の P3〜F1・J1 だけ。既存の規則（D1〜T1）には使えない（PL1）。
   理由が「恒久:」で始まる行は、移行が終わっても残してよい行（縮みの判定は同じ）。
 
@@ -141,10 +141,11 @@ PENDING_RULES = ("P3", "U1", "U2", "H1", "V1", "V2", "F1", "J1")
 # 許可リストの既定の場所（--root からの相対）
 PENDING_REL = "tools/dependency_pending.txt"
 # F1: この行数を超えるファイルを違反とする
-F1_LIMIT = 400
-# F1: presenter・app/・core/presentation/ のほかに、行数を見るファイル（切り出しで 400 行以下にしたもの。戻さないため）
+F1_LIMIT = 500
+# F1: presenter・app/・core/presentation/ のほかに、行数を見るファイル（reverb_client.gd は切り出して 400 行以下にした実績があるが、上限は 500 に統一。api_client.gd も対象）
 F1_EXTRA_FILES = frozenset({
     "contexts/notification/data/realtime/reverb_client.gd",
+    "core/data/http/api_client.gd",
 })
 # N2: master_data の `mst_` 接頭辞を付けてよいファイル名（= マスターのテーブル名。.gd を除く）。
 # docs/MASTER_DATA.md は全テーブルを列挙していないので、一覧の正はここ。Mst のモデルを足すときはここにも足す
@@ -758,7 +759,7 @@ def tscn_jp_violations(rel, text):
 
 
 def f1_applies(info):
-    """F1（ファイルの大きさ）の対象か: presenter・app/・core/presentation/・qa/ のファイルと F1_EXTRA_FILES（tests/・debug/ は除く）。"""
+    """F1（ファイルの大きさ）の対象か: presenter・app/・core/presentation/・qa/ のファイルと F1_EXTRA_FILES（reverb_client.gd・api_client.gd。tests/・debug/ は除く）。"""
     if info.loc.kind not in ("app", "core", "master", "contexts", "qa"):
         return False
     if info.rel in F1_EXTRA_FILES or info.loc.kind == "qa":
@@ -811,13 +812,13 @@ def apply_pending(raw, f1_lines, pending, pending_rel, known=None):
 
     引数:
       raw      : {(規則ID, パス): [Violation, ...]}（F1 以外）
-      f1_lines : {パス: 行数}（F1 の対象ファイルの行数。400 を超えるかは、ここで見る）
+      f1_lines : {パス: 行数}（F1 の対象ファイルの行数。500 を超えるかは、ここで見る）
       pending  : load_pending の entries
       pending_rel: 許可リストの相対パス（失敗の出力で指すため）
       known    : 検査したファイルの相対パスの集合（F1 の行の対象が消えたときの文言を分ける。省略すると分けない）
 
     約束（3-1）: 件数が一致すれば許す／多ければ失敗／少なければ失敗（件数を減らす）。
-    F1 は「行数」が件数で、増えても減っても失敗。400 行以下になったら失敗（行の削除を促す）。
+    F1 は「行数」が件数で、増えても減っても失敗。500 行以下になったら失敗（行の削除を促す）。
     """
     out = []
     allowed = {}

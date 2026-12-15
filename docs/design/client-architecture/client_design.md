@@ -210,7 +210,7 @@ ADR 0009 の決定のとおり、次の 7 つ。
 | 項目 | 内容（既定。確認事項 Q14・Q15） |
 | --- | --- |
 | 置き場と形式 | `tools/dependency_pending.txt`（新規）。**1 行 1 件、タブ区切りで `規則ID<TAB>パス<TAB>件数<TAB>理由`**。`#` で始まる行と空行は無視。件数は、その規則がそのファイルで数える違反の行数（F1 だけ「ファイルの行数」）。理由は必須（空なら失敗）。サーバーは定数だが、Python の検査の本体（674 行）と一覧を分けると、各段の PR の差分が一覧だけで読める |
-| 縮みの判定 | 件数の**減少**は失敗（更新を促す。0 になる行は削除）。件数の**増加**は失敗。**F1 だけは例外**: 行数が減ったときは警告にとどめ（1 行の変更で上下するため）、**400 行以下になったら削除を促す失敗**。F1 の増加は下の 3-3 の扱い |
+| 縮みの判定 | 件数の**減少**は失敗（更新を促す。0 になる行は削除）。件数の**増加**は失敗。**F1 だけは例外**: 行数が減ったときは警告にとどめ（1 行の変更で上下するため）、**500 行以下になったら削除を促す失敗**。F1 の増加は下の 3-3 の扱い |
 | 既存の規則（D1〜T1） | 許可リストを**使わない**（今、違反ゼロ。抑止コメントも無いまま。architecture.md 9 節の「違反は設計の誤りとして直し、検査を緩めない」を保つ）。新しい規則だけが許可リストを使える |
 | 恒久の許可 | 許可リストに「恒久」の行（理由に `恒久:` で始まる説明を書く）を置ける。縮みの判定は同じ（違反が減れば失敗）。**移行が終わったあとに残ってよいのは、恒久と、見送りの理由つきの行だけ**（3-3） |
 | 出力 | 今と同じ `パス:行: [ID] 内容`。許可リストで許した件数を「許可リストで許容 N 件（規則別）」として 1 行表示（`検査対象外 N ファイル` の表示と同じ流儀） |
@@ -230,7 +230,7 @@ ADR 0009 の決定のとおり、次の 7 つ。
 | H1 | presentation（`core/presentation` を含む）のサニタイズ済みの行に `\b(HTTPRequest|WebSocketPeer|FileAccess|DirAccess)\b` を書かない（D2 の presentation 版。domain の D2 は既存） | `toast.gd` 13 件 | S3 |
 | V1 | `static var` の行は禁止。ただし `^static var _\w+: RegEx` の形（`RegEx` のキャッシュ）は許可。検出は行単位 | `error_view.gd` 2 件 | S4 |
 | V2 | 型なし `var`: サニタイズ済みの行が `^\s*(static\s+)?var\s+\w+\s*=`（`:` も `:=` も無い宣言）に当たれば違反。対象は `app core master_data contexts`（`tests/` `debug/` は今 0 件なので対象外）。**行単位の正規表現で足りる**（宣言は 1 行に書かれている。`for x in` やラムダの引数は対象にしない。件数は実測 37 で、すべて `toast.gd`） | `toast.gd` 37 件 | S3 |
-| F1 | ファイルの大きさ。`*_presenter.gd`・`app/`・`core/presentation/` で 400 行を超えるものは、許可リストに現在の行数を書く。**増えたら失敗**（3-3 の更新の扱い）。400 以下になったら削除を促す。**分割は強制しない**（見送り） | `mailbox_presenter.gd` 753〔のち 286 行に分割して行を削除〕・`login_bonus_presenter.gd` 497〔のち 351 行に分割して行を削除〕・`information_presenter.gd` 458〔のち 370 行に分割して行を削除〕・`notification_presenter.gd` 414〔のち 361 行に分割して行を削除〕・`app_context.gd` 569・`toast.gd` 544（6 件） | S3（toast を削除）・S7（app_context を削除）。presenter は 4 件とも分割して外れた（mailbox・notification・information・login_bonus。見送りは 0 件） |
+| F1 | ファイルの大きさ。`*_presenter.gd`・`app/`・`core/presentation/` で 500 行を超えるものは、許可リストに現在の行数を書く。**増えたら失敗**（3-3 の更新の扱い）。500 以下になったら削除を促す。**分割は強制しない**（見送り） | `mailbox_presenter.gd` 753〔のち 286 行に分割して行を削除〕・`login_bonus_presenter.gd` 497〔のち 351 行に分割して行を削除〕・`information_presenter.gd` 458〔のち 370 行に分割して行を削除〕・`notification_presenter.gd` 414〔のち 361 行に分割して行を削除〕・`app_context.gd` 569・`toast.gd` 544（6 件） | S3（toast を削除）・S7（app_context を削除）。presenter は 4 件とも分割して外れた（mailbox・notification・information・login_bonus。見送りは 0 件） |
 | R1 | 契約と実装の命名: `data/repositories/` の実装のファイル名は、`extends` する契約のファイル名から導ける（`local_<契約名の _repository の前>_repository.gd`、`<…>_api_repository.gd`、`<…>_http_repository.gd`） | S6 で是正と同時に追加（許可リストを作らない。0 節 l(ii) の 3 件を直して違反ゼロにする） | S6 |
 | N2 | `master_data` の命名。**対象は `master_data/` の `mst_*.gd` のうち、`mst_*_repository.gd`（契約 8 件）を除いたもの**（モデルと、あれば部品）。これらのファイル名（`.gd` を除く）は、`check_dependencies.py` の定数 `MST_TABLES` に載っているテーブル名でなければならない。`MST_TABLES` は **10 件**（実在する Mst のモデル: `mst_config`・`mst_equipment`・`mst_gacha`・`mst_item`・`mst_login_bonus`・`mst_login_bonus_content`・`mst_player_level`・`mst_unit`・`mst_vip_login_bonus`・`mst_vip_login_bonus_content`）。**`docs/MASTER_DATA.md` は全テーブルを列挙していない**（`mst_login_bonus` 系は載っていない。載っているのは `mst_item`・`mst_unit`・`mst_gacha`・`mst_equipment`・`mst_config`・`mst_player_level` など）ので、一覧の正は定数とし、Mst のモデルを足すとき定数も足す（足し忘れは N2 が落ちて気づく） | S6 で是正と同時に追加（許可リストを作らない。`mst_lookup_status.gd`・`mst_login_bonus_lookup.gd`・`mst_vip_login_bonus_lookup.gd`・`mst_row_reader.gd` の 4 件を改名して違反ゼロ） | S6 |
 
@@ -242,8 +242,8 @@ ADR 0009 の決定のとおり、次の 7 つ。
 F1 の方針は「**presenter・`app_context.gd` の行数を増やさない。増える段は、許可リストの更新を理由つきでレビューする**」。
 
 - 段の都合で行数が増えるのは、**`app_context.gd`**（S3 の `StartRealtimeUseCase` の取得メソッドと `ReverbClient` の組み立て・中継、S5a〜S5c の組み立ての変更）。このとき、**その段の PR が許可リストの行数を書き換えてよい**。書き換えるときは、4 列目の理由に「S3: `start_realtime_use_case()` の取得メソッドと中継を足したため +N 行」のように**増えた分と理由を書き**、レビューで確かめる。理由が無い・理由に見合わない増加は差し戻す。
-- `app_context.gd` は **S7 で 400 行以下に下げ、許可リストから外す**（組み立てをモジュールに移す。2-4）。S7 より前の増加は一時的。
-- presenter 4 件は、見送り（分割しない）の間は**増やさない**としていたが、いずれも分割して許可リストから外れた（mailbox・notification・information・login_bonus）。以後 presenter が 400 行を超えたら行を足さず分割する。
+- `app_context.gd` は **S7 の目標（当時の F1 の上限 400）で 400 行以下に下げ、許可リストから外す**（組み立てをモジュールに移す。2-4）。S7 より前の増加は一時的。
+- presenter 4 件は、見送り（分割しない）の間は**増やさない**としていたが、いずれも分割して許可リストから外れた（mailbox・notification・information・login_bonus）。以後 presenter が 500 行を超えたら行を足さず分割する。
 - `toast.gd` は S3 で 250 行前後に縮み、許可リストから外れる。
 
 ## 4. 命名の統一（(6)）
@@ -414,7 +414,7 @@ S0 → S1 → S2 → S6 → S3 → S5a → S5b → S5c → S7 → S8
 - **サニタイズ**（3-2）: 既存の検査がコメント・文字列を除いて読んでいるか、その関数を再利用できるかは未確認。
 - **`.uid` ファイルの扱い**（4-2）: 改名したとき、Godot が `.uid` を張り替えるか、`git mv` で足りるかは未確認。
 - **型なし `var` の Godot 警告の件数**（Q7）: 未計測。
-- **F1 の行数のしきい値**（Q8）: 400 行で入れた（10 節）。
+- **F1 の行数のしきい値**（Q8）: 400 行で入れた（10 節）。のち 2026-12-15 に 500 行へ統一し固定した（これ以上緩めない。`.claude/architecture.md` の F1 の行）。
 - **許可リストの件数**: 3-2 の件数は設計時の概算。S1 で検査の実装と一致するまで数え直した（例: H1 は 13 → 11）。
 - **既存の client_design.md の注の網羅**（8 節）: S8 で `grep` して洗い出し、`home-player-info`・`free-diamond-item`・`login-bonus-calendar`・`mailbox`・`information`・`title-to-home`・`notification` に注を足した（10 節）。
 - **domain 全体の辞書**（Q2）: 今回は受け渡しの面だけ。entities 内の辞書（`mail_list.gd` など約 15 ファイル）は残る。

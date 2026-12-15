@@ -479,10 +479,10 @@ class Rules(Case):
         self.assert_rules(["N1"])
 
     def test_v1_v2_f1_apply_to_qa(self):
-        """前提: qa/ に static var・型なし var・401 行のファイル。 期待: V1・V2・F1（設計 3-4 の仮置き: 効かせる）。
+        """前提: qa/ に static var・型なし var・501 行のファイル。 期待: V1・V2・F1（設計 3-4 の仮置き: 効かせる）。
         層の規則（P3 など）は qa/ に出ない。"""
         self.write("qa/error_report/a.gd", "class_name A\nextends RefCounted\nstatic var n: int = 0\nvar x = 1\n")
-        self.write("qa/error_report/big.gd", "class_name Big\nextends RefCounted\n" + "var a: int = 0\n" * 399)
+        self.write("qa/error_report/big.gd", "class_name Big\nextends RefCounted\n" + "var a: int = 0\n" * 499)
         report = cd.run_check(self.root)
         self.assertEqual(["F1", "V1", "V2"], sorted(v.rule for v in report.violations))
 
@@ -700,11 +700,11 @@ class Pending(Case):
         self.write(path, "var a: int = 0\n" * lines)
 
     def test_f1_detect_and_targets(self):
-        """F1: presenter・app/・core/presentation/ の 400 行超が対象。400 行ちょうど・他の場所は対象外。"""
-        self.big("contexts/a/presentation/x/x_presenter.gd", 401)
-        self.big("app/app_context.gd", 401)
-        self.big("core/presentation/big.gd", 401)
-        self.big("contexts/a/presentation/x/ok_presenter.gd", 400)
+        """F1: presenter・app/・core/presentation/ の 500 行超が対象。500 行ちょうど・他の場所は対象外。"""
+        self.big("contexts/a/presentation/x/x_presenter.gd", 501)
+        self.big("app/app_context.gd", 501)
+        self.big("core/presentation/big.gd", 501)
+        self.big("contexts/a/presentation/x/ok_presenter.gd", 500)
         self.big("contexts/a/domain/entities/big.gd", 900)
         report = self.check()
         self.assertEqual(["F1"] * 3, [v.rule for v in report.violations])
@@ -712,53 +712,64 @@ class Pending(Case):
                          [v.path for v in report.violations])
 
     def test_f1_extra_files(self):
-        """F1: F1_EXTRA_FILES（reverb_client.gd）も対象。400 行ちょうどは通り、401 行は失敗。同じ場所の他のファイルは対象外。"""
-        path = "contexts/notification/data/realtime/reverb_client.gd"
-        self.big(path, 400)
-        self.big("contexts/notification/data/realtime/other.gd", 900)
-        self.assertEqual([], self.check().violations)
-        self.big(path, 401)
-        report = self.check()
-        self.assertEqual([("F1", path)], [(v.rule, v.path) for v in report.violations])
+        """F1: F1_EXTRA_FILES（reverb_client.gd と api_client.gd）も対象。500 行ちょうどは通り、501 行は失敗。同じ場所の他のファイルは対象外。"""
+        for path, other in (
+            ("contexts/notification/data/realtime/reverb_client.gd", "contexts/notification/data/realtime/other.gd"),
+            ("core/data/http/api_client.gd", "core/data/http/other.gd"),
+        ):
+            with self.subTest(path=path):
+                self.big(path, 500)
+                self.big(other, 900)
+                self.assertEqual([], self.check().violations)
+                self.big(path, 501)
+                report = self.check()
+                self.assertEqual([("F1", path)], [(v.rule, v.path) for v in report.violations])
+                self.big(path, 500)
+
+    def test_f1_limit_is_fixed_at_500(self):
+        self.assertEqual(
+            500, cd.F1_LIMIT,
+            "F1 の上限は 500 で固定。緩めない（人の決定 2026-12-15）。変えるときは人の決定と設計の修正が先",
+        )
 
     def test_f1_same_lines_pass(self):
         """F1: 許可リストの行数と同じなら通る。"""
-        self.big("app/app_context.gd", 450)
-        self.pending(("F1", "app/app_context.gd", 450, "テスト"))
+        self.big("app/app_context.gd", 550)
+        self.pending(("F1", "app/app_context.gd", 550, "テスト"))
         report = self.check()
         self.assertEqual([], report.violations)
         self.assertEqual({"F1": 1}, report.allowed)
 
     def test_f1_increase_fails(self):
         """F1: 行数が許可リストより増えたら失敗。"""
-        self.big("app/app_context.gd", 451)
-        self.pending(("F1", "app/app_context.gd", 450, "テスト"))
+        self.big("app/app_context.gd", 551)
+        self.pending(("F1", "app/app_context.gd", 550, "テスト"))
         self.assertEqual(["F1"], self.rules_of(self.check()))
 
     def test_f1_decrease_fails(self):
-        """F1: 400 行を超えたまま減っても失敗（件数を実際の行数に直す）。"""
-        self.big("app/app_context.gd", 449)
-        self.pending(("F1", "app/app_context.gd", 450, "テスト"))
+        """F1: 500 行を超えたまま減っても失敗（件数を実際の行数に直す）。"""
+        self.big("app/app_context.gd", 549)
+        self.pending(("F1", "app/app_context.gd", 550, "テスト"))
         report = self.check()
         self.assertEqual([("F1", "app/app_context.gd")], [(v.rule, v.path) for v in report.violations])
-        self.assertIn("450 行から 449 行に減った", report.violations[0].message)
+        self.assertIn("550 行から 549 行に減った", report.violations[0].message)
         self.assertEqual({}, report.allowed)
 
     def test_f1_at_limit_fails_until_removed(self):
-        """F1: 400 行以下になったのに行が残っていたら失敗（削除を促す）。"""
-        self.big("app/app_context.gd", 400)
-        self.pending(("F1", "app/app_context.gd", 450, "テスト"))
+        """F1: 500 行以下になったのに行が残っていたら失敗（削除を促す）。"""
+        self.big("app/app_context.gd", 500)
+        self.pending(("F1", "app/app_context.gd", 550, "テスト"))
         report = self.check()
         self.assertEqual([("F1", PENDING_PATH)], [(v.rule, v.path) for v in report.violations])
 
     def test_f1_missing_file_fails(self):
         """F1: 許可リストのファイルが無くなったら失敗（行の削除を促す）。"""
-        self.pending(("F1", "app/gone.gd", 450, "テスト"))
+        self.pending(("F1", "app/gone.gd", 550, "テスト"))
         self.assertEqual(["F1"], self.rules_of(self.check()))
 
     def test_f1_comment_lines_count(self):
         """F1: 行数はコメント・空行も含む（ファイルの行数）。"""
-        self.write("app/app_context.gd", "# c\n" * 401)
+        self.write("app/app_context.gd", "# c\n" * 501)
         self.assertEqual(["F1"], self.rules_of(self.check()))
 
     # --- 許可リストの読み込み ---
@@ -813,27 +824,27 @@ class Pending(Case):
         self.assertEqual(1, len([v for v in report.violations if v.rule == "A1"]))
 
     def test_f1_missing_file_message_says_no_file(self):
-        """F1: 対象ファイルが消えたときは「ファイルが無い」旨の文言（400 行以下になった、とは別）。"""
-        self.pending(("F1", "app/gone.gd", 450, "テスト"))
+        """F1: 対象ファイルが消えたときは「ファイルが無い」旨の文言（500 行以下になった、とは別）。"""
+        self.pending(("F1", "app/gone.gd", 550, "テスト"))
         msg = self.check().violations[0].message
         self.assertIn("ファイルが無い", msg)
         self.assertNotIn("行以下", msg)
 
     def test_f1_shrunk_to_limit_message_says_below_limit(self):
-        """F1: 減って 400 行以下になったときは「行以下」の文言で、「減った」とは言わない。"""
-        self.big("app/app_context.gd", 400)
-        self.pending(("F1", "app/app_context.gd", 450, "テスト"))
+        """F1: 減って 500 行以下になったときは「行以下」の文言で、「減った」とは言わない。"""
+        self.big("app/app_context.gd", 500)
+        self.pending(("F1", "app/app_context.gd", 550, "テスト"))
         msg = self.check().violations[0].message
         self.assertIn("行以下", msg)
         self.assertNotIn("減った", msg)
 
     def test_f1_shrunk_just_above_limit_says_decreased(self):
-        """F1: 許可リスト 450・実際 401 行（400 行超のまま）は「減った」で失敗する（境界）。"""
-        self.big("app/app_context.gd", 401)
-        self.pending(("F1", "app/app_context.gd", 450, "テスト"))
+        """F1: 許可リスト 550・実際 501 行（500 行超のまま）は「減った」で失敗する（境界）。"""
+        self.big("app/app_context.gd", 501)
+        self.pending(("F1", "app/app_context.gd", 550, "テスト"))
         violations = self.check().violations
         self.assertEqual(["F1"], [v.rule for v in violations])
-        self.assertIn("450 行から 401 行に減った", violations[0].message)
+        self.assertIn("550 行から 501 行に減った", violations[0].message)
 
     def test_explicit_missing_pending_path_fails(self):
         """--pending で明示したパスが無ければ失敗（PL1）。既定のパスが無いときだけ空として扱う。"""
@@ -845,8 +856,8 @@ class Pending(Case):
     def test_main_prints_allowed(self):
         """main: 許容件数の行を出し、違反が無ければ 0 を返す。"""
         self.write("core/presentation/x.gd", "var h: HTTPRequest\n")
-        self.big("app/app_context.gd", 450)
-        self.pending(("H1", "core/presentation/x.gd", 1, "テスト"), ("F1", "app/app_context.gd", 450, "テスト"))
+        self.big("app/app_context.gd", 550)
+        self.pending(("H1", "core/presentation/x.gd", 1, "テスト"), ("F1", "app/app_context.gd", 550, "テスト"))
         import io
         from contextlib import redirect_stdout
         buf = io.StringIO()
