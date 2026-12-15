@@ -16,7 +16,7 @@
 # 初回だけ。lint 用の Python 環境（.venv-tools）と、テスト用の GdUnit4 を入れます
 make setup-tools
 
-# CI と同じ検査（依存方向 → アイコン → lint → format → テスト → 製品用の複製の起動）
+# CI と同じ検査（個人情報 → 依存方向 → アイコン → lint → format → テスト → 製品用の複製の起動）
 make check
 ```
 
