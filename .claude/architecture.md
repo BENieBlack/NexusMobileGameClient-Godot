@@ -294,7 +294,7 @@ func sign_in(_device_id: String) -> Result:
 | H1 | presentation（`core/presentation` を含む）に `HTTPRequest` / `WebSocketPeer` / `FileAccess` / `DirAccess` を書かない（D2 の presentation 版）。**許可リストあり** |
 | V1 | `static var` を書かない。ただし `static var _名前: RegEx`（RegEx のキャッシュ）は可。**許可リストあり** |
 | V2 | 型なし `var`（`var x = 1`・初期値なしの `var x`）を書かない。`var x: T`・`var x := ...` は可。対象は `app/ core/ master_data/ contexts/ qa/`（V1 も同じ）。**許可リストあり** |
-| F1 | `*_presenter.gd`・`app/`・`core/presentation/`・`qa/` と、切り出して 400 行以下にしたファイル（`tools/check_dependencies.py` の `F1_EXTRA_FILES`。今は `reverb_client.gd`）は 400 行以下。超えるものは許可リストに現在の行数を書き、**増やさない**（分割は強制しない）。**許可リストあり** |
+| F1 | `*_presenter.gd`・`app/`・`core/presentation/`・`qa/` と、行数を見る個別のファイル（`tools/check_dependencies.py` の `F1_EXTRA_FILES`。今は `reverb_client.gd` と `api_client.gd`）は 500 行以下。**上限は 500 で固定。これ以上緩めない（人の決定 2026-12-15。`F1_LIMIT` を固定するテストがある）。400 だった経緯: mailbox の presenter が 753 行になったことから導入した。`reverb_client.gd` は切り出して 400 行以下にした実績があるが、上限は 500 に統一した。** 超えるものは許可リストに現在の行数を書き、**増やさない**（分割は強制しない）。**許可リストあり** |
 | PL1 | 許可リスト自体の不整合（列の数・件数・理由の欠け、未知の規則、既存の規則への使用、重複）。許可リストでは許せない |
 
 `app/`・`tests/`・`debug/`・`qa/` は参照の制限を受けない（`tests/` `debug/` は D2 以外の層の規則も対象外。`qa/` は V1・V2・F1 も効く）。P3〜F1 は本番コード（app / core / master_data / contexts）だけが対象で、`tests/` `debug/` は見ない。
@@ -311,9 +311,9 @@ P3〜F1 は、既存の違反を **`tools/dependency_pending.txt`** に棚上げ
 
 - 形式は 1 行 1 件、タブ区切りで `規則ID<TAB>パス<TAB>件数<TAB>理由`。`#` 始まりと空行は無視。件数は、その規則がそのファイルで数える違反の**行数**（1 行に複数あっても 1 件）。理由は必須
 - 検出は「コメントと文字列リテラルの中を空白にした行（`sanitize` の結果）を 1 行ずつ正規表現で調べる」だけ。構文は解析しないので、複数行の引数リストの途中の行も拾い、コメント・文字列の中の語は拾わない
-- **F1 だけ**件数が「ファイルの行数」。増えても減っても失敗（減ったら件数を実際の行数に直す）、400 行以下になったら失敗（行を削除する）。段の都合で増えるときは、その PR が件数を書き換え、理由に増えた分と理由を書いてレビューで確かめる
+- **F1 だけ**件数が「ファイルの行数」。増えても減っても失敗（減ったら件数を実際の行数に直す）、500 行以下になったら失敗（行を削除する）。段の都合で増えるときは、その PR が件数を書き換え、理由に増えた分と理由を書いてレビューで確かめる
 - 理由が `恒久:` で始まる行は、移行が終わっても残してよい（縮みの判定は同じ）。移行が終わって残ってよいのは、恒久と、見送りの理由つきの行だけ
-- **移行の結果（client-architecture S8 時点。その後 mailbox の presenter を分割して F1 の行を外し、許可リストは U2 1 件と F1 の 3 件の計 4 行。その後 notification・information・login_bonus も分割して計 1 行）**: S8 時点で残っていたのは理由つきの 5 行（現在は U2 の 1 行だけ）。恒久（U2 の `master_storage_repository.gd` 1 件。`table_hashes()` はテーブル名からハッシュへの対応表で、行の型を持たない）と、見送り（F1 の presenter は 0 件。mailbox・notification・information・login_bonus は分割して行を外した。notification は一覧の行を `NotificationListView`、既読の操作を `NotificationOperation` へ、information は一覧とタブを `InformationListView` へ、login_bonus は受け取りの流れを `LoginBonusReceiveFlow`、報酬の文字を `LoginBonusText` へ切り出した。F1 の見送りの行は今は無い）。P3・U1・H1・V1・V2 と、F1 の `toast.gd`・`app_context.gd` の行は消えた。presenter・`app/`・`core/presentation/` が 400 行を超えたら F1 の行を足さず分割する（再検討の材料は Nexus の ADR 0009 の「結果」〔Nexus #102 でマージ済み〕）
+- **移行の結果（client-architecture S8 時点。その後 mailbox の presenter を分割して F1 の行を外し、許可リストは U2 1 件と F1 の 3 件の計 4 行。その後 notification・information・login_bonus も分割して計 1 行）**: S8 時点で残っていたのは理由つきの 5 行（現在は U2 の 1 行だけ）。恒久（U2 の `master_storage_repository.gd` 1 件。`table_hashes()` はテーブル名からハッシュへの対応表で、行の型を持たない）と、見送り（F1 の presenter は 0 件。mailbox・notification・information・login_bonus は分割して行を外した。notification は一覧の行を `NotificationListView`、既読の操作を `NotificationOperation` へ、information は一覧とタブを `InformationListView` へ、login_bonus は受け取りの流れを `LoginBonusReceiveFlow`、報酬の文字を `LoginBonusText` へ切り出した。F1 の見送りの行は今は無い）。P3・U1・H1・V1・V2 と、F1 の `toast.gd`・`app_context.gd` の行は消えた。presenter・`app/`・`core/presentation/` が 500 行を超えたら F1 の行を足さず分割する（再検討の材料は Nexus の ADR 0009 の「結果」〔Nexus #102 でマージ済み〕）
 - 許可リストを使えるのは P3〜F1 だけ。既存の規則（D1〜T1）と R1・N2 には使えず、違反は設計の誤りとして直す。**抑止コメントは今までどおり用意しない**。許可リストへの追加は、この移行（`docs/design/client-architecture/client_design.md`）の間の**既存の違反に限る**。新しい違反は足さず、直す
 - 出力は `パス:行: [ID] 内容`。許可リストで許した件数は「許可リストで許容 N 件（規則別）」の 1 行で表示する
 

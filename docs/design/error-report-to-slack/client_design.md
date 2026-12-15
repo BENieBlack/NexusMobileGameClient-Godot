@@ -119,7 +119,7 @@
 
 ### 3-2. 追加するファイル（`qa/error_report/`）
 
-1 ファイル 1 クラス、`class_name` はファイル名のパスカルケース（N1）。**接尾辞は N1 の規則に当たらない名前にする**（`*_use_case.gd`・`*_presenter.gd`・`*_response.gd`・`*_repository.gd` を使わない。`qa/` は層（presentation / domain / data）を持たない）。すべて 400 行以下を目標にする（F1。3-4 で `qa/` も検査対象にする提案）。
+1 ファイル 1 クラス、`class_name` はファイル名のパスカルケース（N1）。**接尾辞は N1 の規則に当たらない名前にする**（`*_use_case.gd`・`*_presenter.gd`・`*_response.gd`・`*_repository.gd` を使わない。`qa/` は層（presentation / domain / data）を持たない）。すべて 500 行以下（F1 の上限）にする（F1。3-4 で `qa/` も検査対象にする提案）。
 
 | ファイル | クラス | 責務 | 依存 |
 | --- | --- | --- | --- |
@@ -168,7 +168,7 @@
 | A1（オートロード名の参照は presentation だけ） | `ErrorView`（`core/presentation`）が `EventBus` を呼ぶのは許可（presentation）。`qa/` は参照元として検査しない（`debug/` と同じ） |
 | N1・L1 | `qa/` の `.gd` は N1（`class_name` = ファイル名のパスカルケース）の対象になる。`qa_error_reporter.gd` はオートロードなので `class_name` を付けない（L1）。接尾辞の規則に当たる名前は使わない（3-2） |
 | D2（domain のエンジン依存） | `qa/` は層を持たず domain ではない。D2 の対象外。`RefCounted` の純粋な部品でも `Node` の部品でも置ける |
-| F1（400 行以下） | `f1_applies` は `kind` が app・core・master・contexts のものだけ。**`qa` も対象に足す**（提案。許可リストは使わず、各ファイルを 400 行以下に収める）。足さなくても設計の目標は変わらない |
+| F1（500 行以下。導入時は 400 行） | `f1_applies` は `kind` が app・core・master・contexts のものだけ。**`qa` も対象に足す**（提案。許可リストは使わず、各ファイルを 500 行以下に収める）。足さなくても設計の目標は変わらない |
 | P3・H1（presentation が通信・契約を持たない） | `qa/` は presentation ではない。`WebhookSender` が `HTTPRequest` を使っても H1 に当たらない。**ただし `ErrorView`・`ApiClient` に足す変更は H1・P3 に当たらない**（`ErrorView` は通信しない・契約を持たない） |
 | ファイル単位の規則（V1・V2・P3・U1 など） | `CHECK_DIRS` に `qa` を足すと、`line_violations` の対象は `kind` が app・core・master・contexts のものだけなので **V1（`static var`）・V2（型なし `var`）は `qa/` に効かない**（`debug/`・`tests/` と同じ）。効くのは N1・L1・T1・Y1（`preload` の循環）・S1 の対象外・F1（足した場合）。**V1・V2 を `qa/` にも効かせる**かは実装で決める（`line_violations` の対象に `qa` を足す 1 行。仮置き: 足す。型なし `var` と `static var` を `qa/` でも書かない規約のため）。足すと `qa/` にも V1・V2 の違反ゼロが求まる |
 | 他の層・コンテキストの内部の参照（`qa/` → `contexts/`・`master_data/`） | **`qa/` は `contexts/`・`master_data/` のファイル・クラスを参照しない**（`preload`・`class_name`・型注釈を使わない）。**意図した例外が 1 つ**: M1 が `AppContext.debug_auth_token_repository()` を**オートロード名で呼び**、戻りの `access_token()`・`refresh_token()`・`device_id()`（文字列）だけを使う。戻りの型名（`contexts/auth/data` の型）は書かない。理由: 秘密の完全一致の置換には現在の値が要り、`AppContext` の `debug_*` は `debug/` の e2e が同じ使い方をする（`debug/e2e_driver.gd`）。3-3 の `app_context.gd` のコメントに `qa/` を足す。型名を参照しないので T1・A1 の形式的な検査には当たらないが、**方針としては例外**なので H-6 の確認で人が見る |
