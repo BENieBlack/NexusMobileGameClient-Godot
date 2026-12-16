@@ -5,8 +5,9 @@
 ##       単体テストは応答の辞書を渡すだけで書ける。
 ## 使い方: ApiResponseClassifier.classify(response, use_auth, allow_empty_body)。response は
 ##       ApiClient._send_http の戻り値と同じ辞書 {"result", "status", "headers", "body"}。
-## 構成: classify() 本体は「本文のパース」と「ステータスごとの振り分け呼び出し」だけにし、
-##       各ステータスの判定（401・429・503・409・299・422・その他非 2xx・2xx 成功時のパース判定）は
+## 構成: classify() 本体は「通信失敗の判定」「本文のパース呼び出し」「ステータスごとの振り分け呼び出し」
+##       だけにする。本文のパース（空本文の成功扱いを含む）は `_parse_body`、各ステータスの判定
+##       （401・429・503・409・299・422・その他非 2xx・2xx 成功時のパース判定）は
 ##       それぞれ `_classify_*` の private な static 関数に分けている（1 関数 1 判定）。
 class_name ApiResponseClassifier
 extends RefCounted
@@ -40,26 +41,10 @@ static func classify(
 	var body: PackedByteArray = response.get("body", PackedByteArray())
 
 	# --- 2. 本文のパース ---
-	# 本文は 1 度だけ読む。読めない・Dictionary でないときは parsed = false（失敗系では空の辞書で続ける）
-	var json := JSON.new()
-	var text := body.get_string_from_utf8()
-	var parsed := json.parse(text) == OK and json.data is Dictionary
-	# サーバーは「返す項目が無い」成功（consent など）を `[]` で返す（PHP の空配列は JSON の配列になるため）。
-	# 空の配列・空の本文は、呼び出し側が options の allow_empty_body で許したとき、HTTP 2xx（299 を除く）に
-	# 限り「空の辞書」として成功扱いにする。既定では許さない: プロキシなどが返した空の 200 を login が
-	# 成功と誤認し、player とログインボーナスを空で置き換えてしまうのを防ぐため（consent だけが指定する）。
-	# 要素のある配列は許可の有無にかかわらず PARSE。299（業務エラー）は error_code を読むので辞書が必須
-	if (
-		allow_empty_body
-		and not parsed
-		and status >= 200
-		and status < 300
-		and status != HTTP_BUSINESS_ERROR
-	):
-		if text.strip_edges() == "" or (json.parse(text) == OK and json.data == []):
-			parsed = true
-	# 空の配列・空本文で成功扱いにした場合も、data は空の辞書になる
-	var data: Dictionary = json.data if json.data is Dictionary and parsed else {}
+	# 本文は 1 度だけ読む（理由は _parse_body）。失敗系では空の辞書で続ける
+	var body_result := _parse_body(body, status, allow_empty_body)
+	var parsed := body_result.parsed
+	var data := body_result.data
 	var server_message := str(data.get("message", ""))
 
 	# --- 3. ステータスごとの振り分け呼び出し ---
@@ -88,6 +73,42 @@ static func classify(
 
 	result.data = data
 	result.headers = headers
+	return result
+
+
+## _parse_body の結果（本文が読めたか・読めた辞書）。読めなかったときの data は空の辞書
+class ParsedBody:
+	extends RefCounted
+	var parsed: bool = false
+	var data: Dictionary = {}
+
+
+## 本文を 1 度だけ読み、JSON の辞書として読めたか（parsed）と、その辞書（data）を返す。
+## 読めない・Dictionary でないときは parsed = false・data = 空の辞書。
+## allow_empty_body・status による空本文の成功扱いの規則はここに閉じる。
+static func _parse_body(body: PackedByteArray, status: int, allow_empty_body: bool) -> ParsedBody:
+	var result := ParsedBody.new()
+	var json := JSON.new()
+	var text := body.get_string_from_utf8()
+	var parsed := json.parse(text) == OK and json.data is Dictionary
+	# サーバーは「返す項目が無い」成功（consent など）を `[]` で返す（PHP の空配列は JSON の配列になるため）。
+	# 空の配列・空の本文は、呼び出し側が options の allow_empty_body で許したとき、HTTP 2xx（299 を除く）に
+	# 限り「空の辞書」として成功扱いにする。既定では許さない: プロキシなどが返した空の 200 を login が
+	# 成功と誤認し、player とログインボーナスを空で置き換えてしまうのを防ぐため（consent だけが指定する）。
+	# 要素のある配列は許可の有無にかかわらず PARSE。299（業務エラー）は error_code を読むので辞書が必須
+	if (
+		allow_empty_body
+		and not parsed
+		and status >= 200
+		and status < 300
+		and status != HTTP_BUSINESS_ERROR
+	):
+		if text.strip_edges() == "" or (json.parse(text) == OK and json.data == []):
+			parsed = true
+	# 空の配列・空本文で成功扱いにした場合も、data は空の辞書になる
+	result.parsed = parsed
+	if parsed:
+		result.data = json.data if json.data is Dictionary else {}
 	return result
 
 

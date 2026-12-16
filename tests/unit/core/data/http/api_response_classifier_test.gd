@@ -122,6 +122,30 @@ func test_allow_empty_body() -> void:
 	)
 
 
+## 前提: allow_empty_body の許可の有無と、2xx の範囲・不正な JSON の境界。
+## 期待: 既定（許可なし）では空本文・空配列とも PARSE（プロキシの空の 200 を成功と誤認しない）。
+## 許可ありでも 2xx の外（199・300・500）の空本文と、不正な JSON・空白だけでない文字列は成功にしない。
+func test_allow_empty_body_boundaries() -> void:
+	assert_int(ApiResponseClassifier.classify(_response(200, ""), true).kind).is_equal(
+		AppError.Kind.PARSE
+	)
+	assert_int(ApiResponseClassifier.classify(_response(200, "[]"), true, false).kind).is_equal(
+		AppError.Kind.PARSE
+	)
+	assert_bool(ApiResponseClassifier.classify(_response(200, "  \n"), true, true).ok).is_true()
+	assert_bool(ApiResponseClassifier.classify(_response(298, ""), true, true).ok).is_true()
+	assert_int(ApiResponseClassifier.classify(_response(299, ""), true, true).kind).is_equal(
+		AppError.Kind.PARSE
+	)
+	assert_int(ApiResponseClassifier.classify(_response(200, "<html>"), true, true).kind).is_equal(
+		AppError.Kind.PARSE
+	)
+	for status in [199, 300, 500]:
+		var result := ApiResponseClassifier.classify(_response(status, ""), true, true)
+		assert_bool(result.ok).is_false()
+		assert_int(result.kind).is_not_equal(AppError.Kind.PARSE)
+
+
 ## 前提: 4xx の失敗。期待: 本文の data とヘッダーが結果に付く。
 func test_failure_carries_data_and_headers() -> void:
 	var headers := PackedStringArray(["X-B: 2"])
