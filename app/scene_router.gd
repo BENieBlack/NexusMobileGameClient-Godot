@@ -50,6 +50,16 @@ static func quits_on_back(scene_path: String) -> bool:
 func _notification(what: int) -> void:
 	if what != NOTIFICATION_WM_GO_BACK_REQUEST:
 		return
+	# 同じ戻る操作を、ダイアログや presenter が先に処理しているかは、通知の後でないと分からない。
+	# そこで判定を次の処理（call_deferred）に回す（BackRequest の流れ）。
+	BackRequest.begin(self)
+	call_deferred("_settle_back")
+
+
+## 戻る操作の判定: 誰も処理していなければ、今の画面に応じてアプリを閉じる。
+func _settle_back() -> void:
+	if BackRequest.end(self):
+		return
 	var current := get_tree().current_scene
 	# シーンが無い（起動の途中など）ときは閉じない。判断できないまま閉じるより安全
 	if current == null:
