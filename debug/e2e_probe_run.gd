@@ -6,6 +6,10 @@ extends RefCounted
 
 const FrameProbe := preload("res://debug/frame_probe.gd")
 
+## メールの一覧の画面（件数の多い一覧の重さを見る。--e2e-frame-probe と --e2e-probe-scroll を併用）
+const MAILBOX_SCENE := "res://contexts/mailbox/presentation/mailbox/mailbox.tscn"
+const MAILBOX_LIST_SCROLL := "Margin/Root/ListArea/ListScroll"
+
 ## 描画の指標の記録。画面が変わるたびに作り直す。記録済みの画面は _probed_scenes に入れて 1 回だけにする
 var _probe: RefCounted = null
 var _probed_scenes: Dictionary = {}
@@ -29,7 +33,7 @@ static func frame_probe_seconds(args: Dictionary) -> float:
 ## 戻り値: 記録中なら false（呼び出し側は画面の操作をしない）、記録しない・済んだなら true。
 ## 流れ: 画面が出た最初のフレームで FrameProbe を作る → 毎フレーム advance → 指定秒に達したら 1 行出して済みにする。
 ## 画面ごとに 1 回だけ（_probed_scenes）。ホームはタイマーが動き続けるので、窓の外の値は見ない。
-func run(args: Dictionary, scene_path: String, delta: float) -> bool:
+func run(args: Dictionary, scene_path: String, delta: float, scene: Node = null) -> bool:
 	var seconds := frame_probe_seconds(args)
 	if seconds <= 0.0 or _probed_scenes.has(scene_path):
 		return true
@@ -37,10 +41,14 @@ func run(args: Dictionary, scene_path: String, delta: float) -> bool:
 		scene_path != SceneRouter.LOGIN_BONUS_SCENE
 		and scene_path != SceneRouter.LOGIN_BONUS_FROM_HOME_SCENE
 		and scene_path != SceneRouter.HOME_SCENE
+		and scene_path != MAILBOX_SCENE
 	):
 		return true
 	if _probe == null:
 		_probe = FrameProbe.new(seconds)
+	# メールの一覧では、--e2e-probe-scroll の速さ（px/秒）で一覧を往復させながら測る（件数の多い一覧の重さ）
+	if scene_path == MAILBOX_SCENE and scene != null:
+		_scroll_mailbox_list(scene, scroll_speed(args), _probe.elapsed())
 	if not _probe.advance(delta):
 		return false
 	var summary: Dictionary = _probe.result()
@@ -54,3 +62,29 @@ func run(args: Dictionary, scene_path: String, delta: float) -> bool:
 	# 記録の間に進んだ画面の時間は、操作の待ち（ACTION_DELAY など）に数えず 0 から数え直す
 	_reset_scene_time.call()
 	return true
+
+
+## 一覧を往復させる速さ（--e2e-probe-scroll=<px/秒>）。無い・数値でない・0 以下は 0（スクロールしない）。
+static func scroll_speed(args: Dictionary) -> float:
+	var value: Variant = args.get("e2e-probe-scroll", null)
+	if value is String and value.is_valid_float():
+		return maxf(0.0, value.to_float())
+	return 0.0
+
+
+## 経過秒に応じた一覧の位置（px）。最大位置で折り返して往復させる（最大位置が 0 以下なら 0）。
+static func scroll_offset(elapsed: float, speed: float, max_scroll: float) -> float:
+	if speed <= 0.0 or max_scroll <= 0.0:
+		return 0.0
+	var travel := fmod(elapsed * speed, max_scroll * 2.0)
+	return travel if travel <= max_scroll else max_scroll * 2.0 - travel
+
+
+func _scroll_mailbox_list(scene: Node, speed: float, elapsed: float) -> void:
+	if speed <= 0.0:
+		return
+	var scroll := scene.get_node_or_null(MAILBOX_LIST_SCROLL) as ScrollContainer
+	if scroll == null:
+		return
+	var max_scroll := float(scroll.get_v_scroll_bar().max_value - scroll.get_v_scroll_bar().page)
+	scroll.scroll_vertical = int(scroll_offset(elapsed, speed, max_scroll))
