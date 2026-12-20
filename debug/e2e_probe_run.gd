@@ -83,13 +83,11 @@ static func scroll_offset(elapsed: float, speed: float, max_scroll: float) -> fl
 	return travel if travel <= max_scroll else max_scroll * 2.0 - travel
 
 
-## 一覧が出ているか（スクロールの範囲が画面より長い＝行が読み込まれている）。
+## 一覧が出ているか。読み込み中は一覧（ListScroll）が隠れていて、一覧（LIST）になると表示される。
+## 件数が画面に収まる短い一覧でも準備完了になる（スクロールの範囲が無ければ _scroll_mailbox_list が動かさない）。
 func _mailbox_list_ready(scene: Node) -> bool:
 	var scroll := scene.get_node_or_null(MAILBOX_LIST_SCROLL) as ScrollContainer
-	if scroll == null or not scroll.is_visible_in_tree():
-		return false
-	var bar := scroll.get_v_scroll_bar()
-	return bar.max_value > bar.page
+	return scroll != null and scroll.is_visible_in_tree()
 
 
 func _scroll_mailbox_list(scene: Node, speed: float, elapsed: float) -> void:
@@ -98,5 +96,7 @@ func _scroll_mailbox_list(scene: Node, speed: float, elapsed: float) -> void:
 	var scroll := scene.get_node_or_null(MAILBOX_LIST_SCROLL) as ScrollContainer
 	if scroll == null:
 		return
-	var max_scroll := float(scroll.get_v_scroll_bar().max_value - scroll.get_v_scroll_bar().page)
+	# 範囲が画面より短い（max_scroll が 0 以下）ときは scroll_offset が 0 を返すので、動かさない
+	var bar := scroll.get_v_scroll_bar()
+	var max_scroll := float(bar.max_value - bar.page)
 	scroll.scroll_vertical = int(scroll_offset(elapsed, speed, max_scroll))
