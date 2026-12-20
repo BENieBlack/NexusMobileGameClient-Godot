@@ -34,12 +34,12 @@ func _init(seconds: float = 2.0) -> void:
 	duration = seconds
 
 
-## 1 フレーム進める。指標を 1 つ溜め、指定秒に達したら true（記録の終わり）。
 ## 記録の中で経過した秒数（一覧のスクロールの位置の計算に使う）
 func elapsed() -> float:
 	return _elapsed
 
 
+## 1 フレーム進める。指標を 1 つ溜め、指定秒に達したら true（記録の終わり）。
 func advance(delta: float) -> bool:
 	_samples.append(sample_now())
 	_elapsed += delta

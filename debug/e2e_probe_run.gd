@@ -44,6 +44,9 @@ func run(args: Dictionary, scene_path: String, delta: float, scene: Node = null)
 		and scene_path != MAILBOX_SCENE
 	):
 		return true
+	# メールの一覧は、読み込み中（LOADING）の表示を測らないよう、一覧が出て一覧が画面より長くなってから始める
+	if scene_path == MAILBOX_SCENE and not _mailbox_list_ready(scene):
+		return false
 	if _probe == null:
 		_probe = FrameProbe.new(seconds)
 	# メールの一覧では、--e2e-probe-scroll の速さ（px/秒）で一覧を往復させながら測る（件数の多い一覧の重さ）
@@ -78,6 +81,15 @@ static func scroll_offset(elapsed: float, speed: float, max_scroll: float) -> fl
 		return 0.0
 	var travel := fmod(elapsed * speed, max_scroll * 2.0)
 	return travel if travel <= max_scroll else max_scroll * 2.0 - travel
+
+
+## 一覧が出ているか（スクロールの範囲が画面より長い＝行が読み込まれている）。
+func _mailbox_list_ready(scene: Node) -> bool:
+	var scroll := scene.get_node_or_null(MAILBOX_LIST_SCROLL) as ScrollContainer
+	if scroll == null or not scroll.is_visible_in_tree():
+		return false
+	var bar := scroll.get_v_scroll_bar()
+	return bar.max_value > bar.page
 
 
 func _scroll_mailbox_list(scene: Node, speed: float, elapsed: float) -> void:
