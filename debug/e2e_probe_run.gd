@@ -44,9 +44,10 @@ func run(args: Dictionary, scene_path: String, delta: float, scene: Node = null)
 		and scene_path != MAILBOX_SCENE
 	):
 		return true
-	# メールの一覧は、読み込み中（LOADING）の表示を測らないよう、一覧が出て一覧が画面より長くなってから始める
-	if scene_path == MAILBOX_SCENE and not _mailbox_list_ready(scene):
-		return false
+	# メールの一覧は、一覧（LIST）が出てから測る。読み込み中・失敗・空の間は記録を始めず、操作は止めない
+	# （ERROR・EMPTY では一覧が隠れたままなので、止めると画面の操作が永久に動かない）。scene が無いときも始めない
+	if scene_path == MAILBOX_SCENE and (scene == null or not _mailbox_list_ready(scene)):
+		return true
 	if _probe == null:
 		_probe = FrameProbe.new(seconds)
 	# メールの一覧では、--e2e-probe-scroll の速さ（px/秒）で一覧を往復させながら測る（件数の多い一覧の重さ）
