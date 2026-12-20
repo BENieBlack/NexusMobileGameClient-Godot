@@ -30,6 +30,43 @@ const NOTIFICATION_SCENE := (
 ## 設定画面（ホームの TopBar の歯車アイコンから。client-localization client_design.md 1-1・2-6）
 const SETTINGS_SCENE := "res://contexts/settings/presentation/settings/settings.tscn"
 
+## Android の戻る操作で、終了せずに presenter へ渡す画面（各 presenter の `_notification` が「戻る」を処理する）。
+## project の `application/config/quit_on_go_back=false` にしたので、ここに無い画面の戻るはアプリを閉じる
+## （これまでのエンジンの既定と同じ）。通知の一覧で閉じると、既定の終了が presenter の遷移より先に効き、ホームへ戻れなかった（C2）。
+const BACK_HANDLED_SCENES := [
+	NOTIFICATION_SCENE,
+	MAILBOX_SCENE,
+	INFORMATION_SCENE,
+	SETTINGS_SCENE,
+	AGREEMENT_SCENE,
+]
+
+
+## 戻る操作でアプリを閉じるか（純粋な判定。テストで固定する）。
+static func quits_on_back(scene_path: String) -> bool:
+	return not BACK_HANDLED_SCENES.has(scene_path)
+
+
+func _notification(what: int) -> void:
+	if what != NOTIFICATION_WM_GO_BACK_REQUEST:
+		return
+	# 同じ戻る操作を、ダイアログや presenter が先に処理しているかは、通知の後でないと分からない。
+	# そこで判定を次の処理（call_deferred）に回す（BackRequest の流れ）。
+	BackRequest.begin(self)
+	call_deferred("_settle_back")
+
+
+## 戻る操作の判定: 誰も処理していなければ、今の画面に応じてアプリを閉じる。
+func _settle_back() -> void:
+	if BackRequest.end(self):
+		return
+	var current := get_tree().current_scene
+	# シーンが無い（起動の途中など）ときは閉じない。判断できないまま閉じるより安全
+	if current == null:
+		return
+	if quits_on_back(current.scene_file_path):
+		get_tree().quit()
+
 
 ## 指定のシーンへ切り替える。切り替えはエンジンが現在のフレームの後に行うので、
 ## 呼び出し元の presenter が実行中でも安全（自分自身を解放しながら動き続けない）。

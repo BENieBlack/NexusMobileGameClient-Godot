@@ -183,6 +183,7 @@ func handle_back_request() -> bool:
 	if _entries[current]["dim_type"] == DimType.HINT:
 		return false
 	request_close()
+	BackRequest.consume(self)
 	return true
 
 

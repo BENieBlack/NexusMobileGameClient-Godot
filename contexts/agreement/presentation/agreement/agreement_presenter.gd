@@ -86,7 +86,7 @@ func _ready() -> void:
 
 ## Android の戻る操作。閲覧画面が開いていれば閉じる。開いていなければ何もしない（この画面に「戻る」は無い）。
 func _notification(what: int) -> void:
-	if what != NOTIFICATION_WM_GO_BACK_REQUEST:
+	if what != NOTIFICATION_WM_GO_BACK_REQUEST or BackRequest.is_consumed(self):
 		return
 	if _terms_host != null:
 		_terms_host.handle_back_request()
