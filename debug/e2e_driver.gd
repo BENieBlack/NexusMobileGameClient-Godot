@@ -43,10 +43,12 @@
 ##   --e2e-moon-hour=<時> 背景の月の傾きの計算に使う現地の太陽時を直接指定する（0 以上 24 未満の小数。
 ##                          指定しなければ時刻 + タイムゾーンの差。月の傾き F16。E2E: moon 行に tilt=<度> が出る）
 ##   --e2e-omit-platform    X-Platform を付けない状態にする（api_client().set_platform("")。99003 の表示の確認）
-##   --e2e-frame-probe=<秒> ログインボーナス画面とホームが出てから指定秒のあいだ、描画の指標（処理時間・ドロー呼び出し・
+##   --e2e-frame-probe=<秒> ログインボーナス画面・ホーム・メールの一覧（一覧が出てから。--e2e-open-mailbox と併用）の
+##                          表示から指定秒のあいだ、描画の指標（処理時間・ドロー呼び出し・
 ##                          オブジェクト数・ノード数）を毎フレーム集めて `E2E_PROBE:` の行に平均・最大を出す（FrameProbe。
 ##                          client_design.md 7 節）。記録中は画面の操作（クリック・終了）を待つ。ヘッドレスでは描画統計が
 ##                          取れないので、行に `render=unavailable(headless)` が付く。--write-movie とは併用しない
+##   --e2e-probe-scroll=<px/秒> --e2e-frame-probe と併用。メールの一覧で、その速さで一覧を往復させながら測る（件数の多い一覧の重さ。M4）
 ##   --e2e-stall-sec=<秒>   同じ画面に居続けて進まないとみなす秒数（既定 30。0 以下で検出しない）。クリック回数の条件と両方
 ##                          満たしたら、すぐ `E2E_RESULT: FAIL stalled ...`（コード 1）で終わる（StallDetector）
 ##   --e2e-stall-clicks=<回> 上と合わせて見る、その画面でのクリック回数（既定 5）。dwell で止まっているだけ・再試行を
@@ -295,7 +297,7 @@ func _process(delta: float) -> void:
 	_error_delta = delta
 
 	# --- 描画の指標の記録（--e2e-frame-probe）。記録中は画面の操作を止める（記録の窓の途中で画面が変わらないように） ---
-	if not _probe_run.run(_args, _scene_path, delta):
+	if not _probe_run.run(_args, _scene_path, delta, scene):
 		return
 
 	# --- 画面が進まない検出。同じ画面で秒数・クリック回数が閾値に達したら、原因を添えてすぐ失敗にする ---
