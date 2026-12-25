@@ -90,7 +90,7 @@ presenter は 500 行以下（規則 F1）。超えそうなら重ねる部品�
 | **空**（`trx_gacha_list` が空、または全件がマスターに無い） | 通常 | 中央に「開催中のガチャはありません」 | 「戻る」だけ |
 | **一覧あり** | 通常 | 行の並び（並びは `MstGacha` の `sort_desc` 降順。サーバーの `trx_gacha_list` の並び〔id 昇順〕には依存しない） | 行をタップで詳細へ |
 | **詳細** | 通常 | 引くボタン（1 回・10 回。ステップ式は 3-5 の規則）。消費は `mst_gacha_cost` の行から | 下の表 |
-| **通信中**（draw・再ログイン） | 通常 | 引くボタン・一覧の行・「戻る」・排出率を**すべて無効**にし、ボタンの文言を「通信中…」にする。結果・候補の選択は閉じない | 二重実行の防止（G-F8）。同時に 1 リクエストだけ（`_busy`）。サーバーも同じプレイヤーを直列化する（api.md 2.1） |
+| **通信中**（draw・再ログイン） | 通常 | 引くボタン・一覧の行・排出率を**無効**にし、ボタンの文言を「通信中…」にする。「戻る」は無効にしない（G-U5 の既定案。離れると `_draw_key` を捨てる）。結果・候補の選択は閉じない | 二重実行の防止（G-F8）。同時に 1 リクエストだけ（`_busy`）。サーバーも同じプレイヤーを直列化する（api.md 2.1） |
 | **引けない**（引くボタンを無効にして理由を出す） | 通常 | (1) 所持が消費に足りない →「ダイヤが足りません」「アイテムが足りません」（要件の体験 3）。(2) 日次の上限（`daily_limit` > 0）で、`daily_draw_count + draw_count > daily_limit` →「本日の上限に達しています」（残り 1 回で 10 連は引けない。サーバーの判定式と同じ式。api.md 19004）。(3) 消費のマスター（`mst_gacha_cost`）の行が無い回数のボタンは出さない | 表示だけ。**最終の判定はサーバー**（クライアントの事前判定は誤りうる。下の注） |
 | **失敗**（draw・再ログイン） | 通常 | 詳細の下部に文（4-4 の表）と、再試行できる失敗なら「再試行」。**画面は操作できる状態に戻す**（G-F9） | 4-3・4-4 |
 | **セッション切れ** | 部品を先に閉じてから文、2 秒後にタイトルへ | 文だけ（再試行なし） | 遷移中は操作を受けない |
@@ -163,15 +163,16 @@ master_data/domain/
 │  ├─ mst_gacha_rarity_rate.gd     MstGachaRarityRate
 │  ├─ mst_gacha_step.gd            MstGachaStep
 │  ├─ mst_gacha_step_bonus.gd      MstGachaStepBonus
-│  └─ mst_gacha_step_bonus_content.gd  MstGachaStepBonusContent
+│  ├─ mst_gacha_step_bonus_content.gd  MstGachaStepBonusContent
+│  └─ （新規）mst_gacha_rows_result.gd   MstGachaRowsResult（`LookupStatus` と同じ作り。`readable`: bool（false = 読めない。テーブル欠落など）と、`rows`: 型付き配列。読めた 0 件は readable=true・rows=[]。失敗と 0 件を区別する。`LoginBonusLookup` と同じく生の Dictionary を出さない）
 └─ repositories/
-   └─ mst_gacha_detail_repository.gd   MstGachaDetailRepository（契約。上の 5 表を ID で読む。
+   ├─ mst_gacha_detail_repository.gd   MstGachaDetailRepository（契約。上の 5 表を ID で読む。
                                          costs(gacha_id)・rarity_rates(gacha_id)・steps(gacha_id)・step_bonuses(step_id)・bonus_contents(bonus_id)。
-                                         各メソッドは `MasterRowsResult`（`try_select_rows()` の結果。成功と失敗を保つ）を返す。
-                                         失敗（テーブル欠落など）と 0 件（該当行が無い）を、呼び出し側が区別する。`select_rows()` は使わない（失敗も空配列になるため））
+                                         戻り値は domain の `MstGachaRowsResult` だけ（data の型を domain に出さない））
+   （戻り値の型は上の entities/mst_gacha_rows_result.gd）
 master_data/data/repositories/
 ├─ local_mst_gacha_repository.gd   （変更）l10n を引く
-└─ local_mst_gacha_detail_repository.gd  LocalMstGachaDetailRepository（R1: 契約 mst_gacha_detail_repository.gd の実装）
+└─ local_mst_gacha_detail_repository.gd  LocalMstGachaDetailRepository（R1: 契約 mst_gacha_detail_repository.gd の実装）。`MasterDatabase.try_select_rows()`（data の型 `MasterRowsResult`）の結果を、domain の `MstGachaRowsResult` に変換して返す（data の型はここで閉じる。`select_rows()` は使わない。失敗も空配列になるため）
 tools/check_dependencies.py        （変更）MST_TABLES に mst_gacha_cost・mst_gacha_rarity_rate・mst_gacha_step・
                                      mst_gacha_step_bonus・mst_gacha_step_bonus_content を足す（規則 N2。上のモデルのファイル名が mst_ で始まるため）。
                                      MST_TABLES の件数を固定するテスト（tools/tests/）も直す
@@ -294,7 +295,7 @@ app/scene_router.gd                    （変更）GACHA_SCENE・goto_gacha()・
 - 通信中は 1-4 のとおり操作を止める（`_busy`）。
 - **自動で再送しない**（Q4・U6 の既定案）。失敗したら文と「再試行」を出し、**利用者が押したときに再送する**。再送の冪等キーは `IdempotencyKey.can_reuse(error.kind)` で決める: 通信断・409・503・429・500 などは**同じキー**（応答が届かなかっただけなら、サーバーは保存した結果を返す＝二重消費しない）、BUSINESS（HTTP 299）は**新しいキー**（299 も保存されるため、同じキーでは同じ失敗が返る。api.md 2.1）。
 - 同じキーで再送して成功した応答は、通常の成功と同じに扱う（反映・結果の表示）。
-- 通信断などで**結果が分からない**状態でも、画面を閉じる・ほかのガチャを引くことは、通信中は止めない（戻るだけ有効）。戻ると `_draw_key` を捨てるので、**戻ったあとの同じ操作は新しいキー**＝結果不明の draw が二重になりうる（G-U5。画面を離れない間に再試行を促すだけで、サーバーの保存〔24 時間〕と合わせて利用者に任せる）。
+- 通信断などで**結果が分からない**状態でも、画面を閉じる・ほかのガチャを引くことは、通信中は止めない（「戻る」だけ有効。ほかの操作は通信中は無効）。戻ると `_draw_key` を捨てるので、**戻ったあとの同じ操作は新しいキー**＝結果不明の draw が二重になりうる（G-U5。画面を離れない間に再試行を促すだけで、サーバーの保存〔24 時間〕と合わせて利用者に任せる）。
 - 失敗のあと、**所持を通信で取り直す手段は無い**（所持だけを返す API が無く、取れるのは login だけ。overview 4.3 の「所持を取り直す」）。クライアントは保持している所持をそのまま表示に戻す（サーバーは失敗をロールバックするので、保持値は消費前のまま正しい。ただし結果不明の通信断のときは未確定）。これで足りるかは G-U4。
 
 ### 4-4. エラーの扱い（G-F9。`error_code` で分ける。BUSINESS の `message` は本番でマスクされるので使わない）
@@ -420,7 +421,7 @@ app/scene_router.gd                    （変更）GACHA_SCENE・goto_gacha()・
 | --- | --- | --- |
 | A | 一覧（体験 1・2）: `--e2e-open-gacha` | ホームから遷移。開催中のガチャだけが `sort_desc` の順に並ぶ（`trx_gacha_list` に無いものは出ない）。上限のあるガチャの行に「本日 0 / M 回」 |
 | B | 詳細（体験 3）: `--e2e-gacha-select=<通常>` | タイトル・説明・「1 回」「10 回」と各消費。所持が足りるので押せる |
-| C | 1 回引く（体験 4・5・7）: `--e2e-gacha-draw=1` | 通信中は全操作が無効（「通信中…」）。結果に 1 件。閉じると画面のダイヤ表示が消費分減る。**ホームへ戻るとダイヤが減っている**（`E2E_RESULT` のダイヤで照合）。景品が `item` なら所持が増える |
+| C | 1 回引く（体験 4・5・7）: `--e2e-gacha-draw=1` | 通信中は「戻る」以外の操作が無効（「通信中…」）。結果に 1 件。閉じると画面のダイヤ表示が消費分減る。**ホームへ戻るとダイヤが減っている**（`E2E_RESULT` のダイヤで照合）。景品が `item` なら所持が増える |
 | D | 10 連（体験 5）: `--e2e-gacha-draw=10` | 結果に **10 件が 1 画面に収まる**（スクロールなし）。順は応答の `prize_list` の順。`E2E_RESULT` の `prizes` と一致。確定の行に「確定」の印 |
 | E | 足りない（体験 3）: ダイヤの少ないプレイヤーで B | 10 連のボタンが無効で「ダイヤが足りません」。1 回が足りるなら押せる |
 | F | 日次の上限の表示（G-F4）: 上限 10 のガチャで 10 連 → 詳細 | 「本日 10 / 10 回」。「1 回」「10 回」とも無効で「本日の上限に達しています」。残り 1 回の状態（9 回引いたあと）で 10 連が無効、1 回は有効（サーバーの式と同じ） |
