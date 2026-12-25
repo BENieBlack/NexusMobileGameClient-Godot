@@ -166,7 +166,9 @@ master_data/domain/
 │  └─ mst_gacha_step_bonus_content.gd  MstGachaStepBonusContent
 └─ repositories/
    └─ mst_gacha_detail_repository.gd   MstGachaDetailRepository（契約。上の 5 表を ID で読む。
-                                         costs(gacha_id)・rarity_rates(gacha_id)・steps(gacha_id)・step_bonuses(step_id)・bonus_contents(bonus_id)）
+                                         costs(gacha_id)・rarity_rates(gacha_id)・steps(gacha_id)・step_bonuses(step_id)・bonus_contents(bonus_id)。
+                                         各メソッドは `MasterRowsResult`（`try_select_rows()` の結果。成功と失敗を保つ）を返す。
+                                         失敗（テーブル欠落など）と 0 件（該当行が無い）を、呼び出し側が区別する。`select_rows()` は使わない（失敗も空配列になるため））
 master_data/data/repositories/
 ├─ local_mst_gacha_repository.gd   （変更）l10n を引く
 └─ local_mst_gacha_detail_repository.gd  LocalMstGachaDetailRepository（R1: 契約 mst_gacha_detail_repository.gd の実装）
@@ -221,7 +223,7 @@ app/modules/gacha_module.gd            GachaModule（Repository・UseCase の組
 app/modules/login_module.gd            （変更）gacha_module から ApplyLoginGachaUseCase を受けて LoginUseCase に渡す
 app/app_context.gd                     （変更）取得メソッド（取得委譲）を足す。AppContext._ready は他のオートロードを呼ばない
 app/event_bus_bridge.gd                （変更）`_on_session_expired` から `GachaModule.clear_session()` を呼ぶ（3-5）
-app/scene_router.gd                    （変更）GACHA_SCENE・goto_gacha()
+app/scene_router.gd                    （変更）GACHA_SCENE・goto_gacha()・BACK_HANDLED_SCENES への追加（戻る操作を画面が処理する）
 ```
 
 - `domain/use_cases` の引数・戻り値に `Dictionary` と型なし `Array` を書かない（規則 U1）。`*_result.gd` と契約にも `Dictionary` を書かない（規則 U2）。`Array[GachaPrize]` のように型を付ける。
@@ -240,7 +242,7 @@ app/scene_router.gd                    （変更）GACHA_SCENE・goto_gacha()
 ### 3-5. AppContext・SceneRouter
 
 - `AppContext`: `GachaModule`（`build(shared)`）を、`information` の後・`login` の前に作る（login が `ApplyLoginGachaUseCase` を受けるため。information と同じ順の理由）。取得メソッド（`get_gacha_list_use_case()` など 4 つ）を 1 行の委譲で足す。**セッション切れのとき消す状態**: `LocalGachaStateRepository` の保持を空にする。`GachaModule` に `clear_session()` を足し、`app/event_bus_bridge.gd` の `_on_session_expired` から呼ぶ（各モジュールの `clear_session()` を呼んでいる場所。`AppContext` には `_on_session_expired` は無い。別のプレイヤーの状態が残らないように）。
-- `SceneRouter`: `GACHA_SCENE`・`goto_gacha()`。
+- `SceneRouter`: `GACHA_SCENE`・`goto_gacha()`。**`BACK_HANDLED_SCENES` に `GACHA_SCENE` を足す**（足さないと `quits_on_back()` が true になり、戻る操作で presenter の処理より先にアプリが閉じる。戻り先は `goto_home()`。mailbox・information と同じ）。
 
 ### 3-6. 規則に当てた結果
 
