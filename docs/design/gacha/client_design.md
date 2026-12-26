@@ -99,6 +99,8 @@ presenter は 500 行以下（規則 F1）。超えそうなら重ねる部品�
 
 ### 1-5. 引くボタンと消費の表示
 
+- **引けない理由の優先順位**（実装で決めた。上から順に判定する）: 消費の行なし（`NO_COST_MASTER`）> 日次の上限 > 足りない（`SHORT_OF_COST`）。上限に達していれば、足しても引けないため。サーバーの判定（1700・19003・19004・1901・1902）が正で、この順序は表示だけに使う
+
 - 消費は `mst_gacha_cost`（`mst_gacha_id`・`draw_count`・`cost_type`・`cost_mst_id`・`cost_amount`・`is_active` が真の行）から読む。`cost_type` は `diamond`（無償を含む）・`paid_diamond`（有償のみ）・`item`（`cost_mst_id` のアイテム名を `MstItemRepository` で引く）。固定の文字（「ダイヤ」「有償ダイヤ」）は `GachaText`。
 - **同じ `draw_count` に複数の消費の行がありうる**（db.md 2.4。`diamond` で同じ回数の行が 2 本入りうるか未確認）。画面は「全部を表示し、すべて満たすときだけ引ける」とせず、**先頭の 1 行（`id` 昇順）を使う**（仮置き。G-U10）。
 - ステップ式（`has_step_up`）は、現在のステップ（`trx_gacha.current_step` → `mst_gacha_step` の `step_number` が同じ行）の `draw_count` の引くボタンだけを出す（G-F5。仮置き。サーバーがステップの回数を強制するか api.md に無い。G-U6）。ステップ式でなければ、`mst_gacha_cost` に行がある `draw_count`（1 と 10）のボタンを出す（G-F2）。
@@ -164,15 +166,15 @@ master_data/domain/
 │  ├─ mst_gacha_step.gd            MstGachaStep
 │  ├─ mst_gacha_step_bonus.gd      MstGachaStepBonus
 │  ├─ mst_gacha_step_bonus_content.gd  MstGachaStepBonusContent
-│  └─ （新規）mst_gacha_rows_result.gd   MstGachaRowsResult（`LookupStatus` と同じ作り。`readable`: bool（false = 読めない。テーブル欠落など）と、`rows`: 型付き配列。読めた 0 件は readable=true・rows=[]。失敗と 0 件を区別する。`LoginBonusLookup` と同じく生の Dictionary を出さない）
+│  └─ （新規）gacha_master_rows_result.gd   GachaMasterRowsResult（`LookupStatus` と同じ作り。`readable`: bool（false = 読めない。テーブル欠落など）と、`rows`: 型付き配列。読めた 0 件は readable=true・rows=[]。失敗と 0 件を区別する。`LoginBonusLookup` と同じく生の Dictionary を出さない）
 └─ repositories/
    ├─ mst_gacha_detail_repository.gd   MstGachaDetailRepository（契約。上の 5 表を ID で読む。
                                          costs(gacha_id)・rarity_rates(gacha_id)・steps(gacha_id)・step_bonuses(step_id)・bonus_contents(bonus_id)。
-                                         戻り値は domain の `MstGachaRowsResult` だけ（data の型を domain に出さない））
-   （戻り値の型は上の entities/mst_gacha_rows_result.gd）
+                                         戻り値は domain の `GachaMasterRowsResult` だけ（data の型を domain に出さない））
+   （戻り値の型は上の entities/gacha_master_rows_result.gd。名前を `mst_` で始めない: 規則 N2。実装で変えた）
 master_data/data/repositories/
 ├─ local_mst_gacha_repository.gd   （変更）l10n を引く
-└─ local_mst_gacha_detail_repository.gd  LocalMstGachaDetailRepository（R1: 契約 mst_gacha_detail_repository.gd の実装）。`MasterDatabase.try_select_rows()`（data の型 `MasterRowsResult`）の結果を、domain の `MstGachaRowsResult` に変換して返す（data の型はここで閉じる。`select_rows()` は使わない。失敗も空配列になるため）
+└─ local_mst_gacha_detail_repository.gd  LocalMstGachaDetailRepository（R1: 契約 mst_gacha_detail_repository.gd の実装）。`MasterDatabase.try_select_rows()`（data の型 `MasterRowsResult`）の結果を、domain の `GachaMasterRowsResult` に変換して返す（data の型はここで閉じる。`select_rows()` は使わない。失敗も空配列になるため）
 tools/check_dependencies.py        （変更）MST_TABLES に mst_gacha_cost・mst_gacha_rarity_rate・mst_gacha_step・
                                      mst_gacha_step_bonus・mst_gacha_step_bonus_content を足す（規則 N2。上のモデルのファイル名が mst_ で始まるため）。
                                      MST_TABLES の件数を固定するテスト（tools/tests/）も直す
@@ -193,7 +195,7 @@ contexts/gacha/
 │  │  └─ draw_gacha_result.gd      DrawGachaResult（Result を継承。prizes・next_step・失敗時の AppError。login の LoginDataResult と同じ domain/entities/ に置く）
 │  ├─ repositories/
 │  │  ├─ gacha_repository.gd       GachaRepository（契約: draw）
-│  │  └─ gacha_state_repository.gd GachaStateRepository（契約: メモリ上の trx_gacha と daily_reset_at）
+│  │  └─ gacha_state_repository.gd GachaStateRepository（契約: メモリ上の trx_gacha と daily_reset_at。`remove(mst_gacha_id)` を足す（G-U2。19001〜19003 で保持の一覧から外す。段 2 で追加））
 │  └─ use_cases/
 │     ├─ apply_login_gacha_use_case.gd   login 応答の trx_gacha_list・daily_reset_at を保持へ置き換える（login が呼ぶ）
 │     ├─ get_gacha_list_use_case.gd      一覧の表示値（GachaSummary の配列）を作る
@@ -225,6 +227,7 @@ app/modules/login_module.gd            （変更）gacha_module から ApplyLogi
 app/app_context.gd                     （変更）取得メソッド（取得委譲）を足す。AppContext._ready は他のオートロードを呼ばない
 app/event_bus_bridge.gd                （変更）`_on_session_expired` から `GachaModule.clear_session()` を呼ぶ（3-5）
 app/scene_router.gd                    （変更）GACHA_SCENE・goto_gacha()・BACK_HANDLED_SCENES への追加（戻る操作を画面が処理する）
+qa/error_report/request_allowlist.gd   （変更。段 1 で入れた）`POST /gacha/draw` の本文の項目（`mst_gacha_id`・`draw_count`・`selected_candidate_id`）を許可する。`error-report-to-slack/client_design.md` 5-3 の表と、同期テストも合わせる
 ```
 
 - `domain/use_cases` の引数・戻り値に `Dictionary` と型なし `Array` を書かない（規則 U1）。`*_result.gd` と契約にも `Dictionary` を書かない（規則 U2）。`Array[GachaPrize]` のように型を付ける。
