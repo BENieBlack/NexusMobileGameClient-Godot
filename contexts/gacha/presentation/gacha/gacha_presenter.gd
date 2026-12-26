@@ -21,14 +21,13 @@ enum Op { NONE, DRAW, RELOGIN, LOCKED }
 
 const BASE_MARGIN_SIDE := 48
 const BASE_MARGIN_VERTICAL := 48
-## SESSION_EXPIRED の文を見せてからタイトルへ戻るまでの秒数の既定（mailbox・agreement と同じ）
 const SESSION_NOTICE_SEC := 2.0
-## 引くボタンの回数（サーバーが受けるのは 1 か 10）
-const DRAW_COUNTS: Array[int] = [1, 10]
+const DRAW_COUNTS: Array[int] = [1, 10]  # 引くボタンの回数（サーバーが受けるのは 1 か 10）
 const ROW_SCENE := preload("res://contexts/gacha/presentation/gacha/gacha_row.tscn")
 
 ## SESSION_EXPIRED の文を見せてからタイトルへ戻るまでの秒数（テストで短くできるよう変数にしてある）
 var session_notice_sec: float = SESSION_NOTICE_SEC
+var last_draw: Dictionary = {}  # 最後の draw の結果の写し（録画ドライバーが読む。押す前に空へ戻すのも録画ドライバー。GachaDrawRecord）
 
 var _get_list: GetGachaListUseCase
 var _get_detail: GetGachaDetailUseCase
@@ -334,6 +333,7 @@ func _run_draw() -> void:
 	if not is_inside_tree():
 		return
 	_set_busy(false)
+	last_draw = GachaDrawRecord.build(result)
 	if not result.ok:
 		if result.applied:
 			_op = Op.LOCKED

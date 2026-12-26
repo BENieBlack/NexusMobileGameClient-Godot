@@ -7,7 +7,7 @@ class_name E2eFakeFailure
 extends RefCounted
 
 
-## 種別から偽の失敗の ApiResult を作る（503 / 409 / 429 / 500 / parse / それ以外は network）。
+## 種別から偽の失敗の ApiResult を作る（503 / 409 / 429 / 500 / parse / 1700（日跨ぎ）/ それ以外は network）。
 ## 500 と parse は想定外のエラー（SERVER_ERROR・PARSE）で、QA の通知ダイアログの確認に使う（error-report-to-slack 8-3）。
 static func make(kind: String) -> ApiResult:
 	match kind:
@@ -25,6 +25,14 @@ static func make(kind: String) -> ApiResult:
 			var limited := ApiResult.make_error(AppError.Kind.RATE_LIMITED, 429)
 			limited.retry_after = 5
 			return limited
+		"1700":
+			# 日跨ぎ（gacha の draw の再ログインの流れの確認。サーバーが実際に返すかは確かめない）。
+			# BUSINESS の HTTP 状態は 299（ApiResponseClassifier.HTTP_BUSINESS_ERROR）
+			var day_changed := ApiResult.make_error(
+				AppError.Kind.BUSINESS, ApiResponseClassifier.HTTP_BUSINESS_ERROR
+			)
+			day_changed.error_code = 1700
+			return day_changed
 		"500":
 			return ApiResult.make_error(AppError.Kind.SERVER_ERROR, 500)
 		"parse":

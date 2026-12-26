@@ -88,6 +88,8 @@
 ##   メール画面（--e2e-open-mailbox ほか --e2e-mailbox-*・--e2e-fail-skip）の引数は
 ##   debug/e2e_mailbox_plan.gd の冒頭、操作の流れは debug/e2e_mailbox_driver.gd。
 ##   引数が不正なら起動直後に `E2E_RESULT: FAIL bad-mailbox-arg <理由>`（コード 1）で止まる。
+##   ガチャ画面（--e2e-open-gacha ほか --e2e-gacha-*）は debug/e2e_gacha_plan.gd の冒頭と
+##   debug/e2e_gacha_driver.gd。不正なら `E2E_RESULT: FAIL bad-gacha-arg <理由>`（コード 1）。
 ##   通知画面（--e2e-open-notification ほか --e2e-notification-*）は debug/e2e_notification_plan.gd の冒頭と
 ##   debug/e2e_notification_driver.gd。不正なら `E2E_RESULT: FAIL bad-notification-arg <理由>`（コード 1）。
 ##   お知らせ画面（--e2e-open-information ほか --e2e-information-*）は debug/e2e_information_plan.gd の冒頭と
@@ -163,6 +165,8 @@ var _bonus_fail_kind: String = ""
 var _bonus_fail_remaining: int = 0
 ## メール画面の操作・偽の失敗（--e2e-open-mailbox ほか。引数が無くても作る。debug/e2e_mailbox_driver.gd）
 var _mailbox: E2eMailboxDriver = null
+## ガチャ画面の操作・偽の失敗（--e2e-open-gacha ほか。引数が無くても作る。debug/e2e_gacha_driver.gd）
+var _gacha: E2eGachaDriver = null
 ## お知らせ画面の操作・既読の操作・偽の失敗（debug/e2e_information_driver.gd）
 var _information: E2eInformationDriver = null
 ## 通知画面の操作・偽の失敗・受信の偽装（debug/e2e_notification_driver.gd）
@@ -218,6 +222,7 @@ func _ready() -> void:
 	_terms = E2eTermsDriver.new(_args, _dwell, ops)
 	_probe_run = E2eProbeRun.new(func() -> void: _scene_time = 0.0)
 	_mailbox = E2eMailboxDriver.new(E2eMailboxPlan.parse(_args), _dwell, click, clicking)
+	_gacha = E2eGachaDriver.new(E2eGachaPlan.parse(_args), _dwell, click, clicking)
 	_information = E2eInformationDriver.new(
 		E2eInformationPlan.parse(_args), _dwell, click, clicking
 	)
@@ -227,6 +232,7 @@ func _ready() -> void:
 	# メール・お知らせ・通知の引数が不正: 録画で黙って別の操作にならないよう、画面を出す前に止める
 	for entry: Array in [
 		[_mailbox, "bad-mailbox-arg"],
+		[_gacha, "bad-gacha-arg"],
 		[_information, "bad-information-arg"],
 		[_notification, "bad-notification-arg"]
 	]:
@@ -242,7 +248,12 @@ func _ready() -> void:
 	_information.reset_read_if_needed()
 	if _information.has_mark_all_read():
 		get_tree().node_added.connect(_information.on_node_added)
-	if _mailbox.has_fault() or _information.has_fault() or _notification.has_fault():
+	if (
+		_mailbox.has_fault()
+		or _information.has_fault()
+		or _notification.has_fault()
+		or _gacha.has_fault()
+	):
 		AppContext.api_client().debug_override = _override_request
 	if _args.has("e2e-omit-platform"):
 		AppContext.api_client().set_platform("")
@@ -322,6 +333,8 @@ func _process(delta: float) -> void:
 			_drive_home(scene)
 		SceneRouter.MAILBOX_SCENE:
 			_drive_mailbox(scene)
+		SceneRouter.GACHA_SCENE:
+			_drive_gacha(scene)
 		SceneRouter.INFORMATION_SCENE:
 			_drive_information(scene)
 		SceneRouter.NOTIFICATION_SCENE:
@@ -344,7 +357,7 @@ func _drive_home(scene: Node) -> void:
 	_maybe_shot("home_after_bonus" if _bonus.has_opened() else "home", SHOT_DELAY, "home")
 	# 各画面のドライバーが、ホームから自分の画面を開く（開く指定があるものが先に動く。1 回で 1 つだけ）
 	_notification.drive_home(_scene_time)
-	for driver: Object in [_mailbox, _information, _notification]:
+	for driver: Object in [_mailbox, _gacha, _information, _notification]:
 		if driver.open_pending():
 			if driver.open_from_home(scene, _scene_time):
 				_scene_time = 0.0
@@ -368,6 +381,7 @@ func _drive_home(scene: Node) -> void:
 				_home.result_line()
 				+ _bonus.result_suffix()
 				+ _mailbox.result_suffix()
+				+ _gacha.result_suffix()
 				+ _information.result_suffix(scene)
 				+ _notification.result_suffix(scene)
 				+ E2eStaminaPopup.suffix_of(_stamina_popup)
@@ -385,6 +399,15 @@ func _drive_mailbox(scene: Node) -> void:
 	if _mailbox.drive(scene, _error_delta):
 		print(_home.result_line() + _mailbox.result_suffix())
 		_quit(0)
+
+
+## ガチャ画面: 静止画（状態ごと）を撮り、操作の流れ（E2eGachaDriver）を進める。操作が済んだら「戻る」でホームへ戻り、
+## 終了は _drive_home（最後の draw の結果を添える）。
+func _drive_gacha(scene: Node) -> void:
+	var shot := _gacha.shot_info(scene)
+	if not shot.is_empty():
+		_maybe_shot(shot[1], SHOT_DELAY, shot[0])
+	_gacha.drive(scene, _error_delta)
 
 
 ## お知らせ画面: 静止画（状態ごと）を撮り、操作の流れ（E2eInformationDriver）を進める。全部済んだら結果を出して終了する。
@@ -620,7 +643,7 @@ static func make_button(window_position: Vector2, pressed: bool) -> InputEventMo
 ## 指定の回数まで偽の失敗を返す（他は null = 本物を送る）。
 func _override_request(_method: String, endpoint: String) -> Variant:
 	# 通知・お知らせ・メールの偽の失敗（endpoint が違えば空文字。順は従来どおり）
-	for driver: Object in [_notification, _information, _mailbox]:
+	for driver: Object in [_notification, _information, _mailbox, _gacha]:
 		var kind: String = driver.fault_kind(endpoint)
 		if kind != "":
 			print("E2E: ", endpoint, " を偽の失敗にします kind=", kind)
