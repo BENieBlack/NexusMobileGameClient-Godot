@@ -106,16 +106,16 @@ func test_settings_button_goes_to_settings_once() -> void:
 	assert_bool(is_instance_valid(other)).is_true()
 
 
-## 前提: 4 つの導線ボタンのどれかを先に押す。期待: 2 つ目以降は遷移しない（_is_leaving を 4 つで共有）。
+## 前提: 5 つの導線ボタンのどれかを先に押す。期待: 2 つ目以降は遷移しない（_is_leaving を 5 つで共有）。
 func test_nav_buttons_share_leaving_flag() -> void:
 	_login({"my_id": "A", "name": "taro", "level": 1}, _stamina(50))
-	var paths := [NOTICE_BUTTON, MAIL_BUTTON, LOGIN_BONUS_BUTTON, NOTIFICATION_BUTTON]
-	var expected := ["information", "mailbox", "login_bonus_from_home", "notification"]
-	for first in range(4):
+	var paths := [NOTICE_BUTTON, MAIL_BUTTON, LOGIN_BONUS_BUTTON, NOTIFICATION_BUTTON, GACHA_BUTTON]
+	var expected := ["information", "mailbox", "login_bonus_from_home", "notification", "gacha"]
+	for first in range(5):
 		var router := ScreenTestDoubles.FakeRouter.new()
 		var screen := await _show_home_with_router(router)
-		for i in range(4):
-			var path: String = paths[(first + i) % 4]
+		for i in range(5):
+			var path: String = paths[(first + i) % 5]
 			(screen.get_node(path) as Button).pressed.emit()
 		assert_array(router.calls).is_equal([expected[first]])
 
@@ -132,6 +132,22 @@ func test_notification_button_goes_to_notification_once() -> void:
 	assert_array(router.calls).is_equal(["notification"])
 	var other := await _show_home()
 	(other.get_node(NOTIFICATION_BUTTON) as Button).pressed.emit()
+	assert_bool(is_instance_valid(other)).is_true()
+
+
+## 前提: ルーターの偽物を渡して表示。操作: ガチャのボタンを 2 回押す。
+## 期待: ルーターの呼び出しは ["gacha"] の 1 回だけ（連打しても 1 回）。ルーターなしでも落ちない。
+func test_gacha_button_goes_to_gacha_once() -> void:
+	_login({"my_id": "A", "name": "taro", "level": 1}, _stamina(50))
+	var router := ScreenTestDoubles.FakeRouter.new()
+	var screen := await _show_home_with_router(router)
+	var button := screen.get_node(GACHA_BUTTON) as Button
+	assert_bool(button.is_visible_in_tree()).is_true()
+	button.pressed.emit()
+	button.pressed.emit()
+	assert_array(router.calls).is_equal(["gacha"])
+	var other := await _show_home()
+	(other.get_node(GACHA_BUTTON) as Button).pressed.emit()
 	assert_bool(is_instance_valid(other)).is_true()
 
 

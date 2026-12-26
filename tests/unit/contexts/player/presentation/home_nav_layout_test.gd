@@ -4,12 +4,13 @@ extends GdUnitTestSuite
 const HOME_SCENE := "res://contexts/player/presentation/home/home.tscn"
 const LEFT := "Margin/Root/Middle/LeftNav/"
 const RIGHT := "Margin/Root/Middle/RightNav/"
-## 左の列は上からお知らせ→通知、右の列は上からログインボーナス→メール（人の指示）
+## 左の列は上からお知らせ→通知、右の列は上からガチャ→ログインボーナス→メール（ガチャは仮置き）
 const BUTTONS := [
 	LEFT + "NoticeButton",
 	LEFT + "NotificationButton",
 	RIGHT + "LoginBonusButton",
 	RIGHT + "MailButton",
+	RIGHT + "GachaButton",
 ]
 ## ボタンと、その右上のバッジ
 const BADGES := {
@@ -20,7 +21,7 @@ const BADGES := {
 
 
 ## 前提: 1080x1920 と、幅の狭い 720x1280。バッジは未読のとき出る（既定は非表示）ので、全部見せてから測る。
-## 期待: 4 つのボタンは互いに重ならず画面内に収まり、最上段（TopBar）より下にある。縦の列はそれぞれ同じ x で、
+## 期待: 5 つのボタンは互いに重ならず画面内に収まり、最上段（TopBar）より下にある。縦の列はそれぞれ同じ x で、
 ## 左右の列の間は空いている。バッジはボタンの内側の右上に収まり、隣のボタン・列の間隔に食い込まない
 ## （文字が無くなったので、バッジが重ならない相手は「隣のボタン」と「アイコン以外の領域」）。
 func test_nav_buttons_and_badges_layout() -> void:
@@ -59,7 +60,7 @@ func test_nav_buttons_and_badges_layout() -> void:
 			)
 			assert_float(rect.position.y).is_greater_equal(top_bar.end.y)
 			rects.append(rect)
-		# 4 つのボタンは互いに重ならない
+		# 5 つのボタンは互いに重ならない
 		for i in range(rects.size()):
 			for j in range(i + 1, rects.size()):
 				(
@@ -70,6 +71,9 @@ func test_nav_buttons_and_badges_layout() -> void:
 		# 同じ列は同じ x（左の列は左端、右の列は右端）
 		assert_float(rects[0].position.x).is_equal_approx(rects[1].position.x, 0.5)
 		assert_float(rects[2].position.x).is_equal_approx(rects[3].position.x, 0.5)
+		assert_float(rects[2].position.x).is_equal_approx(rects[4].position.x, 0.5)
+		# ガチャは右の列の先頭（ログインボーナスの上）
+		assert_float(rects[4].position.y).is_less(rects[2].position.y)
 		assert_float(rects[0].end.x).is_less(rects[2].position.x)
 		# バッジ: ボタンの内側の右上に収まる（隣のボタンに食い込まない）
 		for button_path: String in BADGES:

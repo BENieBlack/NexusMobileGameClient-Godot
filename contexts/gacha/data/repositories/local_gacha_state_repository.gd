@@ -23,6 +23,13 @@ func upsert(row: TrxGacha) -> void:
 	_rows.append(row)
 
 
+func remove(mst_gacha_id: String) -> void:
+	for i in range(_rows.size()):
+		if _rows[i].mst_gacha_id == mst_gacha_id:
+			_rows.remove_at(i)
+			return
+
+
 func list() -> Array[TrxGacha]:
 	return _rows
 

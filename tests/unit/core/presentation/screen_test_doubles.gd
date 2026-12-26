@@ -40,6 +40,9 @@ class FakeRouter:
 	func goto_settings() -> void:
 		calls.append("settings")
 
+	func goto_gacha() -> void:
+		calls.append("gacha")
+
 
 ## Toast の偽物。show_toast の本文を記録する。
 class FakeToast:

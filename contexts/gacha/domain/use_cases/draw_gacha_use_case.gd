@@ -48,5 +48,7 @@ func handle(
 
 	# --- 3. 景品が無い応答は、結果を出さず汎用の失敗にする ---
 	if result.prizes.is_empty():
-		return DrawGachaResult.new(AppError.new(AppError.Kind.PARSE, "empty prize_list"))
+		var failed := DrawGachaResult.new(AppError.new(AppError.Kind.PARSE, "empty prize_list"))
+		failed.applied = true
+		return failed
 	return result

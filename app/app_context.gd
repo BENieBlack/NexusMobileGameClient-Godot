@@ -56,6 +56,7 @@ func _ready() -> void:
 		_auth_module,
 		_player_module,
 		_information_module,
+		_gacha_module,
 		_login_module,
 		_notification_module
 	)
@@ -196,6 +197,34 @@ func lock_mail_use_case() -> LockMailUseCase:
 
 func mail_content_view_builder() -> MailContentViewBuilder:
 	return _mailbox_module.mail_content_view_builder()
+
+
+func get_gacha_list_use_case() -> GetGachaListUseCase:
+	return _gacha_module.get_gacha_list_use_case()
+
+
+func get_gacha_detail_use_case() -> GetGachaDetailUseCase:
+	return _gacha_module.get_gacha_detail_use_case()
+
+
+func get_gacha_candidates_use_case() -> GetGachaCandidatesUseCase:
+	return _gacha_module.get_gacha_candidates_use_case()
+
+
+func build_gacha_prize_views_use_case() -> BuildGachaPrizeViewsUseCase:
+	return _gacha_module.build_gacha_prize_views_use_case()
+
+
+func draw_gacha_use_case() -> DrawGachaUseCase:
+	return _gacha_module.draw_gacha_use_case()
+
+
+func remove_gacha_use_case() -> RemoveGachaUseCase:
+	return _gacha_module.remove_gacha_use_case()
+
+
+func get_owned_amount_use_case() -> GetOwnedAmountUseCase:
+	return _player_module.get_owned_amount_use_case()
 
 
 func apply_login_information_use_case() -> ApplyLoginInformationUseCase:

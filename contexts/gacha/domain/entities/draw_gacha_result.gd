@@ -15,6 +15,8 @@ var prizes: Array[GachaPrize] = []
 var next_step: GachaNextStep = null
 var trx_gacha: TrxGacha = null
 var updated_resources: UpdatedResources = UpdatedResources.new()
+## 失敗のうち、消費と保持の反映が済んでいるもの（景品 0 件）。引き直すと二重に消費されるため、画面は引けない状態にする
+var applied: bool = false
 
 
 func _init(

@@ -3,7 +3,7 @@
 ## 目的: 画面（シーン）のパスを 1 か所に集め、presenter が `SceneRouter.goto_*()` で遷移できるようにする。
 ##       遷移先はコンテキストの presentation のシーン。
 ## 流れ: タイトル → 規約 → ログインボーナス → ホーム ⇄ ログインボーナス（ホームから）・ホーム ⇄ メール・
-##       ホーム ⇄ お知らせ・ホーム ⇄ 通知・ホーム ⇄ 設定（login が成功するまで先へ進まない。遷移の判断は各 presenter）。
+##       ホーム ⇄ お知らせ・ホーム ⇄ 通知・ホーム ⇄ ガチャ・ホーム ⇄ 設定（login が成功するまで先へ進まない。遷移の判断は各 presenter）。
 ## 注意:
 ##   - オートロードなので class_name を付けない（依存チェック L1）。_ready で他のオートロードを呼ばない。
 ##   - 現在のシーンの管理はエンジンの SceneTree.change_scene_to_file に任せる。旧 SceneManager は
@@ -27,6 +27,8 @@ const INFORMATION_SCENE := "res://contexts/information/presentation/information/
 const NOTIFICATION_SCENE := (
 	"res://contexts/notification/presentation/notification/" + "notification.tscn"
 )
+## ガチャ画面（ホームの「ガチャ」ボタンから。一覧と詳細は同じシーンの中で切り替えるので 1 シーン。gacha client_design.md 1-1）
+const GACHA_SCENE := "res://contexts/gacha/presentation/gacha/gacha.tscn"
 ## 設定画面（ホームの TopBar の歯車アイコンから。client-localization client_design.md 1-1・2-6）
 const SETTINGS_SCENE := "res://contexts/settings/presentation/settings/settings.tscn"
 
@@ -39,6 +41,7 @@ const BACK_HANDLED_SCENES := [
 	INFORMATION_SCENE,
 	SETTINGS_SCENE,
 	AGREEMENT_SCENE,
+	GACHA_SCENE,
 ]
 
 
@@ -110,6 +113,11 @@ func goto_information() -> void:
 ## 通知画面へ（ホームの「通知」ボタンから。開くたびに POST /notification/list で取り直す）
 func goto_notification() -> void:
 	change_scene(NOTIFICATION_SCENE)
+
+
+## ガチャ画面へ（ホームの「ガチャ」ボタンから。引数なし。開くときは通信せず、保持とマスターから一覧を作る）
+func goto_gacha() -> void:
+	change_scene(GACHA_SCENE)
 
 
 ## ホーム画面へ
