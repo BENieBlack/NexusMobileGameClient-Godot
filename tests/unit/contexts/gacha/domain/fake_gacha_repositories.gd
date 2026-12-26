@@ -100,7 +100,3 @@ static func cost(
 	model.cost_amount = amount
 	model.is_active = true
 	return model
-
-
-static func costs_result(rows: Array[MstGachaCost]) -> GachaMasterRowsResult:
-	return GachaMasterRowsResult.of_costs(rows)
