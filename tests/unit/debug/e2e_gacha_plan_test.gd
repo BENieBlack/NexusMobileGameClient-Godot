@@ -30,6 +30,12 @@ func test_open_conflicts() -> void:
 	assert_str(plan["error"]).is_equal("open-gacha-conflicts-with-open-mailbox")
 
 
+## 前提: --e2e-open-gacha と設定画面の入口（--e2e-open-settings）を同時に指定。期待: 併用できないのでエラー。
+func test_open_conflicts_with_settings() -> void:
+	var plan := _parse({"e2e-open-gacha": true, "e2e-open-settings": true})
+	assert_str(plan["error"]).is_equal("open-gacha-conflicts-with-open-settings")
+
+
 ## 前提: 操作の引数だけで --e2e-open-gacha が無い。期待: エラー。偽の失敗だけは単独で指定できる。
 func test_args_need_open_gacha() -> void:
 	assert_str(_parse({"e2e-gacha-draw": "1"})["error"]).is_equal("needs-open-gacha")

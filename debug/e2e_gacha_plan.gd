@@ -27,7 +27,9 @@ const DAY_CHANGED_KIND := "1700"
 ## ガチャ id・候補 id に使える文字
 const ID_PATTERN := "^[A-Za-z0-9_.-]+$"
 ## ガチャの画面を開く引数と衝突する、他の画面の入口（--e2e-open-<名前>）
-const OTHER_OPENS: Array[String] = ["mailbox", "information", "notification", "login-bonus"]
+const OTHER_OPENS: Array[String] = [
+	"mailbox", "information", "notification", "login-bonus", "settings"
+]
 
 
 ## 引数を解釈する。戻り値:
