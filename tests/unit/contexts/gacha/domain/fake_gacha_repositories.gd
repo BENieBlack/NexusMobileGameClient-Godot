@@ -51,6 +51,8 @@ class FakeDetail:
 	var cost_result: GachaMasterRowsResult = GachaMasterRowsResult.unreadable()
 	var rate_result: GachaMasterRowsResult = GachaMasterRowsResult.unreadable()
 	var step_result: GachaMasterRowsResult = GachaMasterRowsResult.unreadable()
+	var bonus_result: GachaMasterRowsResult = GachaMasterRowsResult.unreadable()
+	var content_result: GachaMasterRowsResult = GachaMasterRowsResult.unreadable()
 
 	func costs(_gacha_id: String) -> GachaMasterRowsResult:
 		return cost_result
@@ -60,6 +62,12 @@ class FakeDetail:
 
 	func steps(_gacha_id: String) -> GachaMasterRowsResult:
 		return step_result
+
+	func step_bonuses(_step_id: String) -> GachaMasterRowsResult:
+		return bonus_result
+
+	func bonus_contents(_bonus_id: String) -> GachaMasterRowsResult:
+		return content_result
 
 
 ## 偽の MstItem（id → 名前）。
@@ -99,4 +107,41 @@ static func cost(
 	model.cost_mst_id = cost_mst_id
 	model.cost_amount = amount
 	model.is_active = true
+	return model
+
+
+static func rate(rarity: int, rate_value: int) -> MstGachaRarityRate:
+	var model := MstGachaRarityRate.new()
+	model.rarity = rarity
+	model.rate = rate_value
+	return model
+
+
+static func step(id: String, step_number: int, draw_count: int) -> MstGachaStep:
+	var model := MstGachaStep.new()
+	model.id = id
+	model.step_number = step_number
+	model.draw_count = draw_count
+	model.is_active = true
+	return model
+
+
+static func bonus(id: String, selection_type: String, is_active: bool = true) -> MstGachaStepBonus:
+	var model := MstGachaStepBonus.new()
+	model.id = id
+	model.selection_type = selection_type
+	model.is_active = is_active
+	return model
+
+
+static func bonus_content(
+	id: String, content_mst_id: String, quantity: int = 1, is_active: bool = true
+) -> MstGachaStepBonusContent:
+	var model := MstGachaStepBonusContent.new()
+	model.id = id
+	model.content_type = "item"
+	model.content_mst_id = content_mst_id
+	model.content_quantity = quantity
+	model.amount = 1
+	model.is_active = is_active
 	return model

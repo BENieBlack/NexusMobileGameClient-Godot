@@ -42,6 +42,10 @@ static func login_bonus_name() -> String:
 	return TranslationServer.translate("player.home.login_bonus_name")
 
 
+static func gacha_name() -> String:
+	return TranslationServer.translate("player.home.gacha_name")
+
+
 static func stamina_name() -> String:
 	return TranslationServer.translate("player.home.stamina_name")
 

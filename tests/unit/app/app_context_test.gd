@@ -142,6 +142,20 @@ func test_session_expired_clears_information_list_but_keeps_read() -> void:
 	assert_bool(_new_context().debug_information_read_repository().is_read(1)).is_true()
 
 
+## 前提: ガチャの保持（trx_gacha_list・daily_reset_at。メモリ）を持つ。操作: session_expired（ApiClient から）。
+## 期待: 保持が空になる（別のプレイヤーの状態を残さない。EventBusBridge が GachaModule.clear_session を呼ぶ）。
+func test_session_expired_clears_gacha_state() -> void:
+	var rows: Array[TrxGacha] = [TrxGacha.new("a", 1, 2)]
+	_context._gacha_module.apply_login_gacha_use_case().handle(rows, "2026-01-01T00:00:00Z")
+	var state: GachaStateRepository = _context._gacha_module._state_repository
+	assert_int(state.list().size()).is_equal(1)
+
+	_context.api_client().session_expired.emit()
+
+	assert_array(state.list()).is_empty()
+	assert_str(state.daily_reset_at()).is_empty()
+
+
 ## 前提: 通知の未読の状態（未読数・取得済み）を持つ。操作: session_expired。
 ## 期待: メモリの未読の状態が空になり（未読数 -1・has_fetched が偽）、世代が進む。
 func test_session_expired_clears_notification_memory() -> void:

@@ -174,6 +174,7 @@ player.home.notice_unread_name,お知らせ（未読あり）,Notices (unread)
 player.home.notification_name,通知,Notifications
 player.home.notification_unread_name,通知（未読あり）,Notifications (unread)
 player.home.login_bonus_name,ログインボーナス,Login Bonus
+player.home.gacha_name,ガチャ,Gacha
 player.home.stamina_name,スタミナ,Stamina
 player.home.coin_name,コイン,Coin
 player.home.diamond_name,ダイヤ,Diamond
@@ -185,3 +186,45 @@ player.home.stamina_tap_description,タップすると次の回復までの時�
 player.home.stamina_full_text,スタミナは満タンです,Stamina is full
 player.home.stamina_unknown_text,回復までの時間は表示できません,The time until recovery cannot be shown
 player.home.remain_text,次の回復まで %s,Next recovery in %s
+gacha.back,戻る,Back
+gacha.title,ガチャ,Gacha
+gacha.back_to_list,一覧へ,To list
+gacha.master_unreadable,ガチャの情報を読み込めませんでした,Could not load gacha information
+gacha.empty,開催中のガチャはありません,No gacha is available
+gacha.busy,通信中…,Communicating...
+gacha.close,閉じる,Close
+gacha.cancel,キャンセル,Cancel
+gacha.decide,決定,OK
+gacha.retry,再試行,Retry
+gacha.rates_button,排出率,Drop rates
+gacha.rates_title,排出率,Drop rates
+gacha.rates_unavailable,排出率を表示できません,Drop rates are unavailable
+gacha.result_heading,結果,Result
+gacha.guaranteed,確定,Guaranteed
+gacha.candidate_heading,候補を選んでください,Choose a candidate
+gacha.candidates_unavailable,候補を表示できません,Candidates are unavailable
+gacha.cannot_draw,このガチャは現在引けません,This gacha cannot be drawn now
+gacha.day_changed,日付が変わりました。情報を更新しています,The date has changed. Updating information
+gacha.relogin_done,情報を更新しました。もう一度引いてください,Information updated. Please draw again
+gacha.relogin_limit,しばらくしてからもう一度お試しください,Please try again later
+gacha.diamond,ダイヤ %d,Diamonds %d
+gacha.step,ステップ %d,Step %d
+gacha.daily,本日 %d / %d 回,Today %d / %d
+gacha.next_step,次はステップ %d（%d 回）,Next: step %d (%d draws)
+gacha.amount,×%d,×%d
+gacha.amount_unknown,×?,×?
+gacha.draw_count,%d 回,Draw ×%d
+gacha.cost,%s ×%d,%s ×%d
+gacha.cost_diamond,ダイヤ,Diamonds
+gacha.cost_paid_diamond,有償ダイヤ,Paid diamonds
+gacha.cost_item_unknown,アイテム (ID:%s),Item (ID:%s)
+gacha.content_item,アイテム,Item
+gacha.content_unit,ユニット,Unit
+gacha.content_equipment,装備,Equipment
+gacha.content_with_id,%s (ID:%s),%s (ID:%s)
+gacha.block_daily_limit,本日の上限に達しています,Today's limit has been reached
+gacha.short_item,アイテムが足りません,Not enough items
+gacha.short_diamond,ダイヤが足りません,Not enough diamonds
+gacha.error_unavailable,このガチャは利用できません,This gacha is not available
+gacha.error_out_of_period,このガチャは開催期間外です,This gacha is out of its period
+gacha.error_candidate_invalid,選んだ候補は選べません。選び直してください,That candidate cannot be chosen. Please choose again

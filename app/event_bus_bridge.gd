@@ -5,7 +5,8 @@
 ##       自分のシグナルを出すだけにし、EventBus に載せ替えるのはここ（app）の役目。
 ## 受け手:
 ##   - EventBus.session_expired        → auth（トークン）・player（所持データ）・login（ログインボーナス）・
-##                                        information（メモリの一覧）・notification（メモリの未読の状態と購読）を空にする。
+##                                        information（メモリの一覧）・gacha（メモリの保持）・
+##                                        notification（メモリの未読の状態と購読）を空にする。
 ##                                        端末の既読（ファイル）は消さない。
 ##                                        master_data は受けない（マスターは端末のもので、アカウントに依存しない）
 ##   - EventBus.master_update_required → master_data が CheckMasterDataUseCase を裏で呼ぶ（待たない。
@@ -29,6 +30,7 @@ var _master_data_module: MasterDataModule
 var _auth_module: AuthModule
 var _player_module: PlayerModule
 var _information_module: InformationModule
+var _gacha_module: GachaModule
 var _login_module: LoginModule
 var _notification_module: NotificationModule
 
@@ -39,6 +41,7 @@ func _init(
 	auth_module: AuthModule,
 	player_module: PlayerModule,
 	information_module: InformationModule,
+	gacha_module: GachaModule,
 	login_module: LoginModule,
 	notification_module: NotificationModule
 ) -> void:
@@ -47,6 +50,7 @@ func _init(
 	_auth_module = auth_module
 	_player_module = player_module
 	_information_module = information_module
+	_gacha_module = gacha_module
 	_login_module = login_module
 	_notification_module = notification_module
 
@@ -74,7 +78,7 @@ func disconnect_all() -> void:
 		EventBus.notification_received.disconnect(_on_notification_received)
 
 
-## セッションが無効になった。トークン・所持データ・ログインボーナス・お知らせの一覧・通知の未読（メモリ）を空にし、
+## セッションが無効になった。トークン・所持データ・ログインボーナス・お知らせの一覧・ガチャの保持・通知の未読（メモリ）を空にし、
 ## 通知の購読を止める。端末の既読（ファイル）は消さない（お知らせは全員共通で、既読は端末の持ち物）。
 ## master_hash と deploy_id（master_data の持ち物）は消さない。
 func _on_session_expired() -> void:
@@ -82,6 +86,7 @@ func _on_session_expired() -> void:
 	_player_module.clear_session()
 	_login_module.clear_session()
 	_information_module.clear_session()
+	_gacha_module.clear_session()
 	_notification_module.clear_session()
 
 

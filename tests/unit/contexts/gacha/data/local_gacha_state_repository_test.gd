@@ -30,3 +30,23 @@ func test_replace_all_copies_input() -> void:
 	state.replace_all(rows, "")
 	rows.clear()
 	assert_int(state.list().size()).is_equal(1)
+
+
+## 前提: a・b・c を保持。操作: b を remove。期待: b だけが消え、a・c の並びと値は変わらない。
+func test_remove_drops_only_that_row() -> void:
+	var state := LocalGachaStateRepository.new()
+	state.replace_all([TrxGacha.new("a", 1, 1), TrxGacha.new("b"), TrxGacha.new("c", 2, 3)], "x")
+	state.remove("b")
+	assert_int(state.list().size()).is_equal(2)
+	assert_object(state.find("b")).is_null()
+	assert_str(state.list()[0].mst_gacha_id).is_equal("a")
+	assert_int(state.find("c").daily_draw_count).is_equal(3)
+	assert_str(state.daily_reset_at()).is_equal("x")
+
+
+## 前提: a を保持。操作: 保持に無い id を remove。期待: 何も起きない（落ちない・a は残る）。
+func test_remove_unknown_id_is_noop() -> void:
+	var state := LocalGachaStateRepository.new()
+	state.replace_all([TrxGacha.new("a")], "")
+	state.remove("zzz")
+	assert_int(state.list().size()).is_equal(1)

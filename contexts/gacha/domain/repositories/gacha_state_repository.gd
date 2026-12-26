@@ -3,6 +3,7 @@
 ## 目的: ApplyLoginGachaUseCase・DrawGachaUseCase が保持の実装を知らずに、テストでは偽物に差し替えられるようにする。
 ## 実装: contexts/gacha/data/repositories/local_gacha_state_repository.gd（メモリのみ。永続化しない）。
 ## 更新の規則（gacha client_design.md 5-2）: login のたびに全量を置き換える。draw の成功は該当する 1 行だけを置き換える。
+##   19001〜19003 の失敗は、その 1 行だけを外す（remove）。
 class_name GachaStateRepository
 extends RefCounted
 
@@ -15,6 +16,12 @@ func replace_all(_rows: Array[TrxGacha], _daily_reset_at: String) -> void:
 ## draw の応答の trx_gacha で、同じ mst_gacha_id の 1 行だけを置き換える（保持に無ければ追加する）。
 func upsert(_row: TrxGacha) -> void:
 	push_error("未実装: GachaStateRepository.upsert")
+
+
+## mst_gacha_id の行を保持から外す（19001〜19003 で、そのガチャを一覧から外す。G-U2。無ければ何もしない）。
+## login で取り直さない。次の login の置き換えで正しい一覧に戻る。
+func remove(_mst_gacha_id: String) -> void:
+	push_error("未実装: GachaStateRepository.remove")
 
 
 ## 保持している行（並びは入れた順）。ログイン前・破棄後は空。

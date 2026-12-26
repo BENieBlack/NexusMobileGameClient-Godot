@@ -1,0 +1,260 @@
+[gd_scene load_steps=9 format=3]
+
+[ext_resource type="Script" path="res://contexts/gacha/presentation/gacha/gacha_presenter.gd" id="1_gacha"]
+[ext_resource type="Theme" path="res://assets/ui/casual_theme.tres" id="2_theme"]
+[ext_resource type="VideoStream" path="res://assets/video/bg_loop.ogv" id="3_video"]
+[ext_resource type="PackedScene" path="res://core/presentation/background_moon/background_moon.tscn" id="4_moon"]
+[ext_resource type="PackedScene" path="res://contexts/gacha/presentation/gacha/gacha_rates.tscn" id="5_rates"]
+[ext_resource type="PackedScene" path="res://contexts/gacha/presentation/gacha/gacha_candidate.tscn" id="6_candidate"]
+[ext_resource type="PackedScene" path="res://contexts/gacha/presentation/gacha/gacha_result.tscn" id="7_result"]
+[ext_resource type="Script" path="res://core/presentation/overlay_host.gd" id="8_overlay_host"]
+
+[node name="Gacha" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme = ExtResource("2_theme")
+script = ExtResource("1_gacha")
+
+[node name="BgVideo" type="VideoStreamPlayer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+stream = ExtResource("3_video")
+autoplay = true
+loop = true
+expand = true
+
+[node name="BackgroundMoon" parent="." instance=ExtResource("4_moon")]
+layout_mode = 1
+
+[node name="Margin" type="MarginContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/margin_left = 48
+theme_override_constants/margin_top = 48
+theme_override_constants/margin_right = 48
+theme_override_constants/margin_bottom = 48
+
+[node name="Root" type="VBoxContainer" parent="Margin"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="Header" type="HBoxContainer" parent="Margin/Root"]
+custom_minimum_size = Vector2(0, 96)
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="BackButton" type="Button" parent="Margin/Root/Header"]
+custom_minimum_size = Vector2(160, 68)
+layout_mode = 2
+size_flags_vertical = 4
+theme_override_font_sizes/font_size = 34
+
+[node name="TitleLabel" type="Label" parent="Margin/Root/Header"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 4
+mouse_filter = 2
+theme_override_font_sizes/font_size = 46
+horizontal_alignment = 1
+
+[node name="DiamondLabel" type="Label" parent="Margin/Root/Header"]
+custom_minimum_size = Vector2(240, 0)
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+theme_override_font_sizes/font_size = 32
+horizontal_alignment = 2
+
+[node name="ListArea" type="Control" parent="Margin/Root"]
+layout_mode = 2
+size_flags_vertical = 3
+
+[node name="ListScroll" type="ScrollContainer" parent="Margin/Root/ListArea"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+horizontal_scroll_mode = 0
+
+[node name="RowList" type="VBoxContainer" parent="Margin/Root/ListArea/ListScroll"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 12
+
+[node name="StatusBox" type="VBoxContainer" parent="Margin/Root/ListArea"]
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+alignment = 1
+
+[node name="StatusLabel" type="Label" parent="Margin/Root/ListArea/StatusBox"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_font_sizes/font_size = 40
+horizontal_alignment = 1
+autowrap_mode = 3
+
+[node name="EmptyBox" type="VBoxContainer" parent="Margin/Root/ListArea"]
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+alignment = 1
+
+[node name="EmptyLabel" type="Label" parent="Margin/Root/ListArea/EmptyBox"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_font_sizes/font_size = 40
+horizontal_alignment = 1
+autowrap_mode = 3
+
+[node name="DetailArea" type="Control" parent="Margin/Root"]
+visible = false
+layout_mode = 2
+size_flags_vertical = 3
+
+[node name="VBox" type="VBoxContainer" parent="Margin/Root/DetailArea"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/separation = 20
+
+[node name="DetailTitle" type="Label" parent="Margin/Root/DetailArea/VBox"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_font_sizes/font_size = 52
+horizontal_alignment = 1
+autowrap_mode = 3
+
+[node name="DetailDescription" type="Label" parent="Margin/Root/DetailArea/VBox"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_font_sizes/font_size = 30
+horizontal_alignment = 1
+autowrap_mode = 3
+
+[node name="StepLabel" type="Label" parent="Margin/Root/DetailArea/VBox"]
+visible = false
+layout_mode = 2
+mouse_filter = 2
+theme_override_colors/font_color = Color(1, 0.85, 0.3, 1)
+theme_override_font_sizes/font_size = 34
+horizontal_alignment = 1
+
+[node name="DailyLabel" type="Label" parent="Margin/Root/DetailArea/VBox"]
+visible = false
+layout_mode = 2
+mouse_filter = 2
+theme_override_font_sizes/font_size = 34
+horizontal_alignment = 1
+
+[node name="DrawButtons" type="HBoxContainer" parent="Margin/Root/DetailArea/VBox"]
+layout_mode = 2
+theme_override_constants/separation = 24
+
+[node name="Draw1Button" type="Button" parent="Margin/Root/DetailArea/VBox/DrawButtons"]
+custom_minimum_size = Vector2(0, 160)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 36
+
+[node name="Draw10Button" type="Button" parent="Margin/Root/DetailArea/VBox/DrawButtons"]
+custom_minimum_size = Vector2(0, 160)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 36
+
+[node name="ShortageLabel" type="Label" parent="Margin/Root/DetailArea/VBox"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_colors/font_color = Color(1, 0.75, 0.55, 1)
+theme_override_font_sizes/font_size = 32
+horizontal_alignment = 1
+autowrap_mode = 3
+
+[node name="RatesButton" type="Button" parent="Margin/Root/DetailArea/VBox"]
+custom_minimum_size = Vector2(0, 96)
+layout_mode = 2
+theme_override_font_sizes/font_size = 36
+
+[node name="BackToListButton" type="Button" parent="Margin/Root/DetailArea/VBox"]
+custom_minimum_size = Vector2(0, 96)
+layout_mode = 2
+theme_override_font_sizes/font_size = 36
+
+[node name="MessageBox" type="VBoxContainer" parent="Margin/Root"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="MessageLabel" type="Label" parent="Margin/Root/MessageBox"]
+visible = false
+layout_mode = 2
+mouse_filter = 2
+theme_override_colors/font_color = Color(1, 0.75, 0.55, 1)
+theme_override_font_sizes/font_size = 32
+horizontal_alignment = 1
+autowrap_mode = 3
+
+[node name="RetryButton" type="Button" parent="Margin/Root/MessageBox"]
+visible = false
+custom_minimum_size = Vector2(360, 96)
+layout_mode = 2
+size_flags_horizontal = 4
+theme_override_font_sizes/font_size = 36
+
+[node name="Overlay" type="Control" parent="."]
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("8_overlay_host")
+
+[node name="Center" type="CenterContainer" parent="Overlay"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="RatesPanel" parent="Overlay/Center" instance=ExtResource("5_rates")]
+visible = false
+layout_mode = 2
+
+[node name="CandidatePanel" parent="Overlay/Center" instance=ExtResource("6_candidate")]
+visible = false
+layout_mode = 2
+
+[node name="ResultPanel" parent="Overlay/Center" instance=ExtResource("7_result")]
+visible = false
+layout_mode = 2
