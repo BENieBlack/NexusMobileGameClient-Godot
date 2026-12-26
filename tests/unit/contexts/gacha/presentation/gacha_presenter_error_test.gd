@@ -95,6 +95,22 @@ func test_candidate_required_error_opens_selection() -> void:
 	assert_str(_text(screen, MESSAGE)).is_equal("候補を表示できません")
 
 
+## 前提: 選択の行が無いガチャ（ローカルで選択を組み立てられない）で、サーバーが 19008 を返す。
+## 期待: 選択を促さず、「候補を表示できません」を出す。選択の部品は開かない（1-7）。
+func test_candidate_required_without_local_choice_shows_unavailable_not_selection() -> void:
+	_set_diamond(2000)
+	_make_step_gacha_with_choice()
+	_detail.bonus_result = GachaMasterRowsResult.of_step_bonuses([])
+	_api.results = [_failure(_business(19008))]
+	var screen := await _show_detail()
+	screen._begin_draw("")
+	await get_tree().process_frame
+	await get_tree().process_frame
+	assert_int(screen.current_overlay()).is_equal(GachaOverlayFlow.Overlay.NONE)
+	assert_bool(screen.is_busy()).is_false()
+	assert_str(_text(screen, MESSAGE)).is_equal("候補を表示できません")
+
+
 ## 前提: 候補を選んで draw したら 19007（無効な候補）。期待: 候補の選択が開き直り（選択は空・「決定」無効）、
 ## 選び直しを求める文が見出しの下に出る。次に決定したときの draw は別の冪等キー（BUSINESS の後）。
 func test_invalid_candidate_reopens_selection_with_notice() -> void:

@@ -361,13 +361,14 @@ func _on_draw_failed(error: AppError) -> void:
 		_show_message(GachaText.error_text(error))
 		_show_list()
 		return
+	# 候補を開けないとき（ローカルで選択を組み立てられない）は、選択を促さず「候補を表示できません」を出す（1-7）
 	if category == GachaError.Category.CANDIDATE_REQUIRED:
 		if not await _open_candidates_if_needed(""):
-			_show_message(GachaText.error_text(error))
+			_show_message(GachaText.candidates_unavailable())
 		return
 	if category == GachaError.Category.CANDIDATE_INVALID:
 		if not await _open_candidates_if_needed(GachaText.error_text(error)):
-			_show_message(GachaText.error_text(error))
+			_show_message(GachaText.candidates_unavailable())
 		return
 	# 日次の上限・足りない・引けない・汎用: 保持の値のまま詳細を出し直し、文を出す
 	_redraw()
