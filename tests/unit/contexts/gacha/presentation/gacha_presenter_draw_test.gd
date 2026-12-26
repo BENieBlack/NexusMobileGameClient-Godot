@@ -194,3 +194,20 @@ func test_result_does_not_close_while_busy() -> void:
 	screen._set_busy(false)
 	await _press(screen, RESULT_CLOSE)
 	assert_int(screen.current_overlay()).is_equal(GachaOverlayFlow.Overlay.NONE)
+
+
+## 前提: 引いた結果の景品が 0 件（消費と保持の反映は済んでいる）。期待: 引くボタンは無効のまま（二重消費の防止）、
+## 「結果を表示できませんでした」を出す。引き直しの draw は送られない（API は 1 回のまま）。
+func test_empty_prize_after_apply_locks_draw_and_does_not_send_again() -> void:
+	_set_diamond(2000)
+	var applied := DrawGachaResult.new(AppError.new(AppError.Kind.PARSE, "empty prize_list"))
+	applied.applied = true
+	_api.results = [applied]
+	var screen := await _show_detail()
+	await _press(screen, DRAW1)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	assert_int(_api.calls.size()).is_equal(1)
+	assert_bool(_is_disabled(screen, DRAW1)).is_true()
+	assert_bool(_is_disabled(screen, DRAW10)).is_true()
+	assert_str(_text(screen, MESSAGE)).is_equal("結果を表示できませんでした。画面を開き直してください")

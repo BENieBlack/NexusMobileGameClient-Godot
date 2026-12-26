@@ -120,5 +120,6 @@ func test_empty_prizes_is_generic_failure_after_applying() -> void:
 	var returned := await _use_case.handle("g1", 1, "", "k")
 	assert_bool(returned.ok).is_false()
 	assert_int(returned.error.kind).is_equal(AppError.Kind.PARSE)
+	assert_bool(returned.applied).is_true()
 	assert_int(_player.current().diamond.paid_amount).is_equal(350)
 	assert_int(_state.find("g1").daily_draw_count).is_equal(1)

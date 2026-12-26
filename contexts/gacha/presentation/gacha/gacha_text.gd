@@ -97,6 +97,11 @@ static func day_changed() -> String:
 	return _t("gacha.day_changed")
 
 
+## 消費は反映済みで結果を出せないとき（引き直しは止める）
+static func result_unavailable() -> String:
+	return _t("gacha.result_unavailable")
+
+
 static func relogin_done() -> String:
 	return _t("gacha.relogin_done")
 

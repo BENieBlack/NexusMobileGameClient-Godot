@@ -207,6 +207,7 @@ gacha.cannot_draw,このガチャは現在引けません,This gacha cannot be d
 gacha.day_changed,日付が変わりました。情報を更新しています,The date has changed. Updating information
 gacha.relogin_done,情報を更新しました。もう一度引いてください,Information updated. Please draw again
 gacha.relogin_limit,しばらくしてからもう一度お試しください,Please try again later
+gacha.result_unavailable,結果を表示できませんでした。画面を開き直してください,The result could not be shown. Reopen the screen.
 gacha.diamond,ダイヤ %d,Diamonds %d
 gacha.step,ステップ %d,Step %d
 gacha.daily,本日 %d / %d 回,Today %d / %d

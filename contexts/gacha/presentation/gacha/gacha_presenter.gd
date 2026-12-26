@@ -16,8 +16,8 @@ extends Control
 
 ## 画面の領域の状態。LIST・EMPTY・ERROR は一覧の領域、DETAIL は詳細の領域
 enum View { LIST, EMPTY, DETAIL, ERROR }
-## 失敗のあと「再試行」で何をやり直すか
-enum Op { NONE, DRAW, RELOGIN }
+## 失敗のあと「再試行」で何をやり直すか。LOCKED は消費済みで結果を出せない状態（引き直しを止める）
+enum Op { NONE, DRAW, RELOGIN, LOCKED }
 
 const BASE_MARGIN_SIDE := 48
 const BASE_MARGIN_VERTICAL := 48
@@ -224,7 +224,7 @@ func _update_controls() -> void:
 		button.visible = option != null
 		if option != null:
 			button.text = GachaText.draw_button_text(option, _busy)
-			button.disabled = _busy or not option.can_draw()
+			button.disabled = _busy or _op == Op.LOCKED or not option.can_draw()
 	var rates_ok := _detail != null and _detail.rates_readable
 	_rates_button.text = GachaText.rates_button() if rates_ok else GachaText.rates_unavailable()
 	_rates_button.disabled = _busy or not rates_ok
@@ -335,6 +335,11 @@ func _run_draw() -> void:
 		return
 	_set_busy(false)
 	if not result.ok:
+		if result.applied:
+			_op = Op.LOCKED
+			_redraw()
+			_show_message(GachaText.result_unavailable())
+			return
 		await _on_draw_failed(result.error)
 		return
 	_op = Op.NONE
