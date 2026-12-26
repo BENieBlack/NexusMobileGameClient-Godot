@@ -197,6 +197,28 @@ func test_second_day_changed_after_relogin_does_not_loop() -> void:
 	assert_str(_text(screen, MESSAGE)).is_equal("しばらくしてからもう一度お試しください")
 
 
+## 前提: 1700 → 再ログインが成功 → 再ログイン後の draw が通信断で失敗 → もう一度 1700。
+## 期待: 印は draw の成功まで残るので、再ログインを重ねず（login は 1 回のまま）案内だけ出す。
+func test_relogin_flag_survives_failed_draw_until_a_draw_succeeds() -> void:
+	_set_diamond(2000)
+	_api.results = [
+		_failure(_business(1700)), _failure(_network_error()), _failure(_business(1700))
+	]
+	var screen := await _show_detail()
+	await _press(screen, DRAW1)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	assert_int(_login.keys.size()).is_equal(1)
+	await _press(screen, DRAW1)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	await _press(screen, DRAW1)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	assert_int(_login.keys.size()).is_equal(1)
+	assert_str(_text(screen, MESSAGE)).is_equal("しばらくしてからもう一度お試しください")
+
+
 ## 前提: 再ログインが通信断で失敗し、次に BUSINESS 失敗。操作: 1700 の draw →「再試行」→「再試行」。
 ## 期待: 通信断の後の再試行は同じ login のキー、BUSINESS の後の再試行は新しいキー（can_reuse）。draw は再送しない。
 func test_relogin_failure_retry_follows_key_reuse_rule() -> void:

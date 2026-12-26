@@ -355,7 +355,6 @@ func _on_draw_failed(error: AppError) -> void:
 	if category == GachaError.Category.DAY_CHANGED:
 		await _on_day_changed()
 		return
-	_relogged_in = false
 	if GachaError.removes_from_list(category):
 		_remove_gacha.handle(_current_id)
 		_show_message(GachaText.error_text(error))
@@ -378,7 +377,6 @@ func _on_draw_failed(error: AppError) -> void:
 ## 1700: この画面のまま再ログイン。再ログインの直後の draw がまた 1700 なら、重ねずに案内だけ出す。
 func _on_day_changed() -> void:
 	if _relogged_in:
-		_relogged_in = false
 		_op = Op.NONE
 		_show_message(GachaText.relogin_limit())
 		return
