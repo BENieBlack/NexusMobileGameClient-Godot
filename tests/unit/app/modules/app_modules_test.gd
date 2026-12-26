@@ -115,7 +115,7 @@ func test_core_module_builds() -> void:
 	assert_object(module.get_background_moon_use_case()).is_not_null()
 
 
-## 前提: core まで。期待: master_data・auth・player・information が組み立ち、取得メソッドが非 null。
+## 前提: core まで。期待: master_data・auth・player・information・gacha が組み立ち、取得メソッドが非 null。
 func test_independent_modules_build() -> void:
 	_build_through_information()
 	var master_data := _shared.master_data
@@ -148,9 +148,16 @@ func test_independent_modules_build() -> void:
 	assert_object(information.fetch_information_body_use_case()).is_not_null()
 	assert_object(information.mark_information_read_use_case()).is_not_null()
 	assert_object(information.debug_information_read_repository()).is_not_null()
+	assert_object(player.get_owned_amount_use_case()).is_not_null()
+	assert_object(master_data.mst_gacha_detail_repository()).is_not_null()
+	var gacha := _shared.gacha
+	assert_object(gacha.apply_login_gacha_use_case()).is_not_null()
+	assert_object(gacha.draw_gacha_use_case()).is_not_null()
+	assert_object(gacha.get_gacha_list_use_case()).is_not_null()
+	assert_object(gacha.get_gacha_detail_use_case()).is_not_null()
 
 
-## 前提: information まで作ってある。期待: login・mailbox・agreement が組み立ち、取得メソッドが非 null。
+## 前提: information・gacha まで作ってある。期待: login・mailbox・agreement が組み立ち、取得メソッドが非 null。
 func test_dependent_modules_build() -> void:
 	_build_through_information()
 	var login := LoginModule.new()
@@ -217,6 +224,8 @@ func _build_through_information() -> void:
 	_shared.player.build(_shared)
 	_shared.information = InformationModule.new()
 	_shared.information.build(_shared)
+	_shared.gacha = GachaModule.new()
+	_shared.gacha.build(_shared)
 
 
 func _remove_dir(path: String) -> void:

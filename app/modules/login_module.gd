@@ -1,7 +1,8 @@
 ## login の組み立て（ログイン・ログインボーナス。client_design.md 2-4）。
 ##
 ## 注意: player の ApplyLoginDataUseCase・ApplyUpdatedResourcesUseCase、information の
-##       ApplyLoginInformationUseCase、master_data の Repository を使うので、それらより後に作る。
+##       ApplyLoginInformationUseCase、gacha の ApplyLoginGachaUseCase、master_data の Repository を使うので、
+##       それらより後に作る。
 class_name LoginModule
 extends RefCounted
 
@@ -24,7 +25,8 @@ func build(shared: ModuleShared) -> void:
 		LoginApiRepository.new(api_client, shared.clock),
 		_login_bonus_repository,
 		shared.player.apply_login_data_use_case(),
-		shared.information.apply_login_information_use_case()
+		shared.information.apply_login_information_use_case(),
+		shared.gacha.apply_login_gacha_use_case()
 	)
 	_get_login_bonuses_use_case = GetLoginBonusesUseCase.new(_login_bonus_repository)
 	_get_login_bonus_displays_use_case = GetLoginBonusDisplaysUseCase.new(

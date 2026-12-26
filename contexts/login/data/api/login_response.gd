@@ -13,7 +13,11 @@
 ##   login_bonus_calendar・vip_login_bonus_calendar（段の進捗。LoginBonusCalendarsResponse に任せる。
 ##   キー欠落・null は「その段なし」。旧サーバーの応答は両方 null）、
 ##   information_list（お知らせの一覧。SysInformation.parse_list で SysInformation の配列にする。キー無し・null・
-##   配列でない → 空。辞書でない要素・ID が数値でない行・重複 ID は捨てて警告）
+##   配列でない → 空。辞書でない要素・ID が数値でない行・重複 ID は捨てて警告）、
+##   trx_gacha_list（ガチャの進行。TrxGacha.parse_list で TrxGacha の配列にする。キー無し・null・配列でない → 空。
+##   辞書でない要素・mst_gacha_id が空の行・重複 ID は捨てて警告。未知のキーは無視）、
+##   daily_reset_at（トップレベルの文字列。キー無し・null・文字列でない → 空文字。表示用の参考値で、
+##   クライアントは判定に使わない。gacha client_design.md 5-2）
 ## 使い方: LoginResponse.from_dict(api_result.data).to_domain() で LoginDataResult にする。
 class_name LoginResponse
 extends RefCounted
@@ -25,6 +29,10 @@ var login_bonus_list: Array[LoginBonus] = []
 var login_bonus_calendars: LoginBonusCalendars = LoginBonusCalendars.new()
 ## お知らせの一覧（SysInformation の配列に変換する。型は core/domain/models。client_design.md 2-2）
 var information_list: Array[SysInformation] = []
+## ガチャの進行の一覧（TrxGacha の配列。型は core/domain/models。gacha client_design.md 5-2）
+var trx_gacha_list: Array[TrxGacha] = []
+## ガチャの日次の区切りの参考値（表示用。判定に使わない）。無ければ空文字
+var daily_reset_at: String = ""
 
 
 ## 応答の辞書から取り込む。キーが無い・null は既定値（D3）。
@@ -36,6 +44,9 @@ static func from_dict(data: Dictionary) -> LoginResponse:
 	response.information_list = SysInformation.parse_list(
 		JsonReader.get_array(data, "information_list")
 	)
+	response.trx_gacha_list = TrxGacha.parse_list(JsonReader.get_array(data, "trx_gacha_list"))
+	var raw_reset: Variant = data.get("daily_reset_at", null)
+	response.daily_reset_at = raw_reset if raw_reset is String else ""
 	return response
 
 
@@ -51,7 +62,13 @@ static func parse_login_bonus_list(data: Dictionary) -> Array[LoginBonus]:
 ## domain の結果型に直す。
 func to_domain() -> LoginDataResult:
 	return LoginDataResult.new(
-		null, player, login_bonus_list, login_bonus_calendars, information_list
+		null,
+		player,
+		login_bonus_list,
+		login_bonus_calendars,
+		information_list,
+		trx_gacha_list,
+		daily_reset_at
 	)
 
 

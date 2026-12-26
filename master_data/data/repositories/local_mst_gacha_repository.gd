@@ -3,10 +3,14 @@
 ## 読み方・キャッシュなしの理由は local_mst_unit_repository.gd と同じ。
 ## 並び: sort_desc 降順、同じなら id 昇順（仮置き）。
 ## start_at / end_at は NULL（期限なし）を空文字にして持つ。
+## title・description は mst_gacha__l10n（親と同じ SQLite ファイル。親名 mst_gacha のキーで引く）から、
+## 呼び出しのたびに ApiConfig.language() の言語で読む（LocalMstItemRepository と同じ。言語の連鎖は作らない）。
+## l10n の表・行が無いときは空文字（同梱 DB には l10n の表が無い）。
 class_name LocalMstGachaRepository
 extends MstGachaRepository
 
 const TABLE := "mst_gacha"
+const L10N_TABLE := "mst_gacha__l10n"
 const COLUMNS := "deploy_key, id, sort_desc, is_active, start_at, end_at, daily_limit, has_step_up"
 
 var _database: MasterDatabase
@@ -19,8 +23,15 @@ func _init(database: MasterDatabase) -> void:
 func get_all() -> Array[MstGacha]:
 	var sql := "SELECT %s FROM %s ORDER BY sort_desc DESC, id ASC" % [COLUMNS, TABLE]
 	var gachas: Array[MstGacha] = []
-	for row: Dictionary in _database.select_rows(TABLE, sql):
-		gachas.append(_row_to_model(row))
+	var rows := _database.select_rows(TABLE, sql)
+	if rows.is_empty():
+		return gachas
+	# l10n は 1 回の問い合わせで全件引く（行ごとに引かない）
+	var l10n := _l10n_rows()
+	for row: Dictionary in rows:
+		var gacha := _row_to_model(row)
+		_apply_l10n(gacha, l10n.get(gacha.id, {}))
+		gachas.append(gacha)
 	return gachas
 
 
@@ -29,7 +40,30 @@ func get_by_id(id: String) -> MstGacha:
 	var rows := _database.select_rows(TABLE, sql, [id])
 	if rows.is_empty():
 		return null
-	return _row_to_model(rows[0])
+	var gacha := _row_to_model(rows[0])
+	var l10n_sql := (
+		"SELECT mst_gacha_id, title, description FROM %s WHERE mst_gacha_id = ? AND language = ? LIMIT 1"
+		% L10N_TABLE
+	)
+	var l10n_rows := _database.select_rows(TABLE, l10n_sql, [id, ApiConfig.language()])
+	if not l10n_rows.is_empty():
+		_apply_l10n(gacha, l10n_rows[0])
+	return gacha
+
+
+## 今の言語の l10n 行を mst_gacha_id → 行で返す（表が無い・読めないときは空）。
+func _l10n_rows() -> Dictionary:
+	var sql := "SELECT mst_gacha_id, title, description FROM %s WHERE language = ?" % L10N_TABLE
+	var by_id := {}
+	for row: Dictionary in _database.select_rows(TABLE, sql, [ApiConfig.language()]):
+		by_id[MasterRowReader.get_string(row, "mst_gacha_id")] = row
+	return by_id
+
+
+## l10n の行（無ければ空の辞書）のタイトル・説明をモデルへ書く。NULL は空文字。
+func _apply_l10n(gacha: MstGacha, row: Dictionary) -> void:
+	gacha.title = MasterRowReader.get_string(row, "title")
+	gacha.description = MasterRowReader.get_string(row, "description")
 
 
 func _row_to_model(row: Dictionary) -> MstGacha:

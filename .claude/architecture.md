@@ -283,7 +283,7 @@ func sign_in(_device_id: String) -> Result:
 | L1 | `[autoload]` のスクリプトは `class_name` を宣言しない |
 | N1 | 命名: `*_use_case.gd` は `domain/use_cases/`、`*_presenter.gd` は `presentation/`、`*_api_repository.gd` / `*_http_repository.gd` / `local_*_repository.gd` は `data/repositories/`、`*_response.gd` は `data/api/` にだけ置く。`class_name` はファイル名のパスカルケース（オートロード除く） |
 | R1 | 契約と実装の命名: `data/repositories/` の実装が `extends` する契約が `foo_repository.gd` なら、実装のファイル名は `local_foo_repository.gd`・`foo_api_repository.gd`・`foo_http_repository.gd` のどれか。許可リストは使わない（違反ゼロで入れた） |
-| N2 | `mst_` の命名: `master_data/` の `mst_*.gd`（`mst_*_repository.gd` の契約を除く）のファイル名は、`check_dependencies.py` の `MST_TABLES`（10 件のテーブル名）に載っているものだけ。許可リストは使わない（違反ゼロで入れた） |
+| N2 | `mst_` の命名: `master_data/` の `mst_*.gd`（`mst_*_repository.gd` の契約を除く）のファイル名は、`check_dependencies.py` の `MST_TABLES`（15 件のテーブル名）に載っているものだけ。許可リストは使わない（違反ゼロで入れた） |
 | Y1 | `preload` / `extends` のパスの循環 |
 | S1 | `core/` `master_data/` `contexts/<ctx>/` のファイルは presentation / domain / data のいずれかの下に置く |
 | O1 | 欠番（旧構成の参照を検出するルール。旧構成の削除に伴い廃止。ID は詰めない。8 節） |

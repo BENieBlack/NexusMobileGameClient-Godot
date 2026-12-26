@@ -56,6 +56,8 @@ const API_RULES := {
 	"POST /agreement/consent": {"query": [], "body": ["sys_agreement_id"]},
 	"POST /login_bonus/list": {"query": [], "body": []},
 	"POST /login_bonus/receive": {"query": [], "body": ["mst_vip_login_bonus_id"]},
+	"POST /gacha/draw":
+	{"query": [], "body": ["mst_gacha_id", "draw_count", "selected_candidate_id"]},
 	"POST /mailbox/list":
 	{"query": [], "body": ["category", "priority", "only_unread", "only_locked"]},
 	"POST /mailbox/open": {"query": [], "body": ["trx_mailbox_id"]},

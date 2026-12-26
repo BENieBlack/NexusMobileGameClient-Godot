@@ -21,7 +21,7 @@
 ##   1. 保存の窓口を作る（トークン = LocalAuthTokenRepository、マスター = LocalMasterStorageRepository）
 ##   2. ApiClient を 1 つ作って add_child し、configure(トークンの供給元, マスターハッシュの供給元) する
 ##      （マスターの保存実装は MasterHashProvider を兼ねるので、同じ 1 つを渡す = 状態の持ち主は 1 つ）
-##   3. モジュールを順に作る（core → master_data → auth → player → information → login → mailbox →
+##   3. モジュールを順に作る（core → master_data → auth → player → information → gacha → login → mailbox →
 ##      notification → agreement。
 ##      後のモジュールは先のモジュールの公開 UseCase・Repository を shared 経由で使う）
 ##   4. EventBusBridge を作り、中継と受け手を結ぶ
@@ -41,6 +41,7 @@ var _master_data_module: MasterDataModule
 var _auth_module: AuthModule
 var _player_module: PlayerModule
 var _information_module: InformationModule
+var _gacha_module: GachaModule
 var _login_module: LoginModule
 var _mailbox_module: MailboxModule
 var _notification_module: NotificationModule
@@ -334,6 +335,10 @@ func _build() -> void:
 	_information_module = InformationModule.new()
 	_information_module.build(shared)
 	shared.information = _information_module
+	# gacha も login が公開 UseCase（ApplyLoginGachaUseCase）を呼ぶので、login より前に作る
+	_gacha_module = GachaModule.new()
+	_gacha_module.build(shared)
+	shared.gacha = _gacha_module
 	_login_module = LoginModule.new()
 	_login_module.build(shared)
 	_mailbox_module = MailboxModule.new()
