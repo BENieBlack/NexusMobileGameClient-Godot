@@ -253,3 +253,57 @@ func test_information_list_drops_unreadable_and_duplicate_rows() -> void:
 	assert_int(result.information_list.size()).is_equal(2)
 	assert_str(result.information_list[0].title).is_equal("first")
 	assert_int(result.information_list[1].id).is_equal(6)
+
+
+## 前提: api.md 3.2 の例（trx_gacha_list 2 件・daily_reset_at）。操作: from_dict → to_domain。
+## 期待: TrxGacha の配列と daily_reset_at が結果に載り、行ごとの daily_reset_at は空（login の行には来ない）。
+func test_gacha_list_and_daily_reset_at_are_imported() -> void:
+	var result := (
+		LoginResponse
+		. from_dict(
+			{
+				"trx_gacha_list":
+				[
+					{
+						"mst_gacha_id": "gacha_001",
+						"current_step": 2,
+						"daily_draw_count": 1,
+						"total_draw_count": 11,
+						"is_delete": false
+					},
+					{
+						"mst_gacha_id": "gacha_002",
+						"current_step": 1,
+						"daily_draw_count": 0,
+						"total_draw_count": 0,
+						"is_delete": 0
+					},
+				],
+				"daily_reset_at": "2026-12-24T00:00:00+00:00",
+				"unknown_key": {"x": 1},
+			}
+		)
+		. to_domain()
+	)
+	assert_int(result.trx_gacha_list.size()).is_equal(2)
+	assert_str(result.trx_gacha_list[0].mst_gacha_id).is_equal("gacha_001")
+	assert_int(result.trx_gacha_list[0].current_step).is_equal(2)
+	assert_int(result.trx_gacha_list[0].total_draw_count).is_equal(11)
+	assert_str(result.trx_gacha_list[0].daily_reset_at).is_empty()
+	assert_str(result.daily_reset_at).is_equal("2026-12-24T00:00:00+00:00")
+
+
+## 前提: trx_gacha_list が無い・空・null・配列でない、daily_reset_at が欠落・null・数値。
+## 操作: from_dict。期待: 一覧は空、daily_reset_at は空文字（旧サーバー・ガチャ無しの環境。D3）。既存の項目は変わらない。
+func test_gacha_list_missing_empty_or_null_gives_empty() -> void:
+	for body: Dictionary in [
+		{},
+		{"trx_gacha_list": []},
+		{"trx_gacha_list": null, "daily_reset_at": null},
+		{"trx_gacha_list": "x", "daily_reset_at": 5},
+	]:
+		var response := LoginResponse.from_dict(body)
+		assert_array(response.trx_gacha_list).is_empty()
+		assert_str(response.daily_reset_at).is_empty()
+	var with_player := LoginResponse.from_dict({"sys_player": {"my_id": "abc"}})
+	assert_str(with_player.player.sys_player.my_id).is_equal("abc")

@@ -267,6 +267,7 @@
 | `POST /agreement/consent` | `sys_agreement_id`（整数） | — | |
 | `POST /login_bonus/list` | （本文なし） | — | |
 | `POST /login_bonus/receive` | `mst_vip_login_bonus_id`（マスターの ID 文字列） | — | |
+| `POST /gacha/draw` | `mst_gacha_id`・`draw_count`（1 か 10）・`selected_candidate_id`（マスターの ID 文字列。あるときだけ） | — | マスターの ID と回数。個人を特定しない |
 | `POST /mailbox/list` | `category`・`priority`・`only_unread`・`only_locked` | — | 絞り込みの値（列挙・真偽） |
 | `POST /mailbox/open` | `trx_mailbox_id`（整数） | — | 行の ID。個人を特定しない |
 | `POST /mailbox/receive` | `trx_mailbox_id` | — | |

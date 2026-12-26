@@ -83,7 +83,8 @@ func _start_title(
 			apply,
 			ApplyLoginInformationUseCase.new(
 				LocalInformationRepository.new(), FakeInformationRepositories.FakeRead.new()
-			)
+			),
+			ApplyLoginGachaUseCase.new(LocalGachaStateRepository.new())
 		),
 		_realtime,
 		_router,

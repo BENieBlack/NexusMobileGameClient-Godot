@@ -6,6 +6,7 @@ var _check_master_data_use_case: CheckMasterDataUseCase
 var _mst_unit_repository: MstUnitRepository
 var _mst_equipment_repository: MstEquipmentRepository
 var _mst_gacha_repository: MstGachaRepository
+var _mst_gacha_detail_repository: MstGachaDetailRepository
 var _mst_player_level_repository: MstPlayerLevelRepository
 var _mst_config_repository: MstConfigRepository
 var _mst_item_repository: MstItemRepository
@@ -20,6 +21,7 @@ func build(shared: ModuleShared) -> void:
 	_mst_unit_repository = LocalMstUnitRepository.new(database)
 	_mst_equipment_repository = LocalMstEquipmentRepository.new(database)
 	_mst_gacha_repository = LocalMstGachaRepository.new(database)
+	_mst_gacha_detail_repository = LocalMstGachaDetailRepository.new(database)
 	_mst_player_level_repository = LocalMstPlayerLevelRepository.new(database)
 	_mst_config_repository = LocalMstConfigRepository.new(database)
 	# 名前の言語は API の Accept-Language と同じ 1 か所の値（ApiConfig.language()。呼び出しのたびに
@@ -44,6 +46,11 @@ func mst_equipment_repository() -> MstEquipmentRepository:
 
 func mst_gacha_repository() -> MstGachaRepository:
 	return _mst_gacha_repository
+
+
+## ガチャの詳細 5 表（消費・排出率・ステップ・確定枠・候補）。配信に無いときは readable が偽の結果を返す。
+func mst_gacha_detail_repository() -> MstGachaDetailRepository:
+	return _mst_gacha_detail_repository
 
 
 ## スタミナの最大値（レベル → max_stamina）。配信に無いときは get_by_level が null を返す。

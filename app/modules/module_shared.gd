@@ -5,7 +5,7 @@
 ## 注意:
 ##   - 他モジュールの UseCase を使うモジュール（例: login が player の ApplyLoginDataUseCase を使う）は、
 ##     ここに入っている先のモジュールの取得メソッドから受け取る。入れる順序は AppContext の組み立てが決める
-##     （core → master_data → auth → player → information → login → mailbox →
+##     （core → master_data → auth → player → information → gacha → login → mailbox →
 ##     notification → agreement）
 ##   - 値の入れ物だけ。処理は持たない
 class_name ModuleShared
@@ -26,3 +26,4 @@ var master_data: MasterDataModule
 var auth: AuthModule
 var player: PlayerModule
 var information: InformationModule
+var gacha: GachaModule

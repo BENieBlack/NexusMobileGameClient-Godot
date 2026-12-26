@@ -394,9 +394,12 @@ class Rules(Case):
         self.write("contexts/a/domain/entities/mst_x.gd", "class_name MstX\nextends RefCounted\n")
         self.assert_rules([])
 
-    def test_n2_mst_tables_has_ten_entries(self):
-        """期待: MST_TABLES は 10 件で、ログインボーナスの content 2 つを含む（設計 4 節の一覧）。"""
-        self.assertEqual(10, len(cd.MST_TABLES))
+    def test_n2_mst_tables_has_fifteen_entries(self):
+        """期待: MST_TABLES は 15 件で、ログインボーナスの content 2 つとガチャの 5 表を含む（設計 4 節・gacha 3-2）。"""
+        self.assertEqual(15, len(cd.MST_TABLES))
+        for table in ("mst_gacha_cost", "mst_gacha_rarity_rate", "mst_gacha_step",
+                      "mst_gacha_step_bonus", "mst_gacha_step_bonus_content"):
+            self.assertIn(table, cd.MST_TABLES)
         self.assertIn("mst_login_bonus_content", cd.MST_TABLES)
         self.assertIn("mst_vip_login_bonus_content", cd.MST_TABLES)
 

@@ -151,9 +151,10 @@ F1_EXTRA_FILES = frozenset({
 # docs/MASTER_DATA.md は全テーブルを列挙していないので、一覧の正はここ。Mst のモデルを足すときはここにも足す
 # （足し忘れは N2 が落ちて気づく）。`mst_*_repository.gd`（契約）は対象外
 MST_TABLES = (
-    "mst_config", "mst_equipment", "mst_gacha", "mst_item", "mst_login_bonus",
-    "mst_login_bonus_content", "mst_player_level", "mst_unit", "mst_vip_login_bonus",
-    "mst_vip_login_bonus_content",
+    "mst_config", "mst_equipment", "mst_gacha", "mst_gacha_cost", "mst_gacha_rarity_rate",
+    "mst_gacha_step", "mst_gacha_step_bonus", "mst_gacha_step_bonus_content", "mst_item",
+    "mst_login_bonus", "mst_login_bonus_content", "mst_player_level", "mst_unit",
+    "mst_vip_login_bonus", "mst_vip_login_bonus_content",
 )
 
 # --- 行単位の規則の正規表現（サニタイズ済みの行に当てる。コメントと文字列の中は空白になっている） ---

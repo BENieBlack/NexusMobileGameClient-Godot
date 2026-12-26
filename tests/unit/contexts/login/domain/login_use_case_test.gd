@@ -6,6 +6,7 @@ var _login: FakeLoginRepositories.FakeLogin
 var _bonuses: LocalLoginBonusStateRepository
 var _player: LocalPlayerRepository
 var _information: LocalInformationRepository
+var _gacha: LocalGachaStateRepository
 var _use_case: LoginUseCase
 
 
@@ -14,11 +15,13 @@ func before_test() -> void:
 	_bonuses = LocalLoginBonusStateRepository.new()
 	_player = LocalPlayerRepository.new()
 	_information = LocalInformationRepository.new()
+	_gacha = LocalGachaStateRepository.new()
 	_use_case = LoginUseCase.new(
 		_login,
 		_bonuses,
 		ApplyLoginDataUseCase.new(_player),
-		ApplyLoginInformationUseCase.new(_information, FakeInformationRepositories.FakeRead.new())
+		ApplyLoginInformationUseCase.new(_information, FakeInformationRepositories.FakeRead.new()),
+		ApplyLoginGachaUseCase.new(_gacha)
 	)
 
 
@@ -128,3 +131,26 @@ func test_failure_does_not_touch_information() -> void:
 	await _use_case.handle("k")
 	assert_int(_information.list().size()).is_equal(1)
 	assert_int(_information.list()[0].id).is_equal(1)
+
+
+## 前提: ガチャの進行（trx_gacha_list 1 件・daily_reset_at）を持つ成功の結果。操作: handle。
+## 期待: gacha の保持へ置き換わる。失敗の結果のときは、前回の保持を書き換えない。
+func test_applies_gacha_only_on_success() -> void:
+	var rows: Array[TrxGacha] = [TrxGacha.new("g1", 2, 3, 4)]
+	_login.result = LoginDataResult.new(
+		null,
+		PlayerFixtures.snapshot({"sys_player": {"my_id": "abc"}}),
+		[],
+		null,
+		[],
+		rows,
+		"2026-12-24T00:00:00+00:00"
+	)
+	await _use_case.handle("k")
+	assert_int(_gacha.list().size()).is_equal(1)
+	assert_int(_gacha.find("g1").current_step).is_equal(2)
+	assert_str(_gacha.daily_reset_at()).is_equal("2026-12-24T00:00:00+00:00")
+
+	_login.result = LoginDataResult.new(AppError.new(AppError.Kind.NETWORK))
+	await _use_case.handle("k")
+	assert_int(_gacha.list().size()).is_equal(1)
