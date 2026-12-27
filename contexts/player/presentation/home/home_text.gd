@@ -46,6 +46,28 @@ static func gacha_name() -> String:
 	return TranslationServer.translate("player.home.gacha_name")
 
 
+## フッター（ホーム画面の下のボタン 5 つ。ガチャの文字は gacha_name と共通）
+static func footer_train() -> String:
+	return TranslationServer.translate("player.home.footer_train")
+
+
+static func footer_party() -> String:
+	return TranslationServer.translate("player.home.footer_party")
+
+
+static func footer_home() -> String:
+	return TranslationServer.translate("player.home.footer_home")
+
+
+static func footer_shop() -> String:
+	return TranslationServer.translate("player.home.footer_shop")
+
+
+## 遷移先がまだ無いボタン（育成・編成・ショップ）を押したときの表示
+static func footer_preparing() -> String:
+	return TranslationServer.translate("player.home.footer_preparing")
+
+
 static func stamina_name() -> String:
 	return TranslationServer.translate("player.home.stamina_name")
 

@@ -3,8 +3,8 @@
 extends HomePresenterSuite
 
 
-## 前提: 導線ボタン（未読なし）。期待: 5 つとも文字なし・アイコン付き・読み上げ用の名前つき・押す領域 144 以上。
-## 押下の接続は、メール・お知らせ・ログインボーナス・通知・ガチャが 1 つずつ。
+## 前提: 導線ボタン（未読なし）。期待: 4 つとも文字なし・アイコン付き・読み上げ用の名前つき・押す領域 144 以上。
+## 押下の接続は、メール・お知らせ・ログインボーナス・通知が 1 つずつ（ガチャはフッター側で、home_footer_test が見る）。
 ## バッジは数字なし（子の Label なし）。お知らせ・通知のバッジは未読が無いとき非表示（IN-P4）。
 func test_nav_buttons_and_badges() -> void:
 	_login({"my_id": "a"}, {})
@@ -14,7 +14,6 @@ func test_nav_buttons_and_badges() -> void:
 		NOTICE_BUTTON: ["お知らせ", "ui/nav_info"],
 		NOTIFICATION_BUTTON: ["通知", "ui/nav_bell"],
 		LOGIN_BONUS_BUTTON: ["ログインボーナス", "ui/nav_calendar"],
-		GACHA_BUTTON: ["ガチャ", "ui/diamond"],
 	}
 	for path: String in expected:
 		var button := screen.get_node(path) as Button
@@ -35,9 +34,6 @@ func test_nav_buttons_and_badges() -> void:
 		. is_equal(1)
 	)
 	assert_int(notification.pressed.get_connections().size()).is_equal(1)
-	assert_int((screen.get_node(GACHA_BUTTON) as Button).pressed.get_connections().size()).is_equal(
-		1
-	)
 	assert_int(mail.get_node("MailBadge").get_child_count()).is_equal(0)
 	assert_int(notice.get_node("NoticeBadge").get_child_count()).is_equal(0)
 	assert_bool((notice.get_node("NoticeBadge") as Control).visible).is_false()
@@ -119,7 +115,7 @@ func test_tap_buttons_cover_their_areas_and_avoid_plus() -> void:
 ## レイアウト: 1080x1920（論理の画面。project.godot の window/size と stretch で実機も同じ幅）のビューポートで、
 ## 最上段（TopBar）の中の要素（レベル・スタミナ・各「+」・コイン・ダイヤ）が画面内に収まり、互いに重ならず、パネルの内側に入る。
 ## 全部が最大（Lv.100・999 / 999・99,999,999+・999,999+。設計 10-1 の H-U9・H-U20）でも、1 行に収まり、省略記号が出ない。
-## 5 つの導線のボタンは画面内で、右の列は上からガチャ→ログインボーナス→メール、
+## 4 つの導線のボタンは画面内で、右の列は上からログインボーナス→メール、
 ## 左の列は上からお知らせ→通知。縦の列は最上段・互いに重ならない。
 ## 幅 720 の仮想の狭い画面は、文字 36 の最上段が収まらない（実測: 4 桁の値でも約 625 > 内側 624。5 桁で約 771）ので
 ## ここでは検査しない（導線の配置だけ home_nav_layout_test が 720 でも検査する）。実機の論理幅は常に 1080。
@@ -165,7 +161,6 @@ func test_layout_fits_in_viewport() -> void:
 			NOTIFICATION_BUTTON,
 			LOGIN_BONUS_BUTTON,
 			MAIL_BUTTON,
-			GACHA_BUTTON,
 		]
 		var rects: Dictionary = {}
 		for path: String in ["Margin/Root/TopBar"] + top_paths + plus_paths + nav_paths:
@@ -211,7 +206,7 @@ func test_layout_fits_in_viewport() -> void:
 		# 左右の余白が一定（最上段の左端 = 24、右端 = 幅 - 24）
 		assert_float(top_bar.position.x).is_equal_approx(24.0, 0.5)
 		assert_float(top_bar.end.x).is_equal_approx(size.x - 24.0, 0.5)
-		# 縦の列: 最上段より下で、左は上からお知らせ→通知、右は上からガチャ→ログインボーナス→メール
+		# 縦の列: 最上段より下で、左は上からお知らせ→通知、右は上からログインボーナス→メール（ガチャはフッターへ移した）
 		for path in nav_paths:
 			assert_float(rects[path].position.y).is_greater_equal(top_bar.end.y)
 			assert_float(rects[path].size.x).is_greater_equal(144.0)
@@ -219,15 +214,13 @@ func test_layout_fits_in_viewport() -> void:
 		assert_float(rects[NOTICE_BUTTON].end.y).is_less_equal(
 			rects[NOTIFICATION_BUTTON].position.y
 		)
-		assert_float(rects[GACHA_BUTTON].end.y).is_less_equal(rects[LOGIN_BONUS_BUTTON].position.y)
 		assert_float(rects[LOGIN_BONUS_BUTTON].end.y).is_less_equal(rects[MAIL_BUTTON].position.y)
-		# 左右の列の先頭（お知らせ・ガチャ）は同じ高さ
+		# 左右の列の先頭（お知らせ・ログインボーナス）は同じ高さ
 		assert_float(rects[NOTICE_BUTTON].position.y).is_equal_approx(
-			rects[GACHA_BUTTON].position.y, 0.5
+			rects[LOGIN_BONUS_BUTTON].position.y, 0.5
 		)
 		assert_float(rects[NOTICE_BUTTON].position.x).is_equal_approx(24.0, 0.5)
 		assert_float(rects[LOGIN_BONUS_BUTTON].end.x).is_equal_approx(size.x - 24.0, 0.5)
-		assert_float(rects[GACHA_BUTTON].end.x).is_equal_approx(size.x - 24.0, 0.5)
 		assert_float(rects[NOTICE_BUTTON].end.x).is_less(rects[LOGIN_BONUS_BUTTON].position.x)
 		viewport.queue_free()
 

@@ -27,8 +27,9 @@ const DIAMOND := TOP + "DiamondBox/DiamondValueLabel"
 const NAV := "Margin/Root/Middle/"
 const MAIL_BUTTON := NAV + "RightNav/MailButton"
 const LOGIN_BONUS_BUTTON := NAV + "RightNav/LoginBonusButton"
-## ガチャボタン（gacha client_design.md 1-2。右の列の先頭〔ログインボーナスの上〕。位置・絵は仮置き）
-const GACHA_BUTTON := NAV + "RightNav/GachaButton"
+## ガチャボタン（gacha client_design.md 1-2。フッターの 4 番目。フッターは画面の下。絵は仮置き）
+const FOOTER := "Margin/Root/Footer/"
+const GACHA_BUTTON := FOOTER + "FooterGachaButton"
 const NOTICE_BUTTON := NAV + "LeftNav/NoticeButton"
 const NOTIFICATION_BUTTON := NAV + "LeftNav/NotificationButton"
 ## 設定ボタン（client-localization client_design.md 1-2。右の列・ログインボーナス/メールの下の 3 番目。

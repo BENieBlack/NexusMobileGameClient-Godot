@@ -19,12 +19,13 @@
 ## 値の横のアイコン: スタミナ・コイン・ダイヤの値ラベルの左に ItemIcon（40）を置く。絵は ui/ のキー（ItemIcon.setup_key）。
 ## 最上段の「+」ボタン 3 つ: 見た目だけ（pressed は接続しない。残件 R1 で接続）。設定は HomePlusButtons（10-2・H-U21〜H-U23）。
 ## 導線ボタン（アイコンだけ。文字なし。読み上げ用に accessibility_name を付ける）: 右の列は上から
-##   ガチャ（gacha client_design.md 1-2。位置・絵は仮置き）・ログインボーナス・メール・設定、
-##   左の列は上からお知らせ・通知。ガチャ・ログインボーナス・メール・お知らせは押すとそれぞれの画面へ遷移する
+##   ログインボーナス・メール・設定、左の列は上からお知らせ・通知。ログインボーナス・メール・お知らせは押すとそれぞれの画面へ遷移する
 ##   （SceneRouter。_is_leaving を共有するので連打しても 1 回）。通知（NotificationButton）も同じ形で通知画面へ遷移する。
 ##   バッジはアイコンの右上。NoticeBadge は reload() のたびに、login の一覧と端末の既読から
 ##   「未読があるか」だけを HasUnreadInformationUseCase で決める（赤い丸・数字なし・通信しない）。
 ##   MailBadge は輪郭だけの円のまま。
+## フッター（HomeFooter。下の 5 ボタン）: ガチャは gacha_pressed を受けて _on_gacha_pressed で遷移する
+##   （gacha client_design.md 1-2。_is_leaving を他の導線と共有）。ホーム・育成・編成・ショップは HomeFooter が扱う。
 ## 通知の点（NotificationBadge。notification client_design.md 5 節・home-player-info 10-4）:
 ##   - reload() のたびに HasUnreadNotificationUseCase（メモリを見るだけ。通信しない）で出し入れする
 ##   - _ready の最後に EnsureNotificationBadgeUseCase を await せずに 1 回だけ呼ぶ（login のあとの未読数の取得。
@@ -64,8 +65,6 @@ const KEY_NAV_INFO := "ui/nav_info"
 const KEY_NAV_BELL := "ui/nav_bell"
 const KEY_NAV_CALENDAR := "ui/nav_calendar"
 const KEY_NAV_SETTINGS := "ui/nav_settings"
-## ガチャの導線のアイコン（専用の絵は無いので ui/diamond を仮置き。絵はワイヤーで人が決める。gacha client_design.md 1-2）
-const KEY_NAV_GACHA := "ui/diamond"
 
 var _get_home_summary: GetHomeSummaryUseCase
 var _get_stamina_display: GetStaminaDisplayUseCase
@@ -104,7 +103,7 @@ var _summary: HomeSummary = HomeSummary.new()
 @onready var _notification_button: Button = %NotificationButton
 @onready var _notification_badge: Control = %NotificationBadge
 @onready var _login_bonus_button: Button = %LoginBonusButton
-@onready var _gacha_button: Button = %GachaButton
+@onready var _footer: HomeFooter = %Footer
 @onready var _settings_button: Button = %SettingsButton
 @onready var _timer: Timer = $StaminaTimer
 
@@ -145,7 +144,7 @@ func _ready() -> void:
 	_notice_button.pressed.connect(_on_notice_pressed)
 	_notification_button.pressed.connect(_on_notification_pressed)
 	_login_bonus_button.pressed.connect(_on_login_bonus_pressed)
-	_gacha_button.pressed.connect(_on_gacha_pressed)
+	_footer.gacha_pressed.connect(_on_gacha_pressed)
 	_settings_button.pressed.connect(_on_settings_pressed)
 	HomeStaminaTap.setup(self, _on_stamina_pressed)
 	_popup_host.register(&"stamina", _popup, OverlayHost.DimType.HINT, true, POPUP_AUTO_CLOSE_SEC)
@@ -253,7 +252,6 @@ func _setup_nav_icons() -> void:
 	_notice_button.icon = ItemIconTable.texture_of(KEY_NAV_INFO)
 	_notification_button.icon = ItemIconTable.texture_of(KEY_NAV_BELL)
 	_login_bonus_button.icon = ItemIconTable.texture_of(KEY_NAV_CALENDAR)
-	_gacha_button.icon = ItemIconTable.texture_of(KEY_NAV_GACHA)
 	_settings_button.icon = ItemIconTable.texture_of(KEY_NAV_SETTINGS)
 
 
@@ -264,7 +262,6 @@ func _setup_accessibility() -> void:
 	_set_name(_notice_button, HomeText.notice_name())
 	_set_name(_notification_button, HomeText.notification_name())
 	_set_name(_login_bonus_button, HomeText.login_bonus_name())
-	_set_name(_gacha_button, HomeText.gacha_name())
 	# スタミナ（押せる部品の名前・説明）は HomeStaminaTap.setup が付ける（H-U14）
 	_set_name(_coin_label, HomeText.coin_name())
 	_set_name(_diamond_label, HomeText.diamond_name())

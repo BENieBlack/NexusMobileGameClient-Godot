@@ -21,7 +21,7 @@ const ACTION_DELAY := 1.5
 const MAX_RETRY := 3
 
 ## ホームの「ガチャ」ボタン
-const HOME_BUTTON := "Margin/Root/Middle/RightNav/GachaButton"
+const HOME_BUTTON := "Margin/Root/Footer/FooterGachaButton"
 const BACK := "Margin/Root/Header/BackButton"
 const SCROLL := "Margin/Root/ListArea/ListScroll"
 const ROW_LIST := "Margin/Root/ListArea/ListScroll/RowList"
