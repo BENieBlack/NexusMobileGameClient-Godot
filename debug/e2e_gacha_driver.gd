@@ -53,6 +53,8 @@ var _announced: bool = false
 var _selected: bool = false
 var _index: int = 0
 var _phase: int = 0
+## 結果・排出率の画面が出てから、その画面の dwell を数え始めたか（押した時点から数えると、通信中に閉じてしまう）
+var _overlay_seen: bool = false
 var _error_seen: bool = false
 var _retries: int = 0
 var _redrawn: bool = false
@@ -230,14 +232,21 @@ func _step_rates(scene: Node, presenter: GachaPresenter) -> void:
 	match _phase:
 		0:
 			if _press_if_ready(scene, RATES_BUTTON):
+				_overlay_seen = false
 				_phase = 1
 			elif _is_ready() and (scene.get_node(RATES_BUTTON) as Button).disabled:
 				print("E2E: 排出率のボタンが押せません（読めない）")
 				_advance()
 		1:
-			if presenter.current_overlay() == GachaOverlayFlow.Overlay.RATES and _is_ready():
-				_press(scene, RATES_CLOSE)
-				_phase = 2
+			if presenter.current_overlay() == GachaOverlayFlow.Overlay.RATES:
+				if not _overlay_seen:
+					# 画面が出てから dwell を数える（押した時点からでは、すぐ閉じてしまう）
+					_overlay_seen = true
+					_since = 0.0
+					return
+				if _is_ready():
+					_press(scene, RATES_CLOSE)
+					_phase = 2
 		2:
 			if presenter.current_overlay() == GachaOverlayFlow.Overlay.NONE:
 				_advance()
@@ -266,6 +275,7 @@ func _draw_press(scene: Node, presenter: GachaPresenter, count: int) -> void:
 		return
 	presenter.last_draw = {}
 	_error_seen = false
+	_overlay_seen = false
 	_press(scene, DRAW_BUTTONS[count])
 	_phase = 1
 
@@ -273,6 +283,11 @@ func _draw_press(scene: Node, presenter: GachaPresenter, count: int) -> void:
 func _draw_wait(scene: Node, presenter: GachaPresenter) -> void:
 	match presenter.current_overlay():
 		GachaOverlayFlow.Overlay.RESULT:
+			if not _overlay_seen:
+				# 結果が出てから dwell を数える（通信中に時間が経っていると、出た直後に閉じてしまう）
+				_overlay_seen = true
+				_since = 0.0
+				return
 			if _is_ready():
 				_press(scene, RESULT_CLOSE)
 				_phase = 2
