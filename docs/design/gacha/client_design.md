@@ -22,7 +22,7 @@
 | h | `IdempotencyKey.generate()` / `can_reuse(kind)`（BUSINESS だけ作り直し）。冪等キーを持つのは presenter。`AppError` は `kind`・`error_code`・`message`・`retry_after` を持つ。BUSINESS の `message` は本番でマスクされる（`ErrorMessages`）ので、文言は `error_code` で分ける | `core/domain/` |
 | i | `SceneRouter` は引数を渡せない（`change_scene_to_file`）。画面は入口ごとに 1 シーン（mailbox の前例）。`OverlayHost` は重ねる部品の共通の入れ物（ACTION・FULLSCREEN・HINT） | `app/scene_router.gd`・`core/presentation/overlay_host.gd` |
 | j | `ItemIcon` は `item`・`wallet` だけ ID の絵を引き、`unit`・`equipment` は `unknown`。`MstItemRepository.get_by_id` は `name` を持つが、**`MstUnit`・`MstEquipment` に名前の列は無い**（`type`・`element`・`rarity` など） | `core/presentation/item_icon/`・`master_data/domain/entities/` |
-| k | ホームの導線は右の縦列 `Margin/Root/Middle/RightNav`（`LoginBonusButton`・`MailButton`・`SettingsButton`）と左の `LeftNav`（`NoticeButton`・`NotificationButton`）。ガチャの導線は無い | `contexts/player/presentation/home/home.tscn` |
+| k | ホームの導線は右の縦列 `Margin/Root/Middle/RightNav`（`LoginBonusButton`・`MailButton`・`SettingsButton`）と左の `LeftNav`（`NoticeButton`・`NotificationButton`）。ガチャの導線は下端のフッター（`HomeFooter`。2026-12-27 に追加）| `contexts/player/presentation/home/home.tscn` |
 | l | エラー 1901（`INSUFFICIENT_ITEM`）・1902（`INSUFFICIENT_DIAMOND`）の数値を、サーバーの実装（`ResourceErrorCode`）で確かめた。**api.md 2.4 は名前だけで数値を書いていない**（9 節 G-U12） | サーバーのコード（api.md の確認用） |
 
 ## 1. 画面・シーン構成と遷移
@@ -49,8 +49,8 @@
 
 ### 1-2. ホームの導線（U8。要件 Q3）
 
-- ホームの右の縦列 `RightNav` に、`GachaButton` を足す（既存のアイコンだけのボタンと同じ大きさ・同じ作り。**並びの位置とアイコン・文言は仮置き**で、ワイヤーで人が決める。既定案: `RightNav` の先頭〔`LoginBonusButton` の上〕）。バッジ（数字や「●」）は付けない（要件に無い）。
-- `HomePresenter` が `GachaButton.pressed` を受けて `SceneRouter.goto_gacha()` を呼ぶ（`_is_leaving` で連打を 1 回にする。ログインボーナスのボタンと同じ）。
+- **改訂（2026-12-27。人の指示「ホーム画面にフッターを作る」）**: ガチャの導線は、ホームの下端のフッター `HomeFooter`（5 ボタン: 育成・編成・ホーム・ガチャ・ショップ）の `FooterGachaButton` に置く。右の縦列 `RightNav` の `GachaButton` は**無い**（入口は 1 つ）。アイコン（`ui/diamond` の仮置き）と並びは仮置き。バッジ（数字や「●」）は付けない（要件に無い）。
+- `HomeFooter` が `gacha_pressed` を出し、`HomePresenter._on_gacha_pressed` が受けて `SceneRouter.goto_gacha()` を呼ぶ（`_is_leaving` で連打を 1 回にする。他の導線と共有）。
 - **実装 PR と同時に直すもの（ここでは直さない）**: ホームの設計 md（home-player-info）の導線の記述、ホームの既存テスト（導線ボタンの `pressed` の接続数・ボタンの数を数えるテスト）。mailbox の設計 2-2・2-3 と同じ扱い。
 - e2e ドライバーの録画用の入口（`--e2e-open-gacha` 案）は 7-2。
 
