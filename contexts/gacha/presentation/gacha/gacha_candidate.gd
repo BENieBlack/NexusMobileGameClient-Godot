@@ -62,6 +62,8 @@ func rows() -> Array[Button]:
 func _add_row(candidate: GachaContentView) -> void:
 	var button := Button.new()
 	button.toggle_mode = true
+	# 録画ドライバー（debug/e2e_gacha_driver.gd）が候補 id で行を探すための印
+	button.set_meta("candidate_id", candidate.candidate_id)
 	button.button_group = _group
 	button.custom_minimum_size = Vector2(0, ROW_HEIGHT)
 	button.add_theme_stylebox_override("normal", GachaText.panel_style())
