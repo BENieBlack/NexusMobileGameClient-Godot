@@ -175,6 +175,11 @@ player.home.notification_name,通知,Notifications
 player.home.notification_unread_name,通知（未読あり）,Notifications (unread)
 player.home.login_bonus_name,ログインボーナス,Login Bonus
 player.home.gacha_name,ガチャ,Gacha
+player.home.footer_train,育成,Train
+player.home.footer_party,編成,Party
+player.home.footer_home,ホーム,Home
+player.home.footer_shop,ショップ,Shop
+player.home.footer_preparing,準備中です,Coming soon
 player.home.stamina_name,スタミナ,Stamina
 player.home.coin_name,コイン,Coin
 player.home.diamond_name,ダイヤ,Diamond
