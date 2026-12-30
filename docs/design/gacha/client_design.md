@@ -23,7 +23,7 @@
 | i | `SceneRouter` は引数を渡せない（`change_scene_to_file`）。画面は入口ごとに 1 シーン（mailbox の前例）。`OverlayHost` は重ねる部品の共通の入れ物（ACTION・FULLSCREEN・HINT） | `app/scene_router.gd`・`core/presentation/overlay_host.gd` |
 | j | `ItemIcon` は `item`・`wallet` だけ ID の絵を引き、`unit`・`equipment` は `unknown`。`MstItemRepository.get_by_id` は `name` を持つが、**`MstUnit`・`MstEquipment` に名前の列は無い**（`type`・`element`・`rarity` など） | `core/presentation/item_icon/`・`master_data/domain/entities/` |
 | k | ホームの導線は右の縦列 `Margin/Root/Middle/RightNav`（`LoginBonusButton`・`MailButton`・`SettingsButton`）と左の `LeftNav`（`NoticeButton`・`NotificationButton`）。ガチャの導線は下端のフッター（`HomeFooter`。2026-12-27 に追加）| `contexts/player/presentation/home/home.tscn` |
-| l | エラー 1901（`INSUFFICIENT_ITEM`）・1902（`INSUFFICIENT_DIAMOND`）の数値を、サーバーの実装（`ResourceErrorCode`）で確かめた。**api.md 2.4 は名前だけで数値を書いていない**（9 節 G-U12） | サーバーのコード（api.md の確認用） |
+| l | エラー 1901（`INSUFFICIENT_ITEM`）・1902（`INSUFFICIENT_DIAMOND`）の数値を、サーバーの実装（`ResourceErrorCode`）で確かめた。**api.md 2.4 にも数値を書いた**（サーバー #290。9 節 G-U12 は解消） | サーバーのコード（api.md の確認用） |
 
 ## 1. 画面・シーン構成と遷移
 
@@ -320,7 +320,7 @@ qa/error_report/request_allowlist.gd   （変更。段 1 で入れた）`POST /g
 | 401 の refresh 失敗 | `SESSION_EXPIRED` | 既存 | 出さない | 1-1 のとおりタイトルへ |
 | 上記以外の BUSINESS | 汎用 | 既存（`ErrorMessages.text`。コード付き） | 出す（**新しいキー**） | — |
 
-1901・1902 は api.md に数値が無く、サーバーの実装で確かめた（0 節 l。api.md への追記が望ましい。G-U12）。
+1901・1902 は、サーバーの実装で確かめ、api.md 2.4 にも書いた（0 節 l。サーバー #290。G-U12 は解消）。
 
 ### 4-5. 1700（`DAY_CHANGED`）の扱い（要件の決定 5・U2）
 
@@ -494,7 +494,7 @@ qa/error_report/request_allowlist.gd   （変更。段 1 で入れた）`POST /g
 | G-U9 | 景品の一覧（ラインナップ・ピックアップ）を出すか。要件に無い | 出さない（`mst_gacha_prize` を読まない） | 出すなら要件の追加と、確率を再計算しない前提の整理が要る |
 | G-U10 | 消費の対象の数え方（`item` の消費が無償・有償のどちらから引かれるか、`cost_type` の行が複数あるとき）。api.md・db.md に無い | `item` は `free_amount + paid_amount`、複数行は先頭 1 行（1-4・1-5）。最終はサーバー | 事前判定が緩い・厳しい。サーバーの `GachaCostService` の仕様の確認が要る |
 | G-U11 | 配信される表（U11）。`mst_gacha_step_bonus_content` ほか 5 表が配信の SQLite に入るか | **確認済み（仕組み）**: 配信の書き出し（サーバーの `MasterDataExporter::exportSqliteGroups`）は、版の DB の `mst_%` の全表を、名前のグループ単位で書き出す。確定枠の 5 表も、版の DB にあれば入る。**未確認（実データ）**: 本番の確定枠のデータ。まだリリース前で運営は始まっていないため、リリースまでに運営が 5 表のタブを作り、行を入れる（リリースの確認項目に入れる）。実装は開発用の版（シーダーの行）で進める。同梱 DB は `REQUIRED_TABLES`（`mst_gacha`・`mst_unit`・`mst_equipment`）だけで、この確認とは別 | 実データが無いと、消費・排出率・候補が出ない（1-4 の「読めない」）。リリース前の運営の作業として、リリースの確認項目に入れる。実装は開発用の版で進める |
-| G-U12 | 1901・1902 の数値が api.md に無い（実装で確かめた） | 4-4 のとおり | api.md への追記が望ましい（サーバー側の作業） |
+| G-U12 | 1901・1902 の数値が api.md に無い（実装で確かめた） | 4-4 のとおり | **解消済み**（サーバー #290 で api.md 2.4 に 1901・1902 を書いた） |
 | G-U13 | 日跨ぎの再ログインで付与されたログインボーナスの表示（ガチャ画面でどう見せるか） | 見せない（保持だけ更新） | 人が決める |
 | G-U14 | `trx_gacha_list[].is_delete` が true の意味 | true の行は一覧に出さない | api.md に true の場合の記述が無い |
 | G-U15 | `daily_reset_at` を画面に出すか（「次の区切り」など） | **決定（b）: 出さない**（保持だけ） | 出すなら端末のロケールでの表示だけ（判定に使わない） |
